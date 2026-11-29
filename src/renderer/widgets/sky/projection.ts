@@ -81,7 +81,10 @@ const outside = (view: SkyView, x: number, y: number): boolean =>
 export function project(view: SkyView, alt: number, az: number, whole = false): Projected | null {
   const frame = frameOf(view)
   if (view.mode === 'all') {
-    if (alt < HORIZON_FLOOR) return null
+    // `whole` keeps what is under the horizon too: the radius simply passes the rim, and
+    // the chart clips to the disc, so a filled shape that crosses the skyline is cut by the
+    // skyline instead of being closed by a chord (docs/sky.md section 17.22).
+    if (alt < HORIZON_FLOOR && !whole) return null
     const r = ((90 - alt) / 90) * frame.r
     // North up, east left: the chart is held overhead, the way the sky is looked at.
     return { x: frame.cx - r * Math.sin(az * RAD), y: frame.cy - r * Math.cos(az * RAD), k: 1 }

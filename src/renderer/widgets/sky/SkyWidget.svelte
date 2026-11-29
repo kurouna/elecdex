@@ -486,7 +486,7 @@ function onClick(event: MouseEvent): void {
   second = null
 }
 
-/** Escape clears the selection, and only while there is one (lib/escape-owner.ts). */
+/** The chart's keys. Escape is not among them: the pane takes it at its root (paneEscape). */
 function onKey(event: KeyboardEvent): void {
   if (composing(event)) return
   // Escape is the pane's, at its root: it has to work with the keyboard anywhere in the
@@ -719,6 +719,8 @@ let factsDay = $state('')
 let choosing = $state(false)
 /** The sliders panel: REFRACTION and what the pane can and cannot promise (section 10.2). */
 let settingsOpen = $state(false)
+/** Whether the time strip's date box is open: its Escape is its own, not the pane's. */
+let boxOpen = $state(false)
 let reading = $state.raw<{ alt: number; az: number; ra: number; dec: number } | null>(null)
 
 /**
@@ -749,6 +751,9 @@ $effect(() => {
       factsFor = key
       facts = panelFacts(library, new Date(moment()), place, observer.timeZone, refract)
       factsDay = day
+      // These figures carry no eclipses: whatever the search found is gone with them, so
+      // it is due again even for a key it has already answered (section 17.22).
+      eclipsesFor = ''
       return
     }
     // The hour has moved but the day has not: only the figures that follow the minute.
@@ -1194,15 +1199,25 @@ function pickRow(row: Candidate, el: HTMLElement | null): void {
 }
 
 /**
- * Escape closes the settings panel, wherever the keyboard happens to be in this pane: the
- * panel is opened by a click on the sliders icon, so the focus is still on that button and a
- * handler inside the panel would never hear the key (docs/sky.md 17.20).
+ * What Escape is the pane's own, said with the plain mark on the pane's root: anything the
+ * pointer opened or chose here. The mark is read by the workspace only for a key pressed
+ * INSIDE the pane (lib/escape-owner.ts), which is what it must be - `"anywhere"` would have
+ * taken Escape from the whole page for as long as a star stayed pinned (section 17.22).
  */
-function settingsPanelEscape(event: KeyboardEvent): void {
+const ownsEscape = $derived(settingsOpen || pinned !== null || second !== null)
+
+/**
+ * Escape, taken at the pane's root because the keyboard is wherever the last click left it:
+ * a toolbar button, the FIND box, a row of the panel. A handler inside the settings panel
+ * would never hear it (docs/sky.md 17.20, 17.21).
+ *
+ * The overlays that have an Escape of their own - the observer picker, the date box - get
+ * it first: this runs in the capture phase, before theirs, so without that check closing
+ * the picker dropped the chosen star instead (section 17.22).
+ */
+function paneEscape(event: KeyboardEvent): void {
   if (event.key !== 'Escape' || composing(event)) return
-  // The keyboard is wherever the last click left it - a toolbar button, the FIND box, a row
-  // of the panel - so the pane takes Escape for what the pointer opened and for what the
-  // pointer chose (docs/sky.md section 17.21). The picker and the date box hear their own.
+  if (choosing || boxOpen) return
   if (settingsOpen) settingsOpen = false
   else if (pinned !== null || second !== null) {
     pinned = null
@@ -1231,7 +1246,8 @@ const GRID_LABEL: Record<GridKind, string> = {
   class:medium
   class:night={nightVision}
   style={nightVision ? `filter: url(#${nvId})` : undefined}
-  onkeydowncapture={settingsPanelEscape}
+  data-owns-escape={ownsEscape ? '' : undefined}
+  onkeydowncapture={paneEscape}
   {@attach watchPane}
 >
   <!-- NIGHT VISION: the whole pane through a luminance-to-red matrix, so a chart read in
@@ -1390,12 +1406,7 @@ const GRID_LABEL: Record<GridKind, string> = {
   <!-- The chart takes the pointer and the keyboard: Escape is its own only while something
        is chosen (lib/escape-owner.ts). -->
   <div class="body">
-    <!-- "anywhere": the selection is usually made with the pointer, so the keyboard is
-         on a toolbar button or in FIND when Escape comes (section 17.21). -->
-    <div
-      class="chart"
-      data-owns-escape={pinned !== null || second !== null ? 'anywhere' : undefined}
-    >
+    <div class="chart">
     <canvas
       bind:this={canvas}
       data-testid="sky-canvas"
@@ -1502,6 +1513,7 @@ const GRID_LABEL: Record<GridKind, string> = {
   </div>
 
   <TimeStrip
+    onbox={(open) => (boxOpen = open)}
     {offset}
     onoffset={(minutes) => {
       offset = minutes

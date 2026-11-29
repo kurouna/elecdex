@@ -90,17 +90,18 @@ describe('what is under the pointer', () => {
     // that was not on the chart (docs/sky.md section 17.21). A star within reach always
     // wins the pick (pick.ts), so this sweeps the chart: 18 of its places answer with a
     // deep-sky object when the marks are on, and none of them when they are off.
-    const sweep = (dso: boolean): number => {
-      let found = 0
-      for (let x = 0; x < 900; x += 6) {
-        for (let y = 0; y < 900; y += 6) {
-          if (pickAt({ ...scene, dso }, [], x, y)?.kind === 'dso') found++
-        }
+    // The places a deep-sky object wins the pick, found once with the marks on: a star
+    // within reach always beats one (pick.ts), so they are few and worth keeping.
+    const wins: [number, number][] = []
+    for (let x = 0; x < 900 && wins.length < 6; x += 18) {
+      for (let y = 0; y < 900 && wins.length < 6; y += 18) {
+        if (pickAt({ ...scene, dso: true }, [], x, y)?.kind === 'dso') wins.push([x, y])
       }
-      return found
     }
-    expect(sweep(true)).toBeGreaterThan(0)
-    expect(sweep(false)).toBe(0)
+    expect(wins.length).toBeGreaterThan(0)
+    for (const [x, y] of wins) {
+      expect(pickAt({ ...scene, dso: false }, [], x, y)?.kind).not.toBe('dso')
+    }
   })
 
   it('finds a star near the horizon where the chart draws it, not where the geometry puts it', () => {

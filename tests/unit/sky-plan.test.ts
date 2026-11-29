@@ -184,19 +184,27 @@ it('answers at a pole, where the dark window is weeks long, without taking a sec
   // search used to ask the ephemeris for the sidereal time once per (object, step) -
   // 3.4 million calls for 5,943 instants - and froze the pane for 0.8 s (section 17.21).
   const pole: Place = { lat: -89.99, lon: -24.8, heightM: 2835 }
-  const started = performance.now()
-  const { window, found } = planTargets(sky, data, new Date('2027-06-21T12:00:00Z'), pole, {
+  // Counted, not timed: the fault was 3.4 million calls for 5,943 instants, and a clock
+  // reading says as much about the machine as about the code (section 17.22).
+  let asked = 0
+  const counted = {
+    ...sky,
+    siderealDegrees: (at: Date) => {
+      asked += 1
+      return sky.siderealDegrees(at)
+    },
+  }
+  const { window, found } = planTargets(counted, data, new Date('2027-06-21T12:00:00Z'), pole, {
     ...DEFAULT_QUERY,
     minAlt: 20,
   })
-  const took = performance.now() - started
   expect((window.to.getTime() - window.from.getTime()) / 86_400_000).toBeGreaterThan(20)
   expect(found.length).toBeGreaterThan(0)
   // At the pole a fixed object's altitude is its declination and does not move, so the
   // answers are the southern circumpolar sky whatever the step.
   for (const one of found) expect(one.alt).toBeGreaterThan(20)
-  // Loose on purpose: this catches the 0.8 s, not a slow machine.
-  expect(took).toBeLessThan(400)
+  // One reading of the clock per step, and the walk is capped: never per (object, step).
+  expect(asked).toBeLessThanOrEqual(700)
 })
 
 describe('a query for stars', () => {

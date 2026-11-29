@@ -32,13 +32,18 @@ interface Props {
   now: number
   /** What the pointer is over, or null. */
   reading: { alt: number; az: number; ra: number; dec: number } | null
+  /** Told when the date box opens and closes: its Escape is its own, not the pane's. */
+  onbox: (open: boolean) => void
 }
 
-const { offset, onoffset, speed, onspeed, at, zone, lst, julian, now, reading }: Props = $props()
+const { offset, onoffset, speed, onspeed, at, zone, lst, julian, now, reading, onbox }: Props =
+  $props()
 
 const SPEEDS = ['', '×60', '×600', '1 d/s']
 
 let typing = $state(false)
+// The pane stands back from Escape while this is open (docs/sky.md section 17.22).
+$effect(() => onbox(typing))
 let typed = $state('')
 
 /** Marked while what is typed is not a date: the box stays open rather than shrugging. */
