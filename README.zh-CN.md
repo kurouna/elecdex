@@ -22,7 +22,7 @@
   ▶ <a href="https://youtu.be/JlCZzLhp_PM">3 分钟介绍视频</a> · <a href="https://youtube.com/shorts/K-Is8LihR1w">短视频（竖屏）</a>
 </p>
 
-> **v0.1.6 — 预发布版。** 下文所列功能目前均可使用；构建未经签名。标有 *unreleased* 的内容
+> **v0.1.7 — 预发布版。** 下文所列功能目前均可使用；构建未经签名。标有 *unreleased* 的内容
 > 已在 `main` 上，将随下一个版本发布。
 >
 > **在 Windows 上开发和使用。** 每次发布都会构建 macOS 和 Linux 版本，但它们只在 GitHub Actions
@@ -86,7 +86,7 @@ elecdex 是一款桌面应用，用分屏和标签页把 44 种内置窗格排�
 | 网络 | Network status、Network traffic、World view、Connections、Wi-Fi、Ethernet | [网络窗格](docs/guide/panes-network.zh-CN.md) |
 | 开发 | AI Agent、Git、Docker、Log Watch | [开发窗格](docs/guide/panes-dev.zh-CN.md) |
 | 云 | AWS STATUS、GITHUB STATUS | [云窗格](docs/guide/panes-cloud.zh-CN.md) |
-| 外部世界 | Orbit、Sky（*未发布*）、Markets、Weather、RSS、Quakes、地震与海啸提醒 | [外部世界窗格](docs/guide/panes-world.zh-CN.md) |
+| 外部世界 | Orbit、Sky、Markets、Weather、RSS、Quakes、地震与海啸提醒 | [外部世界窗格](docs/guide/panes-world.zh-CN.md) |
 | AI | AI chat、ELEC system、TRANSLATE | [AI 窗格](docs/guide/panes-ai.zh-CN.md) |
 | 桌面 | Calculator、Notes、Tasks、Timer、Clipboard、Calendar、Utility | [桌面窗格](docs/guide/panes-desk.zh-CN.md) |
 | 媒体 | Spectrum、Browser、YouTube、X、Mixer、Now playing | [媒体窗格](docs/guide/panes-media.zh-CN.md) |

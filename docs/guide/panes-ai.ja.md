@@ -287,8 +287,6 @@ TRANSLATE は、Preferred Networks の PLaMo 3 Translate を llama.cpp の `llam
 
 ## Sky の ASK
 
-*未リリース: `main` にあり、次のリリースで出ます。*
-
 | | |
 | --- | --- |
 | 開き方 | [Sky](panes-world.ja.md#sky) ペイン（earth プリセット、またはピッカーの "sky"）。星図の横のパネルのいちばん下にある ASK です。 |

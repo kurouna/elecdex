@@ -86,8 +86,6 @@ earth 预设（Ctrl+Shift+F3）展示头顶的空间站、脚下的震动和天�
 
 ## Sky
 
-*未发布：已在 `main` 上，将随下一个版本发布。*
-
 <p align="center">
   <img src="../screenshots/pane-sky.jpg" alt="单独显示的 Sky 窗格：把东京上空整片天空画成一个圆，带星座连线和名称、银河、地平坐标网格和行星标记；旁边的面板显示日月时刻、行星高度和即将发生的事，下面是 ASK">
   <br><sub>Sky</sub>

@@ -202,7 +202,7 @@ The arrangement elecdex opens with.
   tsunami warnings kept in sight while in effect, a [quakes pane](panes-world.md#quakes) listing
   recent earthquakes, and their epicentres marked on the globe. Alerts name their source and are
   not an early warning; for a tsunami, follow your local authorities.
-- **[Sky](panes-world.md#sky)** (*unreleased*), in the tab behind Orbit — the same place and the same night from
+- **[Sky](panes-world.md#sky)**, in the tab behind Orbit — the same place and the same night from
   underneath: a star chart of the sky over a city or observatory you choose, drawn from a bundled
   catalogue with every position computed on your computer, the Sun, Moon and planets where they
   stand, the night read out beside it, and ASK to answer what is worth looking at tonight.

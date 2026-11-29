@@ -27,7 +27,7 @@ sufficiently verified by hand.
 | [Network panes](panes-network.md) | Network status, Network traffic, World view, Connections, Wi-Fi, Ethernet |
 | [Development panes](panes-dev.md) | AI Agent, Git, Docker, Log Watch |
 | [Cloud panes](panes-cloud.md) | AWS STATUS, GITHUB STATUS |
-| [World panes](panes-world.md) | Orbit, Sky (*unreleased*), Markets, Weather, RSS, Quakes, earthquake and tsunami alerts |
+| [World panes](panes-world.md) | Orbit, Sky, Markets, Weather, RSS, Quakes, earthquake and tsunami alerts |
 | [AI panes](panes-ai.md) | AI chat, ELEC system, TRANSLATE |
 | [Desk panes](panes-desk.md) | Calculator, Notes, Tasks, Timer, Clipboard, Calendar, Utility |
 | [Media panes](panes-media.md) | Spectrum, Browser, YouTube, X, Mixer, Now playing |

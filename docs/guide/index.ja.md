@@ -21,7 +21,7 @@ elecdex は、Windows・macOS・Linux 向けの SF 風のターミナルエミ�
 | [ネットワークのペイン](panes-network.ja.md) | Network status、Network traffic、World view、Connections、Wi-Fi、Ethernet |
 | [開発のペイン](panes-dev.ja.md) | AI Agent、Git、Docker、Log Watch |
 | [クラウドのペイン](panes-cloud.ja.md) | AWS STATUS、GITHUB STATUS |
-| [外の世界のペイン](panes-world.ja.md) | Orbit、Sky（*未リリース*）、Markets、Weather、RSS、Quakes、地震と津波の通知 |
+| [外の世界のペイン](panes-world.ja.md) | Orbit、Sky、Markets、Weather、RSS、Quakes、地震と津波の通知 |
 | [AI のペイン](panes-ai.ja.md) | AI chat、ELEC system、TRANSLATE |
 | [デスクのペイン](panes-desk.ja.md) | Calculator、Notes、Tasks、Timer、Clipboard、Calendar、Utility |
 | [メディアのペイン](panes-media.ja.md) | Spectrum、Browser、YouTube、X、Mixer、Now playing |

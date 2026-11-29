@@ -22,7 +22,7 @@ SF 風のターミナルエミュレーター兼システムモニターです�
   ▶ <a href="https://youtu.be/JlCZzLhp_PM">3 分の紹介動画</a> · <a href="https://youtube.com/shorts/K-Is8LihR1w">ショート（縦型）</a>
 </p>
 
-> **v0.1.6 — プレリリース。** 以下に書いた機能はすべて現時点で動作します。ビルドには署名がありません。
+> **v0.1.7 — プレリリース。** 以下に書いた機能はすべて現時点で動作します。ビルドには署名がありません。
 > *unreleased* と記したものは `main` にあり、次のリリースで入ります。
 >
 > **Windows で開発し、使っています。** macOS と Linux もリリースごとにビルドしていますが、
@@ -87,7 +87,7 @@ elecdex は、組み込みの 44 種のペインを分割とタブで 1 つの�
 | ネットワーク | Network status、Network traffic、World view、Connections、Wi-Fi、Ethernet | [ネットワークのペイン](docs/guide/panes-network.ja.md) |
 | 開発 | AI Agent、Git、Docker、Log Watch | [開発のペイン](docs/guide/panes-dev.ja.md) |
 | クラウド | AWS STATUS、GITHUB STATUS | [クラウドのペイン](docs/guide/panes-cloud.ja.md) |
-| 外の世界 | Orbit、Sky（*未リリース*）、Markets、Weather、RSS、Quakes、地震と津波の通知 | [外の世界のペイン](docs/guide/panes-world.ja.md) |
+| 外の世界 | Orbit、Sky、Markets、Weather、RSS、Quakes、地震と津波の通知 | [外の世界のペイン](docs/guide/panes-world.ja.md) |
 | AI | AI chat、ELEC system、TRANSLATE | [AI のペイン](docs/guide/panes-ai.ja.md) |
 | デスク | Calculator、Notes、Tasks、Timer、Clipboard、Calendar、Utility | [デスクのペイン](docs/guide/panes-desk.ja.md) |
 | メディア | Spectrum、Browser、YouTube、X、Mixer、Now playing | [メディアのペイン](docs/guide/panes-media.ja.md) |

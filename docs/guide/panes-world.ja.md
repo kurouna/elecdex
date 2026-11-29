@@ -86,8 +86,6 @@ CelesTrak の[利用ポリシー](https://celestrak.org/usage-policy.php)に従�
 
 ## Sky
 
-*未リリース: `main` にあり、次のリリースで出ます。*
-
 <p align="center">
   <img src="../screenshots/pane-sky.jpg" alt="Sky ペインを単独で表示したところ：東京の空を円に描いた全天星図。星座線と星座名、天の川、地平座標の格子、惑星の印があり、横のパネルに太陽と月の時刻、惑星の高度、これから起きること、その下に ASK">
   <br><sub>Sky</sub>

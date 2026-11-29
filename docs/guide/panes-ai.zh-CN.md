@@ -287,8 +287,6 @@ TRANSLATE 通过 llama.cpp 的 `llama-server` 在本机运行 Preferred Networks
 
 ## Sky 的 ASK
 
-*未发布：已在 `main` 上，将随下一个版本发布。*
-
 | | |
 | --- | --- |
 | 位置 | [Sky](panes-world.zh-CN.md#sky) 窗格（earth 预设，或选择器中的 "sky"）：星图旁面板最下方的 ASK。 |

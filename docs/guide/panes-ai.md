@@ -287,8 +287,6 @@ The first time, **> set up translation** walks through five steps: **ENGINE** (t
 
 ## Sky: ASK
 
-*unreleased: on `main`, arriving with the next release.*
-
 | | |
 | --- | --- |
 | Where | The [Sky](panes-world.md#sky) pane (earth preset, or "sky" in the picker): the ASK block at the foot of the panel beside the chart. |

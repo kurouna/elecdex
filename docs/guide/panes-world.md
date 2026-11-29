@@ -86,8 +86,6 @@ How it follows CelesTrak's [usage policy](https://celestrak.org/usage-policy.php
 
 ## Sky
 
-*unreleased: on `main`, arriving with the next release.*
-
 <p align="center">
   <img src="../screenshots/pane-sky.jpg" alt="The Sky pane on its own: the whole sky over Tokyo drawn as a circle, with the constellation lines and names, the Milky Way, the horizon grid and the planets marked; beside it a panel with the Sun's and Moon's times, the planets' altitudes and what is coming, and ASK below it">
   <br><sub>Sky</sub>
