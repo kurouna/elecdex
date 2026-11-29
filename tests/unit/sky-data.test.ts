@@ -35,6 +35,19 @@ describe('lines.json', () => {
     }
   })
 
+  it('names the constellations as the IAU does, not by their nicknames', () => {
+    // The source carries both: "Ursa Major" and "Big Dipper", "Cancer" and "Crab". A chart
+    // for an astronomer uses the first, and a regenerated lines.json must not quietly go
+    // back to the second.
+    const byId = new Map(names.map(([id, name]) => [id, name]))
+    expect(byId.get('UMa')).toBe('Ursa Major')
+    expect(byId.get('UMi')).toBe('Ursa Minor')
+    expect(byId.get('Cnc')).toBe('Cancer')
+    expect(byId.get('CMa')).toBe('Canis Major')
+    expect(byId.get('Gem')).toBe('Gemini')
+    expect(byId.get('Cet')).toBe('Cetus')
+  })
+
   it('names every figure it draws', () => {
     const named = new Set(names.map(([id]) => id))
     for (const id of Object.keys(figures)) expect(named.has(id), id).toBe(true)

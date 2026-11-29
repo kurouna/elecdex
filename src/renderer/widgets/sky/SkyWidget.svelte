@@ -3,7 +3,7 @@ import cities from '@shared/geo/cities.json'
 import type { CityRow } from '@shared/weather-places'
 import { untrack } from 'svelte'
 import { type CanvasSize, observeCanvas } from '../../lib/canvas.ts'
-import { onBoundary } from '../../lib/frame-loop.ts'
+import { nextFrame, onBoundary } from '../../lib/frame-loop.ts'
 import { appearance } from '../../stores/appearance.svelte.ts'
 import { widgetState } from '../../stores/widget-state.svelte.ts'
 import { seen } from '../../stores/window-state.svelte.ts'
@@ -85,6 +85,12 @@ let eph = $state.raw<Ephemeris | null>(null)
 let failed = $state('')
 /** The minute now, so the header's clock moves without a timer of its own. */
 let minute = $state(Date.now())
+/**
+ * While the magnitude slider is held, the limit lives here and the pane state is left alone:
+ * every patch clones the layout tree, and a slider sends sixty of them a second. The state
+ * is written when the slider is let go.
+ */
+let dragging = $state<number | null>(null)
 
 let palette: Palette | null = null
 /** What the palette was read for: a new theme or a new size makes it stale. */
@@ -123,6 +129,10 @@ $effect(() => {
 /** A minute is a quarter of a degree of the sky's turning: that is the pace of a star chart. */
 $effect(() => {
   if (!visible) return
+  // Now, before the first boundary: coming back to the tab after ten minutes away, the next
+  // boundary is up to a minute off, and until then the chart and the clock would both show
+  // the sky of the moment the pane was last looked at.
+  minute = Date.now()
   return onBoundary(60_000, () => {
     minute = Date.now()
   })
@@ -142,6 +152,7 @@ $effect(() => {
   void size
   void show
   void limit
+  void dragging
   void mode
   void fov
   void az0
@@ -188,13 +199,20 @@ function draw(): void {
     palette,
     sprites,
     show,
-    limit,
+    limit: dragging ?? limit,
     ratio: s.ratio,
-    rough: false,
+    // A rough pass while the slider is moving: fewer stars, no names, no Milky Way, so the
+    // chart keeps up with the hand (docs/sky.md section 5.4).
+    rough: dragging !== null,
   }
+  // How long the frame took, for the performance spec to read and for anyone looking at the
+  // pane with the inspector open (docs/sky.md section 13). One pair of readings a frame.
+  const started = performance.now()
+  // The sources are drawn first, and the labels are told to keep off their corner: the
+  // catalogue's licence asks for the credit to be visible.
   drawSky(ctx, scene)
-  // The sources, where a chart has always put them (docs/sky.md section 2).
   credit(ctx, scene, 'HYG · d3-celestial · astronomy-engine')
+  el.dataset.drawMs = (performance.now() - started).toFixed(1)
   sunAlt = frame.body('Sun').alt
 }
 
@@ -253,9 +271,19 @@ const GRID_LABEL: Record<GridKind, string> = {
         max="6.5"
         step="0.1"
         value={limit}
-        oninput={(event) => setState({ limit: Number(event.currentTarget.value) })}
+        oninput={(event) => {
+          const next = Number(event.currentTarget.value)
+          // One draw a frame, not one an event: the shared loop coalesces them.
+          nextFrame(() => {
+            dragging = next
+          })
+        }}
+        onchange={(event) => {
+          dragging = null
+          setState({ limit: Number(event.currentTarget.value) })
+        }}
       />
-      <span>{limit.toFixed(1)}</span>
+      <span>{(dragging ?? limit).toFixed(1)}</span>
     </label>
   </div>
 

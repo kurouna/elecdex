@@ -21,11 +21,17 @@ export function observeCanvas(
   el: HTMLCanvasElement,
   onSize: (size: CanvasSize) => void,
 ): () => void {
-  const observer = new ResizeObserver(() => {
+  const observer = new ResizeObserver((entries) => {
     const ratio = window.devicePixelRatio || 1
-    el.width = Math.max(1, Math.round(el.clientWidth * ratio))
-    el.height = Math.max(1, Math.round(el.clientHeight * ratio))
-    onSize({ width: el.clientWidth, height: el.clientHeight, ratio })
+    // From the entry, never by measuring in the callback (panes-layout.md): asking the
+    // element for its size here forces the layout the observer has just finished.
+    const entry = entries?.at(-1)
+    const box = entry?.contentBoxSize?.[0]
+    const width = box?.inlineSize ?? entry?.contentRect?.width ?? el.clientWidth
+    const height = box?.blockSize ?? entry?.contentRect?.height ?? el.clientHeight
+    el.width = Math.max(1, Math.round(width * ratio))
+    el.height = Math.max(1, Math.round(height * ratio))
+    onSize({ width, height, ratio })
   })
   observer.observe(el)
   return () => observer.disconnect()

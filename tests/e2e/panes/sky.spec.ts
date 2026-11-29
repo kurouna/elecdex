@@ -51,6 +51,47 @@ async function inked(page: Page): Promise<number> {
   })
 }
 
+/**
+ * Where three bright stars stand on that sky, worked out with astronomy-engine apart from
+ * the pane (apparent altitude and azimuth, Tokyo, 2026-11-29 21:00 JST). The chart has to
+ * put something bright there: this is what tells a chart of the right sky from a chart of
+ * any sky at all.
+ */
+const BRIGHT = [
+  { name: 'Capella', alt: 50.38, az: 58.541 },
+  { name: 'Vega', alt: 9.504, az: 311.54 },
+  { name: 'Sirius', alt: 3.247, az: 113.146 },
+]
+
+/** The brightest pixel within `reach` CSS px of a direction, as ALL SKY places it. */
+async function brightnessAt(page: Page, alt: number, az: number, reach = 7): Promise<number> {
+  return await page.evaluate(
+    (place) => {
+      const canvas = document.querySelector<HTMLCanvasElement>('[data-testid=sky-canvas]')
+      const ctx = canvas?.getContext('2d')
+      if (canvas == null || ctx == null) return 0
+      const ratio = canvas.width / canvas.clientWidth
+      // The same geometry as projection.ts's ALL SKY: the zenith in the middle, the angle
+      // from it as the radius, north up and east left.
+      const cx = canvas.clientWidth / 2
+      const cy = canvas.clientHeight / 2
+      const r = Math.min(canvas.clientWidth, canvas.clientHeight) / 2 - 6 - 12
+      const rad = Math.PI / 180
+      const away = ((90 - place.alt) / 90) * r
+      const x = (cx - away * Math.sin(place.az * rad)) * ratio
+      const y = (cy - away * Math.cos(place.az * rad)) * ratio
+      const span = Math.max(2, Math.round(place.reach * ratio))
+      const box = ctx.getImageData(Math.round(x) - span, Math.round(y) - span, span * 2, span * 2)
+      let best = 0
+      for (let i = 0; i < box.data.length; i += 4) {
+        best = Math.max(best, (box.data[i] ?? 0) + (box.data[i + 1] ?? 0) + (box.data[i + 2] ?? 0))
+      }
+      return best
+    },
+    { alt, az, reach },
+  )
+}
+
 test.describe('the sky chart', () => {
   test('draws the bundled sky over the place the pane chose', async () => {
     const { page, close } = await openSky()
@@ -58,11 +99,19 @@ test.describe('the sky chart', () => {
       const pane = page.locator('[data-testid=pane][data-widget=sky]')
       await expect(pane.getByTestId('sky-canvas')).toBeVisible()
       await expect(pane).toContainText('TOKYO')
-      // The catalogue and the figures carry licences that ask to be named.
-      await expect(pane.getByTestId('sky-canvas')).toBeVisible()
 
       // Something was drawn, and it is not a flat rectangle.
       await expect.poll(() => inked(page), { timeout: 20_000 }).toBeGreaterThan(0.02)
+
+      // And it is THIS sky: three bright stars are where an ephemeris says they are. A
+      // chart with no stars, a transposed matrix or the wrong hour fails here, which the
+      // ink alone cannot see (the grid passes that on its own).
+      for (const star of BRIGHT) {
+        const there = await brightnessAt(page, star.alt, star.az)
+        const elsewhere = await brightnessAt(page, star.alt, (star.az + 90) % 360, 2)
+        expect(there, star.name).toBeGreaterThan(400)
+        expect(there, star.name).toBeGreaterThan(elsewhere)
+      }
     } finally {
       await close()
     }
@@ -80,8 +129,9 @@ test.describe('the sky chart', () => {
       await pane.getByRole('button', { name: 'NAMES' }).click()
       await expect.poll(() => inked(page)).toBeLessThan(whole)
 
+      const bare = await inked(page)
       await pane.getByRole('button', { name: 'LINES' }).click()
-      await expect.poll(() => inked(page)).toBeGreaterThan(0)
+      await expect.poll(() => inked(page)).toBeGreaterThan(bare)
     } finally {
       await close()
     }

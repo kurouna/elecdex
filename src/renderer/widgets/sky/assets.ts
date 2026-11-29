@@ -66,9 +66,16 @@ type RawDso = [number, number, number, string, number, number, string, string]
 
 let loading: Promise<SkyData> | null = null
 
-/** The sky, loaded once and shared by every SKY pane on the page. */
+/**
+ * The sky, loaded once and shared by every SKY pane on the page. A failure is not kept: a
+ * rejected promise held here would make one bad answer the pane's answer for the rest of the
+ * session, however many times it is reopened.
+ */
 export function skyData(): Promise<SkyData> {
-  loading ??= load()
+  loading ??= load().catch((error: unknown) => {
+    loading = null
+    throw error
+  })
   return loading
 }
 

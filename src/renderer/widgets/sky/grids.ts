@@ -93,13 +93,14 @@ export function equatorialGrid(
       ),
     )
     // The hour, where the circle crosses the equator and is still on the chart.
-    const at = project(view, frame.fromOfDate(ra, 0).alt, frame.fromOfDate(ra, 0).az)
+    const onEquator = frame.fromOfDate(ra, 0)
+    const at = project(view, onEquator.alt, onEquator.az)
     if (at !== null) labels.push({ text: `${hour}h`, at })
   }
   for (let dec = -75; dec <= 75; dec += 15) {
+    if (dec === 0) continue
     const ring = walk(view, (i) => frame.fromOfDate(i * STEP, dec), Math.round(360 / STEP))
-    if (dec === 0) equator.push(...ring)
-    else lines.push(...ring)
+    lines.push(...ring)
     if (dec % 30 === 0 && dec !== 0) {
       const sky = frame.fromOfDate(norm360(frame.lst), dec)
       const at = project(view, sky.alt, sky.az)
@@ -110,9 +111,16 @@ export function equatorialGrid(
   return { lines, equator, labels }
 }
 
-/** The meridian, drawn whatever the grid is: south is where everything transits. */
+/**
+ * The meridian, drawn whatever the grid is: south is where everything transits.
+ *
+ * Up the southern half to the zenith and down the northern half. The altitude has to come
+ * back down past the zenith: left climbing, an altitude of 90.5 degrees is the same
+ * direction as 89.5 degrees on the other side, so the northern half silently retraced the
+ * southern one and the line stopped at the zenith (found in the phase 1 review).
+ */
 export const meridian = (view: SkyView): Path[] =>
-  walk(view, (i) => ({ alt: -0.5 + i, az: i <= 90 ? 180 : 0 }), 181)
+  walk(view, (i) => ({ alt: i <= 90 ? -0.5 + i : 179.5 - i, az: i <= 90 ? 180 : 0 }), 181)
 
 /** The ecliptic of date: the Sun's road, and near enough the Moon's and the planets'. */
 export function ecliptic(view: SkyView, frame: SkyFrame): Path[] {

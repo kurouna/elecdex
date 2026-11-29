@@ -18,15 +18,22 @@ const BV_STEP = 20
 const RADIUS_STEP = 4
 
 export class StarSprites {
-  private readonly cache = new Map<string, HTMLCanvasElement>()
+  /**
+   * Keyed by colour and then by size, both whole numbers: a single string key would be a
+   * string built for every one of the nine thousand stars of a frame, which is the kind of
+   * allocation the sprites are here to avoid.
+   */
+  private readonly cache = new Map<number, Map<number, HTMLCanvasElement>>()
   private era = ''
 
   /**
-   * Throws the sprites away when they would be drawn wrong. The sky's colour is rounded
-   * hard: keying on the exact shade threw every sprite away on each frame of a time lapse.
+   * Throws the sprites away when they would be drawn wrong: another theme, another pixel
+   * ratio, or - on a light theme, where a bright star carries a ring in the paper's own
+   * colour - another shade of sky. The shade is the whole percent `skyPaint` rounds to, so a
+   * time lapse re-cuts the sprites a few times instead of on every frame.
    */
-  keep(palette: Palette, skyFill: string): void {
-    const era = palette.light ? `L${skyFill.slice(0, 12)}${palette.hue}` : `D${palette.hue}`
+  keep(palette: Palette, shade: number, ratio: number): void {
+    const era = `${palette.light ? `L${shade}` : 'D'}|${palette.hue}|${palette.coloured}|${ratio}`
     if (era === this.era) return
     this.era = era
     this.cache.clear()
@@ -42,16 +49,23 @@ export class StarSprites {
   ): HTMLCanvasElement {
     const bvKey = Math.round(bv * BV_STEP)
     const rKey = Math.round(radius * RADIUS_STEP)
-    const key = `${bvKey}|${rKey}|${ratio}`
-    const found = this.cache.get(key)
+    let byRadius = this.cache.get(bvKey)
+    if (byRadius === undefined) {
+      byRadius = new Map()
+      this.cache.set(bvKey, byRadius)
+    }
+    const found = byRadius.get(rKey)
     if (found !== undefined) return found
     const made = draw(palette, skyFill, bvKey / BV_STEP, rKey / RADIUS_STEP, ratio)
-    this.cache.set(key, made)
+    byRadius.set(rKey, made)
     return made
   }
 
+  /** How many sprites are cut: a test watches that the cache does not run away. */
   get size(): number {
-    return this.cache.size
+    let n = 0
+    for (const byRadius of this.cache.values()) n += byRadius.size
+    return n
   }
 }
 
@@ -65,13 +79,15 @@ function draw(
   radius: number,
   ratio: number,
 ): HTMLCanvasElement {
-  const reach = spriteReach(radius)
   const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.ceil(reach * 2 * ratio))
+  canvas.width = Math.max(1, Math.ceil(spriteReach(radius) * 2 * ratio))
   canvas.height = canvas.width
   const ctx = canvas.getContext('2d')
   if (ctx === null) return canvas
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+  // The middle of the backing store, which the rounding above may have moved off the reach
+  // the radius asked for; the drawing stamps the sprite by its own size, so the two agree.
+  const reach = canvas.width / ratio / 2
   const [r, g, b] = starRgb(bv)
 
   if (palette.light) {

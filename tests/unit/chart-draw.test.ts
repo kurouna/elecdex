@@ -123,9 +123,9 @@ describe('drawCandles', () => {
 
 describe('observeCanvas', () => {
   it('reports the CSS size while keeping the backing store at least one pixel', () => {
-    let fire: () => void = () => {}
+    let fire: (entries?: unknown[]) => void = () => {}
     class FakeResizeObserver {
-      constructor(callback: () => void) {
+      constructor(callback: (entries?: unknown[]) => void) {
         fire = callback
       }
       observe(): void {}
@@ -161,6 +161,16 @@ describe('observeCanvas', () => {
     fire()
     expect(el.width).toBe(600)
     expect(sizes.at(-1)).toEqual({ width: 300, height: 150, ratio: 2 })
+
+    // The entry is what the size comes from, not the element: measuring in the callback
+    // forces the layout the observer has just finished (panes-layout.md). The element is
+    // left saying something else, so only the entry can give this answer.
+    fire([{ contentBoxSize: [{ inlineSize: 220, blockSize: 110 }] }])
+    expect(sizes.at(-1)).toEqual({ width: 220, height: 110, ratio: 2 })
+    expect(el.width).toBe(440)
+    // An old engine with no contentBoxSize still answers from the entry's rectangle.
+    fire([{ contentRect: { width: 120, height: 60 } }])
+    expect(sizes.at(-1)).toEqual({ width: 120, height: 60, ratio: 2 })
 
     stop()
     expect(disconnected).toBe(true)

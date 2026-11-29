@@ -120,16 +120,22 @@ export function starInk(palette: Palette, bv: number, alpha: number): string {
  * night is (0 in daylight, 1 once astronomical twilight is over), which the Milky Way and
  * the faintest stars fade in with.
  */
-export function skyPaint(palette: Palette, sunAltitude: number): { fill: string; night: number } {
+export function skyPaint(
+  palette: Palette,
+  sunAltitude: number,
+): { fill: string; night: number; shade: number } {
   const night = Math.max(0, Math.min(1, (-sunAltitude - 6) / 12))
   const day = Math.max(0, Math.min(1, (sunAltitude + 2) / 8))
+  // The lightness is rounded to whole percent: the sprites of a light theme carry a ring in
+  // the sky's own colour, and without a step here a time lapse would throw the whole sprite
+  // cache away on every frame.
   if (palette.light) {
     // The printed chart: paper, which greys a little towards daylight so the badge is not
     // the only sign of it.
-    const l = 100 - 6 * night
-    return { fill: `hsl(${palette.hue} ${palette.coloured ? 12 : 0}% ${l}%)`, night }
+    const shade = Math.round(100 - 6 * night)
+    return { fill: `hsl(${palette.hue} ${palette.coloured ? 12 : 0}% ${shade}%)`, night, shade }
   }
   const sat = palette.coloured ? 38 - 14 * night : 0
-  const light = 4 + 30 * day + 6 * (1 - night) * (1 - day)
-  return { fill: `hsl(${palette.hue} ${sat}% ${light}%)`, night }
+  const shade = Math.round(4 + 30 * day + 6 * (1 - night) * (1 - day))
+  return { fill: `hsl(${palette.hue} ${sat}% ${shade}%)`, night, shade }
 }

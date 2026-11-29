@@ -16,7 +16,7 @@ import {
 import { LabelRoom } from './labels.js'
 import { markInk, type Palette, skyPaint } from './palette.js'
 import { frameOf, project, type SkyView } from './projection.js'
-import { type StarSprites, spriteReach } from './sprites.js'
+import type { StarSprites } from './sprites.js'
 
 /**
  * One frame of the chart, drawn in CSS pixels on a canvas that is `ratio` times larger.
@@ -61,7 +61,11 @@ export function drawSky(ctx: CanvasRenderingContext2D, scene: Scene): void {
   ctx.clearRect(0, 0, view.width, view.height)
   const sun = scene.frame.body('Sun')
   const paint = skyPaint(palette, sun.alt)
-  scene.sprites.keep(palette, paint.fill)
+  scene.sprites.keep(palette, paint.shade, ratio)
+  // One limit for the whole frame: in daylight and twilight the sky itself is the limit, and
+  // the figures and the names have to use the same one or the lines stop short of stars that
+  // are no longer drawn.
+  const limit = Math.min(scene.limit, skyLimit(sun.alt, scene.limit))
 
   ctx.fillStyle = palette.surround
   ctx.fillRect(0, 0, view.width, view.height)
@@ -72,12 +76,12 @@ export function drawSky(ctx: CanvasRenderingContext2D, scene: Scene): void {
   dusk(ctx, scene, sun.alt, sun.az)
   if (scene.show.mw && !scene.rough) milkyWay(ctx, scene, paint.night)
   grids(ctx, scene)
-  if (scene.show.lines) figures(ctx, scene)
+  if (scene.show.lines) figures(ctx, scene, limit)
   if (scene.show.dso) deepSky(ctx, scene)
-  stars(ctx, scene, paint)
+  stars(ctx, scene, paint, limit)
   ctx.restore()
   horizon(ctx, scene)
-  if (scene.show.names && !scene.rough) names(ctx, scene)
+  if (scene.show.names && !scene.rough) names(ctx, scene, limit)
 }
 
 function clip(ctx: CanvasRenderingContext2D, scene: Scene): void {
@@ -244,7 +248,7 @@ function greatCircles(ctx: CanvasRenderingContext2D, scene: Scene): GridLabel[] 
  * own radius. Drawing to the centre lays the line over the star and muddies its colour; the
  * gap is most of what makes the chart look drawn rather than plotted.
  */
-function figures(ctx: CanvasRenderingContext2D, scene: Scene): void {
+function figures(ctx: CanvasRenderingContext2D, scene: Scene, limit: number): void {
   const { palette } = scene
   ctx.strokeStyle = markInk(palette, 0, 22, 52, palette.light ? 0.5 : 0.45)
   ctx.lineWidth = 1
@@ -253,7 +257,7 @@ function figures(ctx: CanvasRenderingContext2D, scene: Scene): void {
   const zoom = zoomOf(scene)
   for (const figure of scene.data.figures) {
     for (const [r, run] of figure.runs.entries()) {
-      drawRun(ctx, scene, run, figure.magnitudes[r] ?? [], zoom)
+      drawRun(ctx, scene, run, figure.magnitudes[r] ?? [], zoom, limit)
     }
   }
   ctx.stroke()
@@ -266,6 +270,7 @@ function drawRun(
   run: number[],
   mags: number[],
   zoom: number,
+  limit: number,
 ): void {
   let last: { x: number; y: number; gap: number } | null = null
   for (let i = 0; i < run.length; i += 2) {
@@ -278,7 +283,7 @@ function drawRun(
     const here = {
       x: point.x,
       y: point.y,
-      gap: starRadius(mags[i / 2] ?? 6.5, scene.limit, zoom) + 3,
+      gap: starRadius(mags[i / 2] ?? 6.5, limit, zoom) + 3,
     }
     if (last !== null) segment(ctx, last, here)
     last = here
@@ -378,14 +383,11 @@ function stars(
   ctx: CanvasRenderingContext2D,
   scene: Scene,
   paint: { fill: string; night: number },
+  limit: number,
 ): void {
   const { frame, data, vectors } = scene
   const m = frame.matrix
   const [ab0, ab1, ab2] = frame.aberration
-  const sunAlt = frame.body('Sun').alt
-  // In daylight only what the eye would still find is drawn, and in twilight the limit
-  // climbs back to the slider's.
-  const limit = Math.min(scene.limit, skyLimit(sunAlt, scene.limit))
   const rough = scene.rough ? Math.min(limit, 5) : limit
   const count = countTo(data.stars, rough)
   const zoom = zoomOf(scene)
@@ -429,8 +431,11 @@ function stamp(
   const radius = starRadius(seen, limit, zoom)
   const bv = scene.data.stars.bv[index] ?? 0.65
   const sprite = scene.sprites.get(scene.palette, skyFill, bv, radius, scene.ratio)
-  const reach = spriteReach(radius)
-  ctx.drawImage(sprite, point.x - reach, point.y - reach, reach * 2, reach * 2)
+  // The sprite's own size in CSS pixels, not the radius it was asked for: its backing store
+  // is a whole number of device pixels, so at a ratio like 1.25 the two differ by a few
+  // percent and every star would be drawn a fifth of a pixel up and to the left.
+  const size = sprite.width / scene.ratio
+  ctx.drawImage(sprite, point.x - size / 2, point.y - size / 2, size, size)
 }
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
@@ -490,8 +495,11 @@ type Placer = (
   font: string,
 ) => void
 
-function names(ctx: CanvasRenderingContext2D, scene: Scene): void {
+function names(ctx: CanvasRenderingContext2D, scene: Scene, limit: number): void {
   const room = new LabelRoom(scene.view.width, scene.view.height)
+  // The credit keeps its corner: a name drawn over the sources would take away the one
+  // thing the catalogue's licence asks for.
+  room.reserve(creditBox(scene))
   const place: Placer = (text, x, y, away, colour, font) => {
     const at = room.place(ctx, { text, x, y, away, font, colour })
     if (at === null) return
@@ -501,13 +509,18 @@ function names(ctx: CanvasRenderingContext2D, scene: Scene): void {
     ctx.textBaseline = at.baseline
     ctx.fillText(text, at.x, at.y)
   }
-  starNames(ctx, scene, place)
+  starNames(ctx, scene, place, limit)
   if (scene.show.dso) dsoNames(scene, place)
   if (scene.show.lines) constellationNames(scene, place)
 }
 
 /** The stars with a name of their own, brightest first, which is the order of the room. */
-function starNames(ctx: CanvasRenderingContext2D, scene: Scene, place: Placer): void {
+function starNames(
+  ctx: CanvasRenderingContext2D,
+  scene: Scene,
+  place: Placer,
+  limit: number,
+): void {
   const { frame, view, palette, data } = scene
   const zoom = zoomOf(scene)
   // Close in, fainter stars are worth naming; on the whole sky only the bright ones are.
@@ -526,7 +539,7 @@ function starNames(ctx: CanvasRenderingContext2D, scene: Scene, place: Placer): 
     ])
     const point = project(view, sky.alt, sky.az)
     if (point === null) continue
-    place(name.proper, point.x, point.y, starRadius(mag, scene.limit, zoom) + 5, palette.text, font)
+    place(name.proper, point.x, point.y, starRadius(mag, limit, zoom) + 5, palette.text, font)
   }
 }
 
@@ -559,7 +572,11 @@ function constellationNames(scene: Scene, place: Placer): void {
   }
 }
 
-/** For the pane's credit line, which the chart draws into its own corner. */
+/**
+ * The sources, in the corner the chart keeps for them. HYG is CC BY-SA 4.0 and the licence
+ * asks for the credit, so the names are drawn first and the label placer is told to keep
+ * off the box they are in (CLAUDE.md, Attribution).
+ */
 export function credit(ctx: CanvasRenderingContext2D, scene: Scene, text: string): void {
   const { palette, view } = scene
   ctx.font = `${palette.legendPx}px ${palette.mono}`
@@ -568,3 +585,11 @@ export function credit(ctx: CanvasRenderingContext2D, scene: Scene, text: string
   ctx.textBaseline = 'bottom'
   ctx.fillText(text, 6, view.height - 4)
 }
+
+/** The room the credit takes, in CSS pixels. */
+const creditBox = (scene: Scene): { x0: number; y0: number; x1: number; y1: number } => ({
+  x0: 0,
+  y0: scene.view.height - scene.palette.legendPx - 8,
+  x1: 260,
+  y1: scene.view.height,
+})
