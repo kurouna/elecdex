@@ -64,3 +64,48 @@ describe('the next transit', () => {
     expect(nextTransit(frame, 0, -16.75).alt).toBeCloseTo(37.56, 1)
   })
 })
+
+describe('a body is asked, not worked out', () => {
+  const place = TOKYO
+
+  it('agrees with the ephemeris for the Moon at any hour of the month', () => {
+    // The hour-angle arithmetic is only right for something fixed among the stars. The
+    // Moon moves 13 degrees a day against them, and using it put the transit up to 70
+    // minutes and 6.4 degrees wrong - worst just after one, when the next is a day away.
+    let worstTime = 0
+    let worstAlt = 0
+    for (let hour = 0; hour < 30 * 24; hour += 7) {
+      const at = new Date(Date.parse('2026-11-01T00:00:00Z') + hour * 3_600_000)
+      const frame = makeFrame(sky, at, place, false)
+      const moon = frame.body('Moon')
+      const guessed = nextTransit(frame, moon.ra, moon.dec)
+      const asked = sky.transit('Moon', at, place, false)
+      worstTime = Math.max(worstTime, Math.abs(guessed.at.getTime() - asked.at.getTime()) / 60_000)
+      worstAlt = Math.max(worstAlt, Math.abs(guessed.alt - asked.alt))
+    }
+    // The guess really is that bad: this is why the card asks.
+    expect(worstTime).toBeGreaterThan(30)
+    expect(worstAlt).toBeGreaterThan(3)
+    // And what the ephemeris answers is a transit: the Moon is on the meridian then.
+    const at = new Date('2026-11-29T18:00:00Z')
+    const found = sky.transit('Moon', at, place, false)
+    const there = makeFrame(sky, found.at, place, false)
+    const hourAngle = ((there.lst - there.body('Moon').ra + 540) % 360) - 180
+    expect(Math.abs(hourAngle)).toBeLessThan(0.05)
+  })
+})
+
+describe('the angles a card prints', () => {
+  it('never writes sixty minutes', () => {
+    // Rounding the minutes on their own printed "-16° 60'" and "+00h 60m"; the carry has
+    // to go into the degrees or the hours.
+    for (let i = 0; i < 2000; i++) {
+      const degrees = -90 + (i * 180) / 2000
+      expect(dms(degrees), `${degrees}`).not.toContain("60'")
+      expect(hourAngleText(degrees), `${degrees}`).not.toContain('60m')
+      expect(hms(((degrees + 360) % 360) * 2), `${degrees}`).not.toContain('60.0m')
+    }
+    expect(dms(-16.9999)).toBe("-17° 00'")
+    expect(hourAngleText(14.99)).toBe('+01h 00m')
+  })
+})

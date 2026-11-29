@@ -125,3 +125,41 @@ describe('the horizon, drawn and read the same way', () => {
     expect(unproject(view, 450, 350)).not.toBeNull()
   })
 })
+
+describe('the sky under the hand, in every view', () => {
+  /** How far the grabbed sky ends up from the pointer, in CSS pixels. */
+  const slip = (view: SkyView, from: { x: number; y: number }, to: { x: number; y: number }) => {
+    const grabbed = unproject(view, from.x, from.y)
+    const moved = { ...view, ...dragTo(view, from, to) }
+    const landed = project(moved, grabbed?.alt ?? 0, grabbed?.az ?? 0)
+    return landed === null ? Number.POSITIVE_INFINITY : Math.hypot(landed.x - to.x, landed.y - to.y)
+  }
+
+  it('holds at a wide field, high up, and away from the middle', () => {
+    // The hard cases, measured in the phase 2 review: one correction left the star 65, 115,
+    // 193 and 352 px from the hand. Grabbed near the left edge, which is where it hurt.
+    const from = { x: 220, y: 450 }
+    for (const [fov, alt0] of [
+      [60, 35],
+      [60, 70],
+      [100, 35],
+      [140, 35],
+    ] as const) {
+      const view: SkyView = { mode: 'view', width: 1600, height: 900, az0: 180, alt0, fov }
+      expect(slip(view, from, { x: from.x, y: from.y + 200 }), `${fov}/${alt0} up`).toBeLessThan(1)
+      expect(
+        slip(view, from, { x: from.x + 250, y: from.y }),
+        `${fov}/${alt0} across`,
+      ).toBeLessThan(1)
+    }
+  })
+
+  it('gives way only where the view runs into the zenith', () => {
+    // Tipped as far as it goes, a drag that asks for more cannot have it: the view stops at
+    // 89 degrees and the sky slips rather than turning over.
+    const view: SkyView = { mode: 'view', width: 1600, height: 900, az0: 180, alt0: 70, fov: 140 }
+    const from = { x: 220, y: 450 }
+    expect(slip(view, from, { x: from.x, y: from.y + 200 })).toBeLessThan(12)
+    expect(dragTo(view, from, { x: from.x, y: from.y + 200 }).alt0).toBeLessThanOrEqual(89)
+  })
+})

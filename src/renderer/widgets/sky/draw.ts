@@ -38,6 +38,8 @@ export interface Shown {
 
 export interface Scene {
   view: SkyView
+  /** What is chosen, in the directions it stands: the chart puts a ring round it. */
+  chosen?: readonly { alt: number; az: number }[]
   frame: SkyFrame
   data: SkyData
   /** The catalogue as J2000 unit vectors, carried by proper motion (catalogue.ts). */
@@ -96,6 +98,7 @@ export function drawSky(ctx: CanvasRenderingContext2D, scene: Scene): BodyOnChar
     limit,
     degreesPerPixel: degreesPerPixel(view),
   })
+  chosen(ctx, scene)
   ctx.restore()
   horizon(ctx, scene)
   if (scene.show.names && !scene.rough) names(ctx, scene, limit, bodies)
@@ -454,6 +457,32 @@ function stamp(
   // percent and every star would be drawn a fifth of a pixel up and to the left.
   const size = sprite.width / scene.ratio
   ctx.drawImage(sprite, point.x - size / 2, point.y - size / 2, size, size)
+}
+
+/**
+ * The ring round what is chosen. Without it the card says a name and nothing on the chart
+ * says which of the thousand points it belongs to (docs/sky.md section 5, step 10).
+ */
+function chosen(ctx: CanvasRenderingContext2D, scene: Scene): void {
+  const marks = scene.chosen ?? []
+  if (marks.length === 0) return
+  ctx.strokeStyle = scene.palette.accent
+  ctx.lineWidth = 1.2
+  ctx.setLineDash([])
+  for (const mark of marks) {
+    const at = project(scene.view, mark.alt, mark.az)
+    if (at === null) continue
+    ctx.beginPath()
+    ctx.arc(at.x, at.y, 9, 0, Math.PI * 2)
+    ctx.stroke()
+    // Open at the top and bottom, so the thing itself stays visible inside the ring.
+    ctx.beginPath()
+    ctx.moveTo(at.x, at.y - 14)
+    ctx.lineTo(at.x, at.y - 11)
+    ctx.moveTo(at.x, at.y + 11)
+    ctx.lineTo(at.x, at.y + 14)
+    ctx.stroke()
+  }
 }
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']

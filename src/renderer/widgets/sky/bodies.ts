@@ -1,4 +1,5 @@
 import { airmass, norm360 } from './astro.js'
+import { starRgb } from './colour.js'
 import type { BodyName } from './ephemeris.js'
 import { PLANETS } from './ephemeris.js'
 import { extinction, starRadius } from './extinction.js'
@@ -112,7 +113,7 @@ export function drawBodies(ctx: CanvasRenderingContext2D, scene: BodyScene): Bod
         dark: scene.palette.light ? scene.palette.muted : `rgba(90,100,120,0.55)`,
       })
     } else {
-      if (name === 'Sun') glow(ctx, point.x, point.y, r, ink)
+      if (name === 'Sun' && !scene.palette.light) glow(ctx, point.x, point.y, r, look.bv)
       ctx.fillStyle = ink
       ctx.beginPath()
       ctx.arc(point.x, point.y, r, 0, Math.PI * 2)
@@ -132,16 +133,20 @@ export function drawBodies(ctx: CanvasRenderingContext2D, scene: BodyScene): Bod
   return out
 }
 
-/** The light the Sun spills round itself, so it reads as the Sun and not as a yellow dot. */
-function glow(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, ink: string): void {
+/**
+ * The light the Sun spills round itself, so it reads as the Sun and not as a yellow dot.
+ * In its own colour, not a second warm one invented here: the sky at dusk is the one place
+ * the chart leaves the theme (docs/sky.md section 5.2), and one is enough.
+ */
+function glow(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, bv: number): void {
+  const [red, green, blue] = starRgb(bv)
   const halo = ctx.createRadialGradient(x, y, r * 0.8, x, y, r * 6)
-  halo.addColorStop(0, 'rgba(255,214,140,0.45)')
+  halo.addColorStop(0, `rgba(${red},${green},${blue},0.4)`)
   halo.addColorStop(1, 'transparent')
   ctx.fillStyle = halo
   ctx.beginPath()
   ctx.arc(x, y, r * 6, 0, Math.PI * 2)
   ctx.fill()
-  ctx.fillStyle = ink
 }
 
 /**
@@ -166,14 +171,15 @@ function ring(
 }
 
 /**
- * Which way the Sun lies from the Moon, on the screen.
+ * Which way the Sun lies from the Moon, on the screen. Exported for the test that holds it:
+ * on a fisheye, and in the southern hemisphere, a wrong answer here turns the Moon over.
  *
  * Found by stepping a little along the great circle from the Moon towards the Sun and
  * projecting that point: the position angle minus the parallactic angle is only right on a
  * projection whose up is the zenith, and on a fisheye of the whole sky - or anywhere in the
  * southern hemisphere - it is visibly wrong (docs/sky.md section 5.5).
  */
-function sunTilt(
+export function sunTilt(
   scene: BodyScene,
   alt: number,
   az: number,

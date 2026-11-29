@@ -142,11 +142,36 @@ export function dragTo(
   from: { x: number; y: number },
   to: { x: number; y: number },
 ): { az0: number; alt0: number } {
-  const a = unproject(view, from.x, from.y)
-  const b = unproject(view, to.x, to.y)
-  if (a === null || b === null) return { az0: view.az0, alt0: view.alt0 }
-  const alt0 = Math.min(89, Math.max(-89, view.alt0 - (b.alt - a.alt)))
-  if (Math.abs(a.alt) > 88 || Math.abs(b.alt) > 88) return { az0: view.az0, alt0 }
-  const dAz = ((b.az - a.az + 540) % 360) - 180
-  return { az0: (((view.az0 - dAz) % 360) + 360) % 360, alt0 }
+  const grabbed = unproject(view, from.x, from.y)
+  if (grabbed === null) return { az0: view.az0, alt0: view.alt0 }
+  let az0 = view.az0
+  let alt0 = view.alt0
+  // Corrected over and over, not once. Taking the difference of the two directions a single
+  // time is only right near the middle of the view at a low altitude: tipping the view is
+  // not a shift in altitude for a point off the axis, and measured at a 140-degree field
+  // with the view 70 degrees up, one step left the grabbed star 350 px from the hand. Each
+  // turn re-measures where the grabbed sky now lies and corrects again; eight close every
+  // case this pane allows to under a third of a pixel, except where the view runs into the
+  // zenith, which no turn can get past.
+  for (let turn = 0; turn < 8; turn++) {
+    const here = { ...view, az0, alt0 }
+    const at = project(here, grabbed.alt, grabbed.az)
+    const want = unproject(here, to.x, to.y)
+    const has = at === null ? null : unproject(here, at.x, at.y)
+    if (want === null || has === null) break
+    // Near the pole the azimuth of a direction means nothing, and no turn of the view can
+    // bring it anywhere: the altitude alone follows the hand.
+    const spinnable = Math.abs(want.alt) < 88 && Math.abs(has.alt) < 88
+    const nextAlt = Math.min(89, Math.max(-89, alt0 - (want.alt - has.alt)))
+    const dAz = spinnable ? ((want.az - has.az + 540) % 360) - 180 : 0
+    const nextAz = (((az0 - dAz) % 360) + 360) % 360
+    if (Math.abs(nextAlt - alt0) < 1e-4 && Math.abs(dAz) < 1e-4) {
+      alt0 = nextAlt
+      az0 = nextAz
+      break
+    }
+    alt0 = nextAlt
+    az0 = nextAz
+  }
+  return { az0, alt0 }
 }

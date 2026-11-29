@@ -1,6 +1,8 @@
 import type { SkyData } from './assets.js'
+import { airmass, refraction, unrefract } from './astro.js'
 import type { BodyOnChart } from './bodies.js'
 import { degreesPerPixel } from './draw.js'
+import { extinction, skyLimit } from './extinction.js'
 import type { SkyFrame } from './frame.js'
 import { type SkyView, unproject } from './projection.js'
 
@@ -29,8 +31,10 @@ export interface PickScene {
   frame: SkyFrame
   data: SkyData
   vectors: Float64Array
-  /** The magnitude the chart is drawing to: what is not drawn cannot be picked. */
+  /** The magnitude the slider is at. */
   limit: number
+  /** The Sun's altitude, which in daylight is the real limit (extinction.ts). */
+  sunAltitude: number
 }
 
 export function pickAt(
@@ -54,20 +58,26 @@ export function pickAt(
   const sky = unproject(scene.view, x, y)
   if (sky === null) return best?.picked ?? null
   const rad = Math.PI / 180
-  const cosAlt = Math.cos(sky.alt * rad)
+  // The chart draws apparent altitudes and the catalogue is in true ones: without taking
+  // the air back out, a star a degree above the horizon is 80 px from where pointing at it
+  // goes looking for it.
+  const trueAlt = scene.frame.refract ? unrefract(sky.alt) : sky.alt
+  const cosAlt = Math.cos(trueAlt * rad)
   const pointer = [
     cosAlt * Math.sin(sky.az * rad),
     cosAlt * Math.cos(sky.az * rad),
-    Math.sin(sky.alt * rad),
+    Math.sin(trueAlt * rad),
   ]
   const reach = Math.cos(REACH_PX * degreesPerPixel(scene.view) * rad)
+  // What the sky itself leaves: in daylight only the brightest few, as the drawing has it.
+  const limit = Math.min(scene.limit, skyLimit(scene.sunAltitude, scene.limit))
 
   const m = scene.frame.matrix
   const [ab0, ab1, ab2] = scene.frame.aberration
   const stars = scene.data.stars
   for (let i = 0; i < stars.count; i++) {
     const mag = stars.mag[i] ?? 9
-    if (mag > scene.limit) break
+    if (mag > limit) break
     const vx = scene.vectors[i * 3] ?? 0
     const vy = scene.vectors[i * 3 + 1] ?? 0
     const vz = scene.vectors[i * 3 + 2] ?? 0
@@ -78,12 +88,19 @@ export function pickAt(
     const dot =
       (east * (pointer[0] ?? 0) + north * (pointer[1] ?? 0) + up * (pointer[2] ?? 0)) / length
     if (dot < reach) continue
+    // Only what the chart drew: under the horizon, or dimmed past the limit by the air it
+    // came through, it is not on the screen to be pointed at.
+    let alt = (Math.asin(Math.min(1, Math.max(-1, up / length))) * 180) / Math.PI
+    if (scene.frame.refract) alt += refraction(alt)
+    if (alt < -0.5) continue
+    if (mag + extinction(airmass(alt)) > limit) continue
     const score = 20 - mag
     if (best === null || score > best.score) best = { picked: { kind: 'star', index: i }, score }
   }
 
   for (const [index, dso] of scene.data.dsos.entries()) {
     const place = scene.frame.fromJ2000(dso.ra, dso.dec)
+    if (place.alt < -0.5) continue
     const cos = Math.cos(place.alt * rad)
     const dot =
       cos * Math.sin(place.az * rad) * (pointer[0] ?? 0) +

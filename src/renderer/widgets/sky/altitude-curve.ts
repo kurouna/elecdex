@@ -47,7 +47,8 @@ export function sampleDay(
     const sun = eph.place('Sun', new Date(at), place, false).alt
     let alt: number
     if (ofDate === null) {
-      alt = eph.place((track as { kind: 'body'; name: never }).name, new Date(at), place, true).alt
+      const name = (track as { kind: 'body'; name: never }).name
+      alt = eph.place(name, new Date(at), place, frame.refract).alt
     } else {
       const hours = (at - frame.at.getTime()) / 3_600_000
       const ha = (frame.lst - ofDate.ra + hours * SIDEREAL_RATE) * rad

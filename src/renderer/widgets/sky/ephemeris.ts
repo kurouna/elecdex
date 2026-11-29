@@ -90,6 +90,11 @@ export interface Ephemeris {
   riseSet(body: BodyName, at: Date, place: Place, direction: 'rise' | 'set'): Date | null
   /** The next upper transit after `at`, with the altitude it reaches. */
   transit(body: BodyName, at: Date, place: Place, refract: boolean): { at: Date; alt: number }
+  /**
+   * The distance from the centre of the Earth, in astronomical units: what an almanac
+   * prints for the Moon, where the place on the ground is 6,378 km of the 384,000.
+   */
+  geocentricAu(body: BodyName, at: Date): number
   /** When the Sun next passes an altitude, going down or up: the three twilights. */
   sunAtAltitude(at: Date, place: Place, altitude: number, direction: 'down' | 'up'): Date | null
   /** The lit fraction of a body's disc, its magnitude, and Saturn's ring. */
@@ -183,6 +188,11 @@ export function wrap(A: typeof Astronomy): Ephemeris {
         ? A.Horizon(event.time.date, observer, eq.ra, eq.dec, 'normal')
         : A.Horizon(event.time.date, observer, eq.ra, eq.dec)
       return { at: event.time.date, alt: horizon.altitude }
+    },
+
+    geocentricAu(body, at) {
+      const v = A.GeoVector(bodyOf(body), at, true)
+      return Math.hypot(v.x, v.y, v.z)
     },
 
     sunAtAltitude(at, place, altitude, direction) {

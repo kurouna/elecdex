@@ -1,6 +1,15 @@
 import { hourMinute } from '../common/observer.js'
 import type { SkyData } from './assets.js'
-import { airmass, eqToGal, norm360, separation, separationAltAz, wrap180 } from './astro.js'
+import {
+  airmass,
+  eqToGal,
+  fromVector,
+  norm360,
+  type RaDec,
+  separation,
+  type Vec3,
+  wrap180,
+} from './astro.js'
 import { designation } from './catalogue.js'
 import type { BodyName, Ephemeris } from './ephemeris.js'
 import type { SkyFrame } from './frame.js'
@@ -26,7 +35,10 @@ export interface CardContent {
   rows: CardRow[]
   /** What the altitude curve should follow. */
   track: { kind: 'fixed'; ra: number; dec: number } | { kind: 'body'; name: BodyName }
-  /** Where it is now, for the second selection's separation. */
+  /** Where it is now, for the second selection's separation: on the equator of date, so
+   * that the angle is not the one refraction made. */
+  at: RaDec
+  /** And where it stands, for the card's own anchor on the chart. */
   altAz: { alt: number; az: number }
 }
 
@@ -46,17 +58,18 @@ export function hms(degrees: number): string {
 /** Declination, or any angle, in degrees and arcminutes. */
 export function dms(degrees: number): string {
   const sign = degrees < 0 ? '-' : '+'
-  const abs = Math.abs(degrees)
-  const d = Math.floor(abs)
-  return `${sign}${pad(d)}° ${pad(Math.round((abs - d) * 60))}'`
+  // Rounded to the arcminute and carried: rounding the minutes alone printed "-16° 60'"
+  // for a star a ten-thousandth of a degree short of -17.
+  const minutes = Math.round(Math.abs(degrees) * 60)
+  return `${sign}${pad(Math.floor(minutes / 60))}° ${pad(minutes % 60)}'`
 }
 
 /** An hour angle, in hours and minutes east or west of the meridian. */
 export function hourAngleText(degrees: number): string {
   const hours = wrap180(degrees) / 15
   const sign = hours < 0 ? '-' : '+'
-  const abs = Math.abs(hours)
-  return `${sign}${pad(Math.floor(abs))}h ${pad(Math.round((abs % 1) * 60))}m`
+  const minutes = Math.round(Math.abs(hours) * 60)
+  return `${sign}${pad(Math.floor(minutes / 60))}h ${pad(minutes % 60)}m`
 }
 
 const air = (alt: number): string => {
@@ -64,13 +77,17 @@ const air = (alt: number): string => {
   return Number.isFinite(x) ? x.toFixed(2) : '—'
 }
 
-/** The sidereal day in hours of solar time: what a star's hour angle closes at. */
+/** Degrees of hour angle a fixed star gains in an hour of solar time. */
 const SIDEREAL_RATE = 15.04106717866
 
 /**
- * When a fixed object next crosses the meridian, and how high it gets there. Worked out
+ * When a FIXED object next crosses the meridian, and how high it gets there. Worked out
  * from the hour angle rather than searched for: a star's hour angle closes at a constant
  * rate, so the answer is exact and costs nothing.
+ *
+ * Only for a star or a deep-sky object. The Sun, the Moon and the planets move against the
+ * stars, and the same arithmetic puts the Moon's transit up to 70 minutes and 6.4 degrees
+ * wrong (measured over a month); those ask the ephemeris, which searches for it.
  */
 export function nextTransit(
   frame: SkyFrame,
@@ -104,16 +121,23 @@ export function cardFor(
   eph: Ephemeris,
   data: SkyData,
   zone: string,
+  vectors: Float64Array,
 ): CardContent | null {
-  if (picked.kind === 'star') return starCard(picked.index, frame, eph, data, zone)
+  if (picked.kind === 'star') return starCard(picked.index, frame, eph, data, zone, vectors)
   if (picked.kind === 'dso') return dsoCard(picked.index, frame, data, zone)
   return bodyCard(picked.name, frame, eph, zone)
 }
 
-/** The Moon's separation and age, which decide whether a night is worth going out in. */
-function moonRows(frame: SkyFrame, eph: Ephemeris, alt: number, az: number): CardRow[] {
+/**
+ * The Moon's separation and age, which decide whether a night is worth going out in.
+ *
+ * Measured on the equator of date, not on the horizon: refraction lifts two things near the
+ * horizon by different amounts, and an angle taken from apparent altitudes is up to half a
+ * degree out down there - which is exactly where the Moon is when it matters.
+ */
+function moonRows(frame: SkyFrame, eph: Ephemeris, at: RaDec): CardRow[] {
   const moon = frame.body('Moon')
-  const away = separationAltAz({ alt, az }, { alt: moon.alt, az: moon.az })
+  const away = separation(at, { ra: moon.ra, dec: moon.dec })
   const age = (frame.at.getTime() - eph.lastNewMoon(frame.at).getTime()) / 86_400_000
   const lit = frame.illumination('Moon')
   return [
@@ -124,9 +148,13 @@ function moonRows(frame: SkyFrame, eph: Ephemeris, alt: number, az: number): Car
   ]
 }
 
-function placeRows(alt: number, az: number): CardRow[] {
+function placeRows(frame: SkyFrame, alt: number, az: number): CardRow[] {
   return [
-    { label: 'ALT · AZ', value: `${alt.toFixed(2)}° (apparent) · ${az.toFixed(2)}°` },
+    {
+      label: 'ALT · AZ',
+      // Said plainly which it is: with the air, or the geometry the REFRACTION switch leaves.
+      value: `${alt.toFixed(2)}° ${frame.refract ? '(apparent)' : '(geometric)'} · ${az.toFixed(2)}°`,
+    },
     { label: 'AIRMASS', value: air(alt) },
   ]
 }
@@ -137,6 +165,7 @@ function starCard(
   eph: Ephemeris,
   data: SkyData,
   zone: string,
+  vectors: Float64Array,
 ): CardContent | null {
   const stars = data.stars
   if (index < 0 || index >= stars.count) return null
@@ -144,12 +173,17 @@ function starCard(
   const ra = (stars.ra[index] ?? 0) * deg
   const dec = (stars.dec[index] ?? 0) * deg
   const name = data.names.find((row) => row.index === index)
-  const here = frame.fromVector([
-    Math.cos((dec * Math.PI) / 180) * Math.cos((ra * Math.PI) / 180),
-    Math.cos((dec * Math.PI) / 180) * Math.sin((ra * Math.PI) / 180),
-    Math.sin((dec * Math.PI) / 180),
-  ])
-  const ofDate = frame.ofDate(ra, dec)
+  // The same vector the chart drew it at, with its proper motion run on: building one from
+  // the catalogue's epoch-2000 place again would put the card's "of date" up to three
+  // arcminutes from where the star is on the screen beside it.
+  const moved: Vec3 = [
+    vectors[index * 3] ?? 0,
+    vectors[index * 3 + 1] ?? 0,
+    vectors[index * 3 + 2] ?? 0,
+  ]
+  const now = fromVector(moved)
+  const here = frame.fromVector(moved)
+  const ofDate = frame.ofDate(now.ra, now.dec)
   const gal = eqToGal(ra, dec)
   const transit = nextTransit(frame, ofDate.ra, ofDate.dec)
   const hip = stars.hip[index] ?? 0
@@ -162,7 +196,7 @@ function starCard(
         label: 'MAG · B−V',
         value: `${(stars.mag[index] ?? 0).toFixed(2)} · ${(stars.bv[index] ?? 0).toFixed(2)}`,
       },
-      ...placeRows(here.alt, here.az),
+      ...placeRows(frame, here.alt, here.az),
       { label: 'EQ (DATE)', value: `${hms(ofDate.ra)} ${dms(ofDate.dec)}` },
       { label: 'EQ (J2000)', value: `${hms(ra)} ${dms(dec)}` },
       { label: 'GAL (l, b)', value: `${gal.l.toFixed(2)}° ${gal.b.toFixed(2)}°` },
@@ -171,9 +205,10 @@ function starCard(
         label: 'TRANSIT',
         value: `${clock(transit.at, zone, frame.at)} · ${transit.alt.toFixed(1)}°`,
       },
-      ...moonRows(frame, eph, here.alt, here.az),
+      ...moonRows(frame, eph, ofDate),
     ],
-    track: { kind: 'fixed', ra, dec },
+    track: { kind: 'fixed', ra: now.ra, dec: now.dec },
+    at: ofDate,
     altAz: { alt: here.alt, az: here.az },
   }
 }
@@ -214,7 +249,7 @@ function dsoCard(index: number, frame: SkyFrame, data: SkyData, zone: string): C
     rows: [
       { label: 'MAG', value: dso.mag === null ? '—' : dso.mag.toFixed(1) },
       { label: 'SIZE', value: size },
-      ...placeRows(here.alt, here.az),
+      ...placeRows(frame, here.alt, here.az),
       { label: 'EQ (J2000)', value: `${hms(dso.ra)} ${dms(dso.dec)}` },
       {
         label: 'TRANSIT',
@@ -222,6 +257,7 @@ function dsoCard(index: number, frame: SkyFrame, data: SkyData, zone: string): C
       },
     ],
     track: { kind: 'fixed', ra: dso.ra, dec: dso.dec },
+    at: ofDate,
     altAz: { alt: here.alt, az: here.az },
   }
 }
@@ -238,10 +274,12 @@ function bodyCard(
   const place = frame.body(name)
   const lit = frame.illumination(name)
   const sun = frame.body('Sun')
-  const transit = nextTransit(frame, place.ra, place.dec)
+  // Searched for, not worked out from the hour angle: a body moves against the stars while
+  // it turns with them, and the Moon's transit came out 70 minutes and 6.4 degrees wrong.
+  const transit = eph.transit(name, frame.at, frame.place, frame.refract)
   const rows: CardRow[] = [
     { label: 'MAG', value: lit.magnitude.toFixed(2) },
-    ...placeRows(place.alt, place.az),
+    ...placeRows(frame, place.alt, place.az),
     // Topocentric and of date, which for the Moon is a degree away from the geocentric
     // place an almanac prints.
     { label: 'EQ (DATE)', value: `${hms(place.ra)} ${dms(place.dec)}` },
@@ -251,14 +289,16 @@ function bodyCard(
     },
   ]
   if (name === 'Moon') {
-    const km = place.distanceAu * AU_KM
-    const diameter = (Math.atan(3474.8 / km) * 180) / Math.PI
+    // The distance an almanac prints is from the centre of the Earth; the chart's own is
+    // from the ground, which is up to 6,378 km of the 384,000 less.
+    const km = eph.geocentricAu(name, frame.at) * AU_KM
+    const diameter = (Math.atan(3474.8 / (place.distanceAu * AU_KM)) * 180) / Math.PI
     const age = (frame.at.getTime() - eph.lastNewMoon(frame.at).getTime()) / 86_400_000
     rows.push(
       { label: 'PHASE', value: `${Math.round(lit.fraction * 100)}% lit · ${age.toFixed(1)} d old` },
       {
         label: 'DISTANCE',
-        value: `${Math.round(km).toLocaleString()} km · ${(diameter * 60).toFixed(1)}′ across`,
+        value: `${Math.round(km).toLocaleString()} km (geocentric) · ${(diameter * 60).toFixed(1)}′ across`,
       },
     )
   } else if (name !== 'Sun') {
@@ -270,25 +310,29 @@ function bodyCard(
       },
       {
         label: 'ELONGATION',
-        value: `${separationAltAz({ alt: place.alt, az: place.az }, { alt: sun.alt, az: sun.az }).toFixed(1)}° from the Sun`,
+        // On the equator of date: taken from apparent altitudes it is half a degree out
+        // near the horizon, which is exactly where Mercury's elongation is read.
+        value: `${separation({ ra: place.ra, dec: place.dec }, { ra: sun.ra, dec: sun.dec }).toFixed(1)}° from the Sun`,
       },
     )
   }
   if (name !== 'Moon' && name !== 'Sun') {
-    rows.push(...moonRows(frame, eph, place.alt, place.az))
+    rows.push(...moonRows(frame, eph, { ra: place.ra, dec: place.dec }))
   }
   return {
     title: name.toUpperCase(),
     subtitle: name === 'Sun' || name === 'Moon' ? 'topocentric, of date' : 'planet · topocentric',
     rows,
     track: { kind: 'body', name },
+    at: { ra: place.ra, dec: place.dec },
     altAz: { alt: place.alt, az: place.az },
   }
 }
 
-/** The angle between two picked things, for the second selection. */
-export const apart = (a: { alt: number; az: number }, b: { alt: number; az: number }): number =>
-  separationAltAz(a, b)
-
-/** The same on the sky, for a test that wants it from coordinates. */
-export const apartEq = separation
+/**
+ * The angle between two chosen things, on the equator of date. Not on the horizon: the air
+ * lifts two things at different altitudes by different amounts, and an angle taken there is
+ * up to half a degree out near the ground - far more than the hundredth of a degree the
+ * card prints it to (docs/sky.md section 6).
+ */
+export const apart = (a: RaDec, b: RaDec): number => separation(a, b)

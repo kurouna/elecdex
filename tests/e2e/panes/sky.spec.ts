@@ -262,4 +262,39 @@ test.describe('pointing at the sky', () => {
       await close()
     }
   })
+
+  test('still answers a click in ALL SKY after the view was dragged', async () => {
+    // One moved drag in VIEW used to leave the pane thinking every later press was the end
+    // of that drag, and nothing in ALL SKY could be picked again (phase 2 review).
+    const { page, close } = await launch(undefined, {
+      layout: single('sky', {
+        id: 'sky',
+        state: { observer: TOKYO, at: AT, mode: 'view', az0: 120, alt0: 45, fov: 45 },
+      }),
+    })
+    try {
+      await expect.poll(() => inked(page), { timeout: 20_000 }).toBeGreaterThan(0.01)
+      const box = (await page.getByTestId('sky-canvas').boundingBox()) ?? {
+        x: 0,
+        y: 0,
+        width: 0,
+        height: 0,
+      }
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2, { steps: 6 })
+      await page.mouse.up()
+
+      const pane = page.locator('[data-testid=pane][data-widget=sky]')
+      await pane.getByRole('button', { name: 'ALL SKY' }).click()
+      await expect.poll(() => inked(page), { timeout: 10_000 }).toBeGreaterThan(0.02)
+      const at = await pointAt(page, 50.38, 58.541)
+      await page.mouse.move(at.x, at.y)
+      await page.mouse.down()
+      await page.mouse.up()
+      await expect(page.locator('[data-testid=sky-card][data-pinned]')).toHaveCount(1)
+    } finally {
+      await close()
+    }
+  })
 })

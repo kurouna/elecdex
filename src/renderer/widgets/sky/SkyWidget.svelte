@@ -22,7 +22,7 @@ import { makeFrame } from './frame.ts'
 import type { GridKind } from './grids.ts'
 import { type Palette, readPalette } from './palette.ts'
 import { type Picked, pickAt, samePick } from './pick.ts'
-import { dragTo, FOV_MAX, FOV_MIN, type SkyView } from './projection.ts'
+import { dragTo, FOV_MAX, FOV_MIN, project, type SkyView } from './projection.ts'
 import { StarSprites } from './sprites.ts'
 
 /**
@@ -137,6 +137,12 @@ $effect(() => {
   })
 })
 
+/** What the pane leaves behind when it goes: a card's timer, and a pending write. */
+$effect(() => () => {
+  rest.dispose()
+  if (settle !== null) clearTimeout(settle)
+})
+
 /** A minute is a quarter of a degree of the sky's turning: that is the pace of a star chart. */
 $effect(() => {
   if (!visible) return
@@ -164,6 +170,10 @@ $effect(() => {
   void show
   void limit
   void dragging
+  void card
+  void secondCard
+  void drag
+  void wheeling
   void mode
   void fov
   void fovNow
@@ -196,11 +206,8 @@ function draw(): void {
   // of ephemeris between them. Only the moment and the place change them - not the way the
   // view is turned - so a drag or the magnitude slider reuses the one already built.
   const frameKey = `${at.getTime()}|${place.lat}|${place.lon}|${place.heightM}|${refract}`
-  let frame = lastFrame
-  if (frame === null || frameFor !== frameKey) {
-    frame = makeFrame(library, at, place, refract)
-    frameFor = frameKey
-  }
+  const frame =
+    lastFrame !== null && frameFor === frameKey ? lastFrame : makeFrame(library, at, place, refract)
   // Proper motion is three arcminutes in a quarter of a century: the catalogue's vectors are
   // made once and again only when the date has moved a year, never in a frame.
   const year = at.getUTCFullYear()
@@ -227,11 +234,12 @@ function draw(): void {
     palette,
     sprites,
     show,
+    chosen: [card, secondCard].filter((one) => one !== null).map((one) => one.altAz),
     limit: dragging ?? limit,
     ratio: s.ratio,
     // A rough pass while the slider is moving: fewer stars, no names, no Milky Way, so the
     // chart keeps up with the hand (docs/sky.md section 5.4).
-    rough: dragging !== null || drag !== null,
+    rough: dragging !== null || drag !== null || wheeling,
   }
   // How long the frame took, for the performance spec to read and for anyone looking at the
   // pane with the inspector open (docs/sky.md section 13). One pair of readings a frame.
@@ -241,7 +249,10 @@ function draw(): void {
   bodies = drawSky(ctx, scene)
   credit(ctx, scene, 'HYG · d3-celestial · astronomy-engine')
   el.dataset.drawMs = (performance.now() - started).toFixed(1)
+  // Kept only now that the drawing has got through: set before it, a throw would leave the
+  // next frame reading a cache that was never filled.
   lastFrame = frame
+  frameFor = frameKey
   sunAlt = frame.body('Sun').alt
 }
 
@@ -279,17 +290,32 @@ function at(event: PointerEvent | MouseEvent | WheelEvent): { x: number; y: numb
   return { x: event.clientX - box.left, y: event.clientY - box.top }
 }
 
+/** The view as the chart is drawing it, which is ahead of pane state while a hand is on it. */
+const liveView = (): SkyView | null =>
+  size === null
+    ? null
+    : {
+        mode,
+        width: size.width,
+        height: size.height,
+        az0: aimed?.az0 ?? az0,
+        alt0: aimed?.alt0 ?? alt0,
+        fov: fovNow ?? fov,
+      }
+
 function pickFrom(point: { x: number; y: number }): Picked | null {
   const loaded = data
   const current = lastFrame
-  if (loaded === null || current === null || vectors === null || size === null) return null
+  const view = liveView()
+  if (loaded === null || current === null || vectors === null || view === null) return null
   return pickAt(
     {
-      view: { mode, width: size.width, height: size.height, az0, alt0, fov },
+      view,
       frame: current,
       data: loaded,
       vectors,
       limit: dragging ?? limit,
+      sunAltitude: sunAlt,
     },
     bodies,
     point.x,
@@ -313,7 +339,9 @@ function onPointerMove(event: PointerEvent): void {
   // The pointer coming to rest opens the card; moving on from one open card to the next
   // opens that one at once (lib/hover-card.ts, as every other pane's cards work).
   rest.enter(keyOf(picked), () => {
-    hovered = picked
+    // Only when it is a different thing: `show` is called on every move once a card is open,
+    // and a new object each time rebuilt the card and resampled a day of the ephemeris.
+    if (!samePick(hovered, picked)) hovered = picked
   })
 }
 
@@ -353,11 +381,17 @@ function onKey(event: KeyboardEvent): void {
     return
   }
   if (mode !== 'view') return
+  // A chord belongs to the workspace, not to the chart.
+  if (event.ctrlKey || event.altKey || event.metaKey) return
   const step = event.shiftKey ? 2 : 10
-  if (event.key === 'ArrowLeft') aim(az0 - step, alt0)
-  else if (event.key === 'ArrowRight') aim(az0 + step, alt0)
-  else if (event.key === 'ArrowUp') aim(az0, alt0 + step)
-  else if (event.key === 'ArrowDown') aim(az0, alt0 - step)
+  // From the view as it is drawn: held down, a key that read pane state recomputed the same
+  // target for 180 ms and the view moved one step however long it was held.
+  const nowAz = aimed?.az0 ?? az0
+  const nowAlt = aimed?.alt0 ?? alt0
+  if (event.key === 'ArrowLeft') aim(nowAz - step, nowAlt)
+  else if (event.key === 'ArrowRight') aim(nowAz + step, nowAlt)
+  else if (event.key === 'ArrowUp') aim(nowAz, nowAlt + step)
+  else if (event.key === 'ArrowDown') aim(nowAz, nowAlt - step)
   else if (event.key === '+' || event.key === '=') zoom(-10)
   else if (event.key === '-') zoom(10)
   else return
@@ -372,48 +406,62 @@ function onKey(event: KeyboardEvent): void {
 let drag = $state.raw<{ x: number; y: number; az0: number; alt0: number } | null>(null)
 /** Whether this drag moved at all: a press that did not is a click on what is under it. */
 let moved = false
+/** True while the wheel is turning: the rough pass, as a drag has. */
+let wheeling = $state(false)
 /** The view while it is being dragged, which pane state learns about when the hand lets go. */
 let aimed = $state.raw<{ az0: number; alt0: number } | null>(null)
 let fovNow = $state.raw<number | null>(null)
 let settle: ReturnType<typeof setTimeout> | null = null
 
 const aim = (nextAz: number, nextAlt: number): void => {
-  const az = ((nextAz % 360) + 360) % 360
-  const alt = Math.min(89, Math.max(-89, nextAlt))
-  aimed = { az0: az, alt0: alt }
-  later(() => {
-    setState({ az0: az, alt0: alt })
-    aimed = null
-  })
+  aimed = {
+    az0: ((nextAz % 360) + 360) % 360,
+    alt0: Math.min(89, Math.max(-89, nextAlt)),
+  }
+  settleSoon()
 }
 
 const zoom = (by: number): void => {
-  const next = Math.min(FOV_MAX, Math.max(FOV_MIN, (fovNow ?? fov) + by))
-  fovNow = next
-  later(() => {
-    setState({ fov: next })
-    fovNow = null
-  })
+  fovNow = Math.min(FOV_MAX, Math.max(FOV_MIN, (fovNow ?? fov) + by))
+  settleSoon()
 }
 
 /**
  * Pane state is written when the hand stops, not while it moves: every patch clones the
- * layout tree, and a drag or a wheel sends dozens of events a second (docs/sky.md 5.4).
+ * layout tree, and a wheel or a held key sends dozens of events a second (docs/sky.md 5.4).
+ *
+ * One pending write for the turn and the field together. Two timers sharing one handle lost
+ * a wheel that was followed by an arrow key inside the same moment, and left the chart
+ * drawing a view pane state had never heard of.
  */
-function later(write: () => void): void {
+function settleSoon(): void {
   if (settle !== null) clearTimeout(settle)
   settle = setTimeout(() => {
     settle = null
-    write()
+    const turn = aimed
+    const field = fovNow
+    const patch: Record<string, unknown> = {}
+    if (turn !== null) {
+      patch.az0 = turn.az0
+      patch.alt0 = turn.alt0
+    }
+    if (field !== null) patch.fov = field
+    if (Object.keys(patch).length > 0) setState(patch)
+    aimed = null
+    fovNow = null
+    wheeling = false
   }, 180)
 }
 
 function onPointerDown(event: PointerEvent): void {
-  if (mode !== 'view' || event.button !== 0) return
+  if (event.button !== 0) return
+  // Before the mode is looked at: left in ALL SKY, `moved` stayed true after one drag in
+  // VIEW and every click afterwards was taken for the end of that drag.
+  moved = false
+  if (mode !== 'view') return
   const point = at(event)
   if (point === null) return
-  moved = false
-  drag = { ...point, az0, alt0 }
+  drag = { ...point, az0: aimed?.az0 ?? az0, alt0: aimed?.alt0 ?? alt0 }
   ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
 }
 
@@ -431,10 +479,9 @@ function dragView(point: { x: number; y: number }): void {
   }
   // The sky stays under the finger: the two points are turned back into directions and the
   // difference taken (projection.ts).
-  const next = dragTo(view, { x: held.x, y: held.y }, point)
-  nextFrame(() => {
-    aimed = next
-  })
+  // Set now, not in the frame callback: the release reads it, and the shared loop can be
+  // as slow as five frames a second with another pane subscribed to it.
+  aimed = dragTo(view, { x: held.x, y: held.y }, point)
 }
 
 function endDrag(): void {
@@ -442,13 +489,21 @@ function endDrag(): void {
   drag = null
   const next = aimed
   if (next !== null && moved) setState({ az0: next.az0, alt0: next.alt0 })
-  if (!moved) aimed = null
+  // Always let go of the drag's own view: left set, the chart went on drawing it while the
+  // picking and a remount used pane state, and the two disagreed.
+  aimed = null
 }
 
 function onWheel(event: WheelEvent): void {
   if (mode !== 'view') return
   event.preventDefault()
-  zoom(event.deltaY > 0 ? 6 : -6)
+  // By how far it was turned, not by a fixed step: a trackpad sends dozens of small events
+  // and would otherwise run the whole field in one gesture. Lines and pages are the two
+  // other ways a wheel measures itself.
+  const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1
+  const by = Math.max(-12, Math.min(12, (event.deltaY * unit) / 12))
+  wheeling = true
+  zoom(by)
 }
 
 /**
@@ -465,15 +520,23 @@ $effect(() => {
   const frame = lastFrame
   const library = eph
   const loaded = data
-  if (picked === null || frame === null || library === null || loaded === null) {
+  const carried = vectors
+  if (
+    picked === null ||
+    frame === null ||
+    library === null ||
+    loaded === null ||
+    carried === null
+  ) {
     card = null
     secondCard = null
     curve = null
     return
   }
   untrack(() => {
-    card = cardFor(picked, frame, library, loaded, observer.timeZone)
-    secondCard = other === null ? null : cardFor(other, frame, library, loaded, observer.timeZone)
+    card = cardFor(picked, frame, library, loaded, observer.timeZone, carried)
+    secondCard =
+      other === null ? null : cardFor(other, frame, library, loaded, observer.timeZone, carried)
     curve = card === null ? null : sampleDay(frame, library, card.track, place)
   })
 })
@@ -505,8 +568,17 @@ $effect(() => {
 
 /** The angle between the two chosen things, when there are two. */
 const between = $derived(
-  card !== null && secondCard !== null ? apart(card.altAz, secondCard.altAz) : null,
+  card !== null && secondCard !== null ? apart(card.at, secondCard.at) : null,
 )
+
+/** Where the card hangs: the pointer while it is hovering, the thing itself once it is held. */
+const anchor = $derived.by(() => {
+  const held = pinned
+  const view = liveView()
+  if (held === null || card === null || view === null) return pointer
+  const place = project(view, card.altAz.alt, card.altAz.az)
+  return place === null ? pointer : { x: place.x, y: place.y }
+})
 
 /** Read by the badge: daylight and twilight are worth saying, since the chart still draws. */
 let sunAlt = $state(-90)
@@ -592,17 +664,22 @@ const GRID_LABEL: Record<GridKind, string> = {
       onpointermove={onPointerMove}
       onpointerdown={onPointerDown}
       onpointerup={endDrag}
+      onpointercancel={endDrag}
+      onlostpointercapture={endDrag}
       onpointerleave={onPointerLeave}
       onclick={onClick}
       onwheel={onWheel}
       class:grabbing={drag !== null}
     ></canvas>
-    {#if card !== null && pointer !== null && size !== null}
+    <!-- A card that follows the pointer while it is only hovered, and that stays beside the
+         thing itself once it is held: a held card that ran away with the mouse, and went out
+         with it, was no use to anybody. -->
+    {#if card !== null && anchor !== null && size !== null}
       <HoverCard
         anchor={{
-          x: pointer.x + POINTER_OFFSET,
-          top: pointer.y - POINTER_OFFSET,
-          bottom: pointer.y + POINTER_OFFSET,
+          x: anchor.x + POINTER_OFFSET,
+          top: anchor.y - POINTER_OFFSET,
+          bottom: anchor.y + POINTER_OFFSET,
         }}
         bounds={size}
         testid="sky-card"
@@ -754,7 +831,9 @@ canvas.grabbing {
 }
 
 .card-apart {
+  /* The answer the user asked for, so it is read-sized (panes-layout.md). */
   color: var(--accent);
+  font-size: var(--step--1);
 }
 
 .card-row {
