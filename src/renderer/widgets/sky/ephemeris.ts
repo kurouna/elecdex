@@ -97,7 +97,18 @@ export interface Ephemeris {
    * latitude a night with no moonrise - measured at 152 of 4,320 start times over a month in
    * Tokyo.
    */
-  riseSet(body: BodyName, at: Date, place: Place, direction: 'rise' | 'set'): Date | null
+  /**
+   * When a body next rises or sets. With refraction (the default) this is the almanac's own
+   * event - the upper limb at the refracted horizon; without it, the centre crossing a
+   * geometric altitude of zero, which is two or three minutes away from it.
+   */
+  riseSet(
+    body: BodyName,
+    at: Date,
+    place: Place,
+    direction: 'rise' | 'set',
+    refract?: boolean,
+  ): Date | null
   /** The next upper transit after `at`, with the altitude it reaches. */
   transit(body: BodyName, at: Date, place: Place, refract: boolean): { at: Date; alt: number }
   /**
@@ -196,14 +207,12 @@ export function wrap(A: typeof Astronomy): Ephemeris {
       return ((((Math.atan2(sun.y, sun.x) * 180) / Math.PI) % 360) + 360) % 360
     },
 
-    riseSet(body, at, place, direction) {
-      const found = A.SearchRiseSet(
-        bodyOf(body),
-        observerOf(place),
-        direction === 'rise' ? 1 : -1,
-        at,
-        2,
-      )
+    riseSet(body, at, place, direction, refract = true) {
+      const towards = direction === 'rise' ? 1 : -1
+      const found = refract
+        ? A.SearchRiseSet(bodyOf(body), observerOf(place), towards, at, 2)
+        : // The centre through the geometric horizon: no refraction, no allowance for the disc.
+          A.SearchAltitude(bodyOf(body), observerOf(place), towards, at, 2, 0)
       return found === null ? null : found.date
     },
 

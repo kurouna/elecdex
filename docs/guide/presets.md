@@ -43,7 +43,7 @@ network traffic, top to bottom, in 18% of the window's width.
 | --- | --- | --- | --- |
 | Ctrl+Shift+F1 | [standard](#standard) | three [Terminal](panes-system.md#terminal) tabs; [Launcher](panes-system.md#launcher) beside [Filesystem](panes-system.md#filesystem); [World view](panes-network.md#world-view), [Markets](panes-world.md#markets), [Weather](panes-world.md#weather), [Calendar](panes-desk.md#calendar) | Tron |
 | Ctrl+Shift+F2 | [network](#network) | [World view](panes-network.md#world-view) over [Connections](panes-network.md#connections); [Wi-Fi](panes-network.md#wi-fi) over [Ethernet](panes-network.md#ethernet) | White |
-| Ctrl+Shift+F3 | [earth](#earth) | [Orbit](panes-world.md#orbit) over a [Terminal](panes-system.md#terminal); [World view](panes-network.md#world-view), [Quakes](panes-world.md#quakes), [Weather](panes-world.md#weather) | Tron |
+| Ctrl+Shift+F3 | [earth](#earth) | [Orbit](panes-world.md#orbit) and [Sky](panes-world.md#sky) over a [Terminal](panes-system.md#terminal); [World view](panes-network.md#world-view), [Quakes](panes-world.md#quakes), [Weather](panes-world.md#weather) | Tron |
 | Ctrl+Shift+F4 | [dev](#dev) | [AI Agent](panes-dev.md#ai-agent); [Docker](panes-dev.md#docker) and a Terminal as tabs; [Clipboard](panes-desk.md#clipboard), [Timer](panes-desk.md#timer) and a Terminal as tabs; [Git](panes-dev.md#git), [AI chat](panes-ai.md#ai-chat) and [Log Watch](panes-dev.md#log-watch) as tabs | Phosphor |
 | Ctrl+Shift+F5 | [media](#media) | YouTube (TV) ([web pane](panes-media.md#browser-youtube-and-x)); [Now playing](panes-media.md#now-playing), [Spectrum](panes-media.md#spectrum), [Mixer](panes-media.md#mixer); X and [RSS](panes-world.md#rss) as tabs | White |
 | Ctrl+Shift+F6 | [desk](#desk) | [Notes](panes-desk.md#notes); [Timer](panes-desk.md#timer) beside [Calculator](panes-desk.md#calculator); [Tasks](panes-desk.md#tasks) over [Clipboard](panes-desk.md#clipboard); [Calendar](panes-desk.md#calendar) over [Utility](panes-desk.md#utility) and [ELEC-16](panes-retro.md#elec-16) SCI as tabs | Paper |
@@ -184,11 +184,11 @@ The arrangement elecdex opens with.
 | | |
 | --- | --- |
 | Key | **Ctrl+Shift+F3** |
-| Panes | system column; [Orbit](panes-world.md#orbit) over a [Terminal](panes-system.md#terminal); beside them [World view](panes-network.md#world-view), [Quakes](panes-world.md#quakes) and [Weather](panes-world.md#weather) |
+| Panes | system column; [Orbit](panes-world.md#orbit) with [Sky](panes-world.md#sky) in a tab behind it, over a [Terminal](panes-system.md#terminal); beside them [World view](panes-network.md#world-view), [Quakes](panes-world.md#quakes) and [Weather](panes-world.md#weather) |
 | Picture | Tron |
 
 <p align="center">
-  <img src="../screenshots/elecdex-earth.jpg" alt="The earth preset in the Tron theme: an ORBIT pane with the world map, time zone lines and nine cities' clocks, the ISS with its ground track, Tiangong, the Starlink satellites as faint dots and the card of one of them; beside it the world view, a quakes pane listing recent earthquakes in Japan, and the weather; a shell below the map">
+  <img src="../screenshots/elecdex-earth.jpg" alt="The earth preset in the Tron theme: an ORBIT pane, a SKY tab beside it, with the world map, time zone lines and nine cities' clocks, the ISS with its ground track, Tiangong, the Starlink satellites as faint dots and the card of one of them; beside it the world view, a quakes pane listing recent earthquakes in Japan, and the weather; a shell below the map">
   <br><sub>earth · Tron</sub>
 </p>
 
@@ -202,6 +202,10 @@ The arrangement elecdex opens with.
   tsunami warnings kept in sight while in effect, a [quakes pane](panes-world.md#quakes) listing
   recent earthquakes, and their epicentres marked on the globe. Alerts name their source and are
   not an early warning; for a tsunami, follow your local authorities.
+- **[Sky](panes-world.md#sky)** (*unreleased*), in the tab behind Orbit — the same place and the same night from
+  underneath: a star chart of the sky over a city or observatory you choose, drawn from a bundled
+  catalogue with every position computed on your computer, the Sun, Moon and planets where they
+  stand, the night read out beside it, and ASK to answer what is worth looking at tonight.
 - The preset turns on neither Starlink nor quake alerts: both stay yours to opt into.
 
 ## dev

@@ -166,8 +166,8 @@ export function panelFacts(
   refract = true,
 ): PanelFacts {
   const midnight = localMidnight(at, zone)
-  const sunRise = eph.riseSet('Sun', midnight, place, 'rise')
-  const sunSet = eph.riseSet('Sun', midnight, place, 'set')
+  const sunRise = eph.riseSet('Sun', midnight, place, 'rise', refract)
+  const sunSet = eph.riseSet('Sun', midnight, place, 'set', refract)
   const lit = eph.illumination('Moon', at)
   const age = (at.getTime() - eph.lastNewMoon(at).getTime()) / DAY
   const phaseAngle = eph.moonPhaseAngle(at)
@@ -184,8 +184,8 @@ export function panelFacts(
       alt: eph.place('Sun', at, place, refract).alt,
     },
     moon: {
-      rise: eph.riseSet('Moon', midnight, place, 'rise'),
-      set: eph.riseSet('Moon', midnight, place, 'set'),
+      rise: eph.riseSet('Moon', midnight, place, 'rise', refract),
+      set: eph.riseSet('Moon', midnight, place, 'set', refract),
       alt: eph.place('Moon', at, place, refract).alt,
       lit: lit.fraction,
       age,

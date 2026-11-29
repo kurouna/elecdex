@@ -2,7 +2,7 @@
 
 # ユーザーガイド — elecdex
 
-elecdex は、Windows・macOS・Linux 向けの SF 風のターミナルエミュレーター兼システムモニターで、シェルやシステムモニターから天気、Git、AI チャットまで、43 種のペインを 1 つの画面に並べます。eDEX-UI を Electron 45、Svelte 5、TypeScript 7 で一から作り直したもので、GPL-3.0 で公開しています。このガイドは、ペインと機能のすべてについて、何を見せるか、データをどこから得るか、どのくらいの頻度で更新するか、何を決して読まず送らないか、プラットフォームでどう違うかを説明します。elecdex は Windows で開発・使用しています。macOS と Linux のビルドは CI でのみテストしており、手で使っての検証は十分ではありません。
+elecdex は、Windows・macOS・Linux 向けの SF 風のターミナルエミュレーター兼システムモニターで、シェルやシステムモニターから天気、Git、AI チャットまで、44 種のペインを 1 つの画面に並べます。eDEX-UI を Electron 45、Svelte 5、TypeScript 7 で一から作り直したもので、GPL-3.0 で公開しています。このガイドは、ペインと機能のすべてについて、何を見せるか、データをどこから得るか、どのくらいの頻度で更新するか、何を決して読まず送らないか、プラットフォームでどう違うかを説明します。elecdex は Windows で開発・使用しています。macOS と Linux のビルドは CI でのみテストしており、手で使っての検証は十分ではありません。
 
 ## はじめに
 
@@ -21,7 +21,7 @@ elecdex は、Windows・macOS・Linux 向けの SF 風のターミナルエミ�
 | [ネットワークのペイン](panes-network.ja.md) | Network status、Network traffic、World view、Connections、Wi-Fi、Ethernet |
 | [開発のペイン](panes-dev.ja.md) | AI Agent、Git、Docker、Log Watch |
 | [クラウドのペイン](panes-cloud.ja.md) | AWS STATUS、GITHUB STATUS |
-| [外の世界のペイン](panes-world.ja.md) | Orbit、Markets、Weather、RSS、Quakes、地震と津波の通知 |
+| [外の世界のペイン](panes-world.ja.md) | Orbit、Sky（*未リリース*）、Markets、Weather、RSS、Quakes、地震と津波の通知 |
 | [AI のペイン](panes-ai.ja.md) | AI chat、ELEC system、TRANSLATE |
 | [デスクのペイン](panes-desk.ja.md) | Calculator、Notes、Tasks、Timer、Clipboard、Calendar、Utility |
 | [メディアのペイン](panes-media.ja.md) | Spectrum、Browser、YouTube、X、Mixer、Now playing |

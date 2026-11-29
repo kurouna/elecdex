@@ -3,7 +3,7 @@ English | [日本語](index.ja.md) | [简体中文](index.zh-CN.md)
 # User guide — elecdex
 
 elecdex is a sci-fi terminal emulator and system monitor for Windows, macOS and Linux that lays
-out 43 panes on one screen, from shells and system monitors to weather, Git and AI chat; it is a
+out 44 panes on one screen, from shells and system monitors to weather, Git and AI chat; it is a
 ground-up rewrite of eDEX-UI on Electron 45, Svelte 5 and TypeScript 7 (GPL-3.0). This
 guide describes every pane and feature: what each one shows, where its data comes from, how often
 it updates, what it never reads or sends, and how it differs between platforms. elecdex is
@@ -27,7 +27,7 @@ sufficiently verified by hand.
 | [Network panes](panes-network.md) | Network status, Network traffic, World view, Connections, Wi-Fi, Ethernet |
 | [Development panes](panes-dev.md) | AI Agent, Git, Docker, Log Watch |
 | [Cloud panes](panes-cloud.md) | AWS STATUS, GITHUB STATUS |
-| [World panes](panes-world.md) | Orbit, Markets, Weather, RSS, Quakes, earthquake and tsunami alerts |
+| [World panes](panes-world.md) | Orbit, Sky (*unreleased*), Markets, Weather, RSS, Quakes, earthquake and tsunami alerts |
 | [AI panes](panes-ai.md) | AI chat, ELEC system, TRANSLATE |
 | [Desk panes](panes-desk.md) | Calculator, Notes, Tasks, Timer, Clipboard, Calendar, Utility |
 | [Media panes](panes-media.md) | Spectrum, Browser, YouTube, X, Mixer, Now playing |

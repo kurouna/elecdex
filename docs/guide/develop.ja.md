@@ -109,6 +109,7 @@ npx playwright test tests/e2e/<folder>/<file>.spec.ts -g "<name>"   # folders: a
 | `npm run gen:geo` | 地球儀の陸の点、国の重心、タイムゾーンの表 |
 | `npm run gen:cities` | 天気の地点選択の都市一覧（GeoNames） |
 | `npm run gen:orbit-map` | ORBIT の地図: 陸の点とタイムゾーンの線（timezone-boundary-builder、ODbL） |
+| `npm run gen:sky` | SKY の星図: 星表と空の付属物（HYG は CC BY-SA 4.0、d3-celestial は BSD-3-Clause） |
 | `npm run gen:chip8` | CHIP-8 のライブラリとプレビュー、`resources/chip8/programs.json` |
 | `npm run gen:llama-licenses` | TRANSLATE が取得する llama.cpp のビルドと、それに組み込まれたコードのライセンス、`resources/translate/llama.cpp-licenses.txt`。llama.cpp のリポジトリのそのビルドのコミットから読む。ビルドを変えたら走らせる |
 | `npm run gen:elec16` | ELEC-16 の ROM（e16c による BASIC、アセンブリ）、SOFT CARD、ゲームの棚 |

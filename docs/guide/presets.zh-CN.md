@@ -38,7 +38,7 @@ network status 和 network traffic，占窗口宽度的 18%。
 | --- | --- | --- | --- |
 | Ctrl+Shift+F1 | [standard](#standard) | 三个 [Terminal](panes-system.zh-CN.md#terminal) 标签页；[Launcher](panes-system.zh-CN.md#launcher) 与 [Filesystem](panes-system.zh-CN.md#filesystem)；[World view](panes-network.zh-CN.md#world-view)、[Markets](panes-world.zh-CN.md#markets)、[Weather](panes-world.zh-CN.md#weather)、[Calendar](panes-desk.zh-CN.md#calendar) | Tron |
 | Ctrl+Shift+F2 | [network](#network) | [World view](panes-network.zh-CN.md#world-view) 下方是 [Connections](panes-network.zh-CN.md#connections)；[Wi-Fi](panes-network.zh-CN.md#wi-fi) 下方是 [Ethernet](panes-network.zh-CN.md#ethernet) | White |
-| Ctrl+Shift+F3 | [earth](#earth) | [Orbit](panes-world.zh-CN.md#orbit) 下方是 [Terminal](panes-system.zh-CN.md#terminal)；[World view](panes-network.zh-CN.md#world-view)、[Quakes](panes-world.zh-CN.md#quakes)、[Weather](panes-world.zh-CN.md#weather) | Tron |
+| Ctrl+Shift+F3 | [earth](#earth) | [Orbit](panes-world.zh-CN.md#orbit) 和 [Sky](panes-world.zh-CN.md#sky) 下方是 [Terminal](panes-system.zh-CN.md#terminal)；[World view](panes-network.zh-CN.md#world-view)、[Quakes](panes-world.zh-CN.md#quakes)、[Weather](panes-world.zh-CN.md#weather) | Tron |
 | Ctrl+Shift+F4 | [dev](#dev) | [AI Agent](panes-dev.zh-CN.md#ai-agent)；[Docker](panes-dev.zh-CN.md#docker) 与一个 shell 的标签页；[Clipboard](panes-desk.zh-CN.md#clipboard)、[Timer](panes-desk.zh-CN.md#timer) 与一个 shell 的标签页；[Git](panes-dev.zh-CN.md#git)、[AI chat](panes-ai.zh-CN.md#ai-chat) 与 [Log Watch](panes-dev.zh-CN.md#log-watch) 的标签页 | Phosphor |
 | Ctrl+Shift+F5 | [media](#media) | YouTube (TV)（[网页窗格](panes-media.zh-CN.md#browser-youtube-and-x)）；[Now playing](panes-media.zh-CN.md#now-playing)、[Spectrum](panes-media.zh-CN.md#spectrum)、[Mixer](panes-media.zh-CN.md#mixer)；X 与 [RSS](panes-world.zh-CN.md#rss) 的标签页 | White |
 | Ctrl+Shift+F6 | [desk](#desk) | [Notes](panes-desk.zh-CN.md#notes)；[Timer](panes-desk.zh-CN.md#timer) 与 [Calculator](panes-desk.zh-CN.md#calculator)；[Tasks](panes-desk.zh-CN.md#tasks) 下方是 [Clipboard](panes-desk.zh-CN.md#clipboard)；[Calendar](panes-desk.zh-CN.md#calendar) 下方是 [Utility](panes-desk.zh-CN.md#utility) 与 [ELEC-16](panes-retro.zh-CN.md#elec-16) SCI 的标签页 | Paper |
@@ -158,11 +158,11 @@ elecdex 启动时的默认布局。
 | | |
 | --- | --- |
 | 按键 | **Ctrl+Shift+F3** |
-| 窗格 | 系统栏；[Orbit](panes-world.zh-CN.md#orbit) 下方是一个 [Terminal](panes-system.zh-CN.md#terminal)；旁边是 [World view](panes-network.zh-CN.md#world-view)、[Quakes](panes-world.zh-CN.md#quakes) 和 [Weather](panes-world.zh-CN.md#weather) |
+| 窗格 | 系统栏；[Orbit](panes-world.zh-CN.md#orbit)（后面的标签页是 [Sky](panes-world.zh-CN.md#sky)）下方是一个 [Terminal](panes-system.zh-CN.md#terminal)；旁边是 [World view](panes-network.zh-CN.md#world-view)、[Quakes](panes-world.zh-CN.md#quakes) 和 [Weather](panes-world.zh-CN.md#weather) |
 | 截图 | Tron |
 
 <p align="center">
-  <img src="../screenshots/elecdex-earth.jpg" alt="Tron 主题下的 earth 预设：ORBIT 窗格显示世界地图、时区线和九座城市的时钟，ISS 及其星下点轨迹、天宫、以暗淡小点表示的 Starlink 卫星和其中一颗的信息卡；旁边是世界视图、列出日本近期地震的地震窗格和天气；地图下方是一个 shell">
+  <img src="../screenshots/elecdex-earth.jpg" alt="Tron 主题下的 earth 预设：ORBIT 窗格（旁边的标签页是 SKY）显示世界地图、时区线和九座城市的时钟，ISS 及其星下点轨迹、天宫、以暗淡小点表示的 Starlink 卫星和其中一颗的信息卡；旁边是世界视图、列出日本近期地震的地震窗格和天气；地图下方是一个 shell">
   <br><sub>earth · Tron</sub>
 </p>
 
@@ -172,6 +172,9 @@ elecdex 启动时的默认布局。
 - **[地震与海啸](panes-world.zh-CN.md#earthquake-and-tsunami-alerts)** — 针对日本（JMA）或全球（USGS 和 NOAA）：按你
   选择的震度或震级发出警报（默认关闭）；海啸警报在生效期间始终可见；[地震窗格](panes-world.zh-CN.md#quakes)列出近期
   地震，并在地球上标出震中。警报会注明来源，且不是地震预警；遇到海啸时请听从当地政府的指示。
+- **[Sky](panes-world.zh-CN.md#sky)**（*未发布*） — Orbit 后面的标签页：同一个地方、同一个夜晚，从下面看。它把你所选城市或
+  天文台上空的天空画成星图，星表为内置，每一个位置都在你的电脑上算出；太阳、月亮和行星按它们在此地的位置绘制。
+  旁边的面板把这一夜读给你听，ASK 回答"今晚值得看什么"。
 - 这个预设既不开启 Starlink，也不开启地震警报：两者都由你自己决定。
 
 ## dev

@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import { idleCpu, sizeWindow } from '../support/measure.js'
 import { test } from '../support/shared.js'
 import {
   type AiRequest,
@@ -628,6 +629,124 @@ test.describe('asking the pane what to look at', () => {
       })
       await expect(ask.getByTestId('sky-ask-note')).toContainText('did not answer with a search')
       await expect(ask.getByTestId('sky-ask-row')).toHaveCount(0)
+    } finally {
+      await close()
+    }
+  })
+})
+
+/**
+ * What phase 4 added: the settings panel and its account of the pane's accuracy, NIGHT
+ * VISION, and the three widths of section 2.2. The light themes are held by the themes
+ * contract; what is here is what only this pane does.
+ */
+test.describe('the chrome around the chart', () => {
+  test('says what it can and cannot promise, and turns refraction off', async () => {
+    const { page, close } = await openSky()
+    try {
+      await expect(page.getByTestId('sky-panel')).toBeVisible({ timeout: 20_000 })
+      await page.getByTestId('sky-settings-toggle').click()
+      const settings = page.getByTestId('sky-settings')
+      await expect(settings).toBeVisible()
+      // The account a student checks first (docs/sky.md sections 4.6 and 4.7).
+      await expect(settings).toContainText('astronomy-engine')
+      await expect(settings).toContainText('not a substitute for astrometry')
+      await expect(settings).toContainText('refraction model')
+
+      // Refraction off: the chart says so rather than quietly showing other numbers, and
+      // the panel is worked out again - the Sun's rise moves four or five minutes.
+      const sunRise = async () =>
+        ((await page.getByTestId('sky-panel').textContent()) ?? '').match(/RISE\s*(\d\d:\d\d)/)?.[1]
+      const refracted = await sunRise()
+      await settings.getByTestId('sky-refraction').uncheck()
+      await expect(page.getByTestId('sky-no-refraction')).toBeVisible()
+      await expect.poll(sunRise).not.toBe(refracted)
+      await settings.getByTestId('sky-refraction').check()
+      await expect(page.getByTestId('sky-no-refraction')).toHaveCount(0)
+      await expect.poll(sunRise).toBe(refracted)
+
+      // Escape is the panel's while it is open, and closes it alone - pressed from where the
+      // keyboard actually is after opening it, which is the sliders button outside the panel.
+      await page.getByTestId('sky-settings-toggle').focus()
+      await page.keyboard.press('Escape')
+      await expect(settings).toHaveCount(0)
+      await expect(page.getByTestId('sky-panel')).toBeVisible()
+    } finally {
+      await close()
+    }
+  })
+
+  test('turns the whole pane red for night vision, panel and all', async () => {
+    const { page, close } = await openSky()
+    try {
+      await expect(page.getByTestId('sky-panel')).toBeVisible({ timeout: 20_000 })
+      const pane = page.locator('[data-testid=pane][data-widget=sky] .sky')
+      expect(await pane.evaluate((el) => getComputedStyle(el).filter)).toBe('none')
+      await page.getByTestId('sky-night').click()
+      // One filter over the pane, so the chart and the panel go together (section 5.8).
+      expect(await pane.evaluate((el) => getComputedStyle(el).filter)).toMatch(/url\(/)
+      await page.getByTestId('sky-night').click()
+      expect(await pane.evaluate((el) => getComputedStyle(el).filter)).toBe('none')
+
+      // On a light theme the luminance is inverted first: a printed chart taken through the
+      // plain matrix is a sheet of bright red, which is what night vision exists to avoid.
+      const matrix = () =>
+        page.locator('[data-testid=pane][data-widget=sky] feColorMatrix').getAttribute('values')
+      await page.getByTestId('sky-night').click()
+      expect(await matrix()).toMatch(/^0.181 /)
+      await page.evaluate(() => window.elecdex.settings.patch({ theme: 'business-light' }))
+      await expect.poll(matrix).toMatch(/^-0.181 /)
+    } finally {
+      await close()
+    }
+  })
+
+  test('puts the panel where there is room for it, and drops what there is not', async () => {
+    const { app, page, close } = await openSky()
+    try {
+      const panel = page.getByTestId('sky-panel')
+      await expect(panel).toBeVisible({ timeout: 20_000 })
+      await sizeWindow(app, 1600, 1000)
+      await expect(panel).toHaveAttribute('data-room', 'wide')
+      await expect(page.getByTestId('sky-panel')).toContainText('EVENTS')
+
+      // Narrower: the panel keeps its side, the two layers people set once go away.
+      await sizeWindow(app, 820, 1000)
+      await expect(panel).toHaveAttribute('data-room', 'medium')
+      await expect(page.getByRole('button', { name: 'ECLIPTIC' })).toBeHidden()
+      await expect(page.getByText('MAG', { exact: false }).first()).toBeVisible()
+
+      // Narrower still: the panel becomes the band under the chart, without EVENTS.
+      await sizeWindow(app, 560, 1000)
+      await expect(panel).toHaveAttribute('data-room', 'band')
+      await expect(panel).not.toContainText('EVENTS')
+      await expect(panel).toContainText('SUN')
+      // ASK is still there to be used, with room of its own in the band.
+      await expect(page.getByTestId('sky-ask')).toBeVisible()
+    } finally {
+      await close()
+    }
+  })
+
+  test('a chart on its own stays cheap when idle', { tag: '@perf' }, async () => {
+    // The chart redraws on the minute boundary and nothing else moves (docs/sky.md 13). The
+    // side panel is the thing that could cost: it is worked out once per place and local day.
+    test.setTimeout(120_000)
+    const { app, page, close } = await openSky()
+    try {
+      await sizeWindow(app, 1920, 1080)
+      await expect(page.getByTestId('sky-panel')).toBeVisible({ timeout: 20_000 })
+      // With night vision ON: the pane is then drawn through an SVG colour matrix, which is
+      // the one thing here that could cost at every paint (docs/sky.md 17.20).
+      await page.getByTestId('sky-night').click()
+      const { percentOfOneCore: percent, power } = await idleCpu(app, page, {
+        warmupMs: 20_000,
+        windowMs: 20_000,
+      })
+      const drawMs = await page.getByTestId('sky-canvas').getAttribute('data-draw-ms')
+      console.log(`sky idle: ${percent.toFixed(1)}% of one core, last draw ${drawMs} ms, ${power}`)
+      // As metrics.spec.ts: on CI the number says more about the runner than about elecdex.
+      expect(percent).toBeLessThan(process.env.CI ? 300 : 25)
     } finally {
       await close()
     }

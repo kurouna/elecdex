@@ -35,10 +35,10 @@ SF 風のターミナルエミュレーター兼システムモニターです�
 
 ## elecdex とは
 
-elecdex は、組み込みの 43 種のペインを分割とタブで 1 つの画面に並べる、SF の端末風のデスクトップアプリです。eDEX-UI でおなじみのシェルとシステムモニターに加えて、ネットワークの診断、天気や地震などの外の世界、開発ツール、AI、メモやタイマーなどの道具、メディア、独自の 2 台のマシンがそろっています。eDEX-UI（2021 年にアーカイブ）を一から書き直したことから始まり、Electron 45、Svelte 5、TypeScript 7 で作られ、GPL-3.0 で公開しています。
+elecdex は、組み込みの 44 種のペインを分割とタブで 1 つの画面に並べる、SF の端末風のデスクトップアプリです。eDEX-UI でおなじみのシェルとシステムモニターに加えて、ネットワークの診断、天気や地震などの外の世界、開発ツール、AI、メモやタイマーなどの道具、メディア、独自の 2 台のマシンがそろっています。eDEX-UI（2021 年にアーカイブ）を一から書き直したことから始まり、Electron 45、Svelte 5、TypeScript 7 で作られ、GPL-3.0 で公開しています。
 
 - **シェル**: PowerShell、bash、zsh、fish を node-pty でタブと分割に。シェル統合（OSC 7 / OSC 9;9）で、Windows でも各シェルの作業フォルダ（カレントディレクトリ）を追従します。
-- **ペイン**: 組み込みのペイン 43 種と Web ペイン（Browser、YouTube、X）を、状態が保存される分割とタブのツリー構造で並べます。レイアウトのプリセット 11 個、保存したレイアウト、アクションパレット。
+- **ペイン**: 組み込みのペイン 44 種と Web ペイン（Browser、YouTube、X）を、状態が保存される分割とタブのツリー構造で並べます。レイアウトのプリセット 11 個、保存したレイアウト、アクションパレット。
 - **システムとネットワーク**: CPU、メモリ、GPU、ディスク、プロセス、プログラムごとの TCP ソケット、Wi-Fi とイーサネットの診断。Windows では読み取りのたびにプロセスを起動しません（常駐する 1 つのサンプラーが読みます）。
 - **外の世界**: 天気（気象庁、NWS、MET Norway）、マーケット、RSS、地震と津波、手元で計算する衛星（SGP4）、通信先の国を同梱の GeoIP データベースで調べて示す地球儀。
 | 星表（SKY） | [HYG データベース](https://codeberg.org/astronexus/hyg) v4.4、David Nash 氏による | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。同梱の `stars.bin` と `names.json`（`npm run gen:sky` で生成）も CC BY-SA 4.0 です。ペイン内に出典を表示し、`data/LICENSE-HYG.txt` を同じ場所に置いています |
@@ -87,7 +87,7 @@ elecdex は、組み込みの 43 種のペインを分割とタブで 1 つの�
 | ネットワーク | Network status、Network traffic、World view、Connections、Wi-Fi、Ethernet | [ネットワークのペイン](docs/guide/panes-network.ja.md) |
 | 開発 | AI Agent、Git、Docker、Log Watch | [開発のペイン](docs/guide/panes-dev.ja.md) |
 | クラウド | AWS STATUS、GITHUB STATUS | [クラウドのペイン](docs/guide/panes-cloud.ja.md) |
-| 外の世界 | Orbit、Markets、Weather、RSS、Quakes、地震と津波の通知 | [外の世界のペイン](docs/guide/panes-world.ja.md) |
+| 外の世界 | Orbit、Sky（*未リリース*）、Markets、Weather、RSS、Quakes、地震と津波の通知 | [外の世界のペイン](docs/guide/panes-world.ja.md) |
 | AI | AI chat、ELEC system、TRANSLATE | [AI のペイン](docs/guide/panes-ai.ja.md) |
 | デスク | Calculator、Notes、Tasks、Timer、Clipboard、Calendar、Utility | [デスクのペイン](docs/guide/panes-desk.ja.md) |
 | メディア | Spectrum、Browser、YouTube、X、Mixer、Now playing | [メディアのペイン](docs/guide/panes-media.ja.md) |

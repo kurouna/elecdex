@@ -34,10 +34,10 @@
 
 ## elecdex 是什么
 
-elecdex 是一款桌面应用，用分屏和标签页把 43 种内置窗格排布在同一屏幕上，外观像科幻电影里的终端。除了 eDEX-UI 为人熟知的终端和系统监控，还有网络诊断、天气与地震等外部世界的信息、开发工具、AI、笔记和计时器等桌面工具、媒体，以及两台自有的机器。它始于对 eDEX-UI（2021 年已归档）的从零重写，基于 Electron 45、Svelte 5 和 TypeScript 7 构建，以 GPL-3.0 发布。
+elecdex 是一款桌面应用，用分屏和标签页把 44 种内置窗格排布在同一屏幕上，外观像科幻电影里的终端。除了 eDEX-UI 为人熟知的终端和系统监控，还有网络诊断、天气与地震等外部世界的信息、开发工具、AI、笔记和计时器等桌面工具、媒体，以及两台自有的机器。它始于对 eDEX-UI（2021 年已归档）的从零重写，基于 Electron 45、Svelte 5 和 TypeScript 7 构建，以 GPL-3.0 发布。
 
 - **终端**：通过 node-pty 在标签页和分屏中运行 PowerShell、bash、zsh 和 fish；借助 shell 集成（OSC 7 / OSC 9;9）跟随每个 shell 的目录，Windows 上也一样。
-- **窗格**：43 种内置窗格加上网页窗格（Browser、YouTube、X），排列在一棵会被保存的分屏与标签页树中；11 个布局预设、已保存的布局、操作面板。
+- **窗格**：44 种内置窗格加上网页窗格（Browser、YouTube、X），排列在一棵会被保存的分屏与标签页树中；11 个布局预设、已保存的布局、操作面板。
 - **系统与网络**：CPU、内存、GPU、磁盘、进程、按程序分组的每个 TCP 套接字、Wi-Fi 与以太网诊断；在 Windows 上读取时不会每次启动新进程。
 - **外部世界**：天气（日本气象厅、NWS、MET Norway）、市场行情、RSS、地震与海啸、在本地计算的卫星位置（SGP4）、用内置 GeoIP 数据库定位的连接地球视图。
 | 星表（SKY） | [HYG 星表数据库](https://codeberg.org/astronexus/hyg) v4.4，作者 David Nash | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。内置的 `stars.bin` 与 `names.json`（由 `npm run gen:sky` 生成）同样采用 CC BY-SA 4.0；在面板中标注出处，并随附 `data/LICENSE-HYG.txt` |
@@ -86,7 +86,7 @@ elecdex 是一款桌面应用，用分屏和标签页把 43 种内置窗格排�
 | 网络 | Network status、Network traffic、World view、Connections、Wi-Fi、Ethernet | [网络窗格](docs/guide/panes-network.zh-CN.md) |
 | 开发 | AI Agent、Git、Docker、Log Watch | [开发窗格](docs/guide/panes-dev.zh-CN.md) |
 | 云 | AWS STATUS、GITHUB STATUS | [云窗格](docs/guide/panes-cloud.zh-CN.md) |
-| 外部世界 | Orbit、Markets、Weather、RSS、Quakes、地震与海啸提醒 | [外部世界窗格](docs/guide/panes-world.zh-CN.md) |
+| 外部世界 | Orbit、Sky（*未发布*）、Markets、Weather、RSS、Quakes、地震与海啸提醒 | [外部世界窗格](docs/guide/panes-world.zh-CN.md) |
 | AI | AI chat、ELEC system、TRANSLATE | [AI 窗格](docs/guide/panes-ai.zh-CN.md) |
 | 桌面 | Calculator、Notes、Tasks、Timer、Clipboard、Calendar、Utility | [桌面窗格](docs/guide/panes-desk.zh-CN.md) |
 | 媒体 | Spectrum、Browser、YouTube、X、Mixer、Now playing | [媒体窗格](docs/guide/panes-media.zh-CN.md) |

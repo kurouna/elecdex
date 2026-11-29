@@ -28,6 +28,7 @@ import {
   type Observer,
   readObserver,
 } from '../common/observer.ts'
+import SettingsButton from '../common/SettingsButton.svelte'
 import type { WidgetProps } from '../registry.ts'
 import AskBar from './AskBar.svelte'
 import { type CurveSample, drawAltitudeCurve, sampleDay } from './altitude-curve.ts'
@@ -54,6 +55,7 @@ import {
 } from './plan.ts'
 import { dragTo, FOV_MAX, FOV_MIN, project, type SkyView, unproject } from './projection.ts'
 import SidePanel from './SidePanel.svelte'
+import SkySettings from './SkySettings.svelte'
 import { StarSprites } from './sprites.ts'
 import TimeStrip from './TimeStrip.svelte'
 
@@ -106,6 +108,20 @@ const show = $derived<Shown>({
   dso: paneState?.dso !== false,
 })
 const refract = $derived(paneState?.refract !== false)
+/**
+ * The whole pane in shades of red, for a chart read in the dark (section 5.8).
+ *
+ * NOT pane state, by the design's own decision (section 10): it is switched on and off in the
+ * field, and a pane that opened red the next morning - or a saved layout that carried the red
+ * with it - would be a surprise. It lives as long as this mount.
+ */
+let nightVision = $state(false)
+/**
+ * The filter is the pane's own: two SKY panes on one page must not share an id. The pane id
+ * comes from layout.json and may be any string, so it is reduced to letters and digits here:
+ * an element whose `filter: url(#…)` does not parse is not drawn at all.
+ */
+const nvId = $derived(`sky-nv-${paneId.replace(/[^a-zA-Z0-9_-]/g, '')}-${paneId.length}`)
 /**
  * A moment to draw instead of now. The pane never writes it - moving the time is the
  * offset below, which is not kept on disk - but the key is settled (docs/sky.md section 7)
@@ -160,6 +176,17 @@ $effect(() => {
 let dragging = $state<number | null>(null)
 
 let palette = $state.raw<Palette | null>(null)
+/**
+ * The matrix night vision puts the pane through: luminance into red, a little under full
+ * brightness. On a light theme the luminance is INVERTED first - a printed star chart taken
+ * through the plain matrix is a sheet of bright red, which is the one thing night vision
+ * exists to avoid, so there the paper goes black and the ink goes red (docs/sky.md 17.19).
+ */
+const nvMatrix = $derived(
+  palette?.light === true
+    ? '-0.181 -0.608 -0.061 0 0.85  -0.017 -0.057 -0.006 0 0.08  -0.004 -0.014 -0.001 0 0.02  0 0 0 1 0'
+    : '0.181 0.608 0.061 0 0  0.017 0.057 0.006 0 0  0.004 0.014 0.001 0 0  0 0 0 1 0',
+)
 /** The frame the chart was last drawn for: the picking, the card and the strip ask it. */
 let lastFrame = $state.raw<ReturnType<typeof makeFrame> | null>(null)
 /** What that frame was built for, so turning the view does not build it again. */
@@ -690,6 +717,8 @@ let facts = $state.raw<PanelFacts | null>(null)
 /** The local day the panel was worked out for: what the eclipse lookup keys on. */
 let factsDay = $state('')
 let choosing = $state(false)
+/** The sliders panel: REFRACTION and what the pane can and cannot promise (section 10.2). */
+let settingsOpen = $state(false)
 let reading = $state.raw<{ alt: number; az: number; ra: number; dec: number } | null>(null)
 
 /**
@@ -706,7 +735,9 @@ $effect(() => {
   void refract
   if (!visible || library === null) return
   const day = localDay(new Date(moment()), observer.timeZone)
-  const key = `${day}|${place.lat}|${place.lon}|${observer.timeZone}`
+  // REFRACTION is in the key: it moves rise, set and transit, and without it here the
+  // panel kept the refracted figures under a NO REFRACTION badge (docs/sky.md 17.20).
+  const key = `${day}|${place.lat}|${place.lon}|${observer.timeZone}|${refract}`
   untrack(() => {
     if (factsFor !== key || facts === null) {
       factsFor = key
@@ -778,6 +809,9 @@ let sunAlt = $state(-90)
  */
 let paneWidth = $state(0)
 const narrow = $derived(paneWidth > 0 && paneWidth < 620)
+/** Beside the chart still, but in a narrower column and with two buttons put away. */
+const medium = $derived(paneWidth >= 620 && paneWidth < 880)
+const room = $derived<'wide' | 'medium' | 'band'>(narrow ? 'band' : medium ? 'medium' : 'wide')
 
 /** Watches the pane itself, reading the size from the entry (panes-layout.md). */
 function watchPane(el: HTMLElement): () => void {
@@ -1111,6 +1145,18 @@ function pickRow(row: Candidate, el: HTMLElement | null): void {
   })
 }
 
+/**
+ * Escape closes the settings panel, wherever the keyboard happens to be in this pane: the
+ * panel is opened by a click on the sliders icon, so the focus is still on that button and a
+ * handler inside the panel would never hear the key (docs/sky.md 17.20).
+ */
+function settingsPanelEscape(event: KeyboardEvent): void {
+  if (!settingsOpen || event.key !== 'Escape' || composing(event)) return
+  settingsOpen = false
+  event.stopPropagation()
+  event.preventDefault()
+}
+
 const cycleGrid = (): void => {
   const next: GridKind =
     grid === 'horizon' ? 'equatorial' : grid === 'equatorial' ? 'off' : 'horizon'
@@ -1124,7 +1170,24 @@ const GRID_LABEL: Record<GridKind, string> = {
 }
 </script>
 
-<div class="sky" class:narrow {@attach watchPane}>
+<div
+  class="sky"
+  class:narrow
+  class:medium
+  class:night={nightVision}
+  style={nightVision ? `filter: url(#${nvId})` : undefined}
+  onkeydowncapture={settingsPanelEscape}
+  {@attach watchPane}
+>
+  <!-- NIGHT VISION: the whole pane through a luminance-to-red matrix, so a chart read in
+       the field does not undo an hour of dark adaptation (docs/sky.md section 5.8). -->
+  {#if nightVision}
+    <svg class="nv" aria-hidden="true" focusable="false">
+      <filter id={nvId} color-interpolation-filters="sRGB">
+        <feColorMatrix type="matrix" values={nvMatrix} />
+      </filter>
+    </svg>
+  {/if}
   <header>
     <h2>SKY</h2>
     <span class="place">{observer.name.toUpperCase()} · {observer.lat.toFixed(2)}°{observer.lat < 0 ? 'S' : 'N'} {Math.abs(observer.lon).toFixed(2)}°{observer.lon < 0 ? 'W' : 'E'}</span>
@@ -1149,10 +1212,22 @@ const GRID_LABEL: Record<GridKind, string> = {
       MILKY WAY
     </button>
     <button type="button" class:on={grid !== 'off'} onclick={cycleGrid}>{GRID_LABEL[grid]}</button>
-    <button type="button" class:on={show.ecl} onclick={() => setState({ ecl: !show.ecl })}>
+    <!-- The two that go first when the pane narrows (section 2.2): both are layers people
+         set once, unlike the lines and the names. -->
+    <button
+      type="button"
+      class="roomy"
+      class:on={show.ecl}
+      onclick={() => setState({ ecl: !show.ecl })}
+    >
       ECLIPTIC
     </button>
-    <button type="button" class:on={show.dso} onclick={() => setState({ dso: !show.dso })}>
+    <button
+      type="button"
+      class="roomy"
+      class:on={show.dso}
+      onclick={() => setState({ dso: !show.dso })}
+    >
       DEEP SKY
     </button>
     <label class="find" data-owns-escape={finding !== '' ? '' : undefined}>
@@ -1193,6 +1268,24 @@ const GRID_LABEL: Record<GridKind, string> = {
       data-testid="sky-observer"
       onclick={() => (choosing = !choosing)}>⌖ {observer.name.toUpperCase()}</button
     >
+    <button
+      type="button"
+      class="nightvision"
+      class:on={nightVision}
+      aria-pressed={nightVision}
+      title="night vision: the pane in shades of red"
+      aria-label="night vision"
+      data-testid="sky-night"
+      onclick={() => (nightVision = !nightVision)}
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path
+          d="M11.2 1.8a6.4 6.4 0 1 0 3 7.9 5 5 0 0 1-3-7.9Z"
+          fill="currentColor"
+          stroke="none"
+        />
+      </svg>
+    </button>
     <label class="mag">
       MAG
       <input
@@ -1215,6 +1308,16 @@ const GRID_LABEL: Record<GridKind, string> = {
       />
       <span>{(dragging ?? limit).toFixed(1)}</span>
     </label>
+    <!-- The shared sliders icon, in a slot of its own: it places itself in the corner of
+         whatever is positioned around it, and here that is this one square of the bar. -->
+    <span class="settings-slot">
+      <SettingsButton
+        open={settingsOpen}
+        label="sky settings"
+        testid="sky-settings-toggle"
+        ontoggle={() => (settingsOpen = !settingsOpen)}
+      />
+    </span>
   </div>
 
   <!-- The chart takes the pointer and the keyboard: Escape is its own only while something
@@ -1277,6 +1380,13 @@ const GRID_LABEL: Record<GridKind, string> = {
     {#if !refract}
       <span class="badge no-refraction" data-testid="sky-no-refraction">NO REFRACTION</span>
     {/if}
+    {#if settingsOpen}
+      <SkySettings
+        {refract}
+        onrefract={(on) => setState({ refract: on })}
+        onclose={() => (settingsOpen = false)}
+      />
+    {/if}
     {#if choosing}
       <ObserverPicker
         {observer}
@@ -1286,7 +1396,7 @@ const GRID_LABEL: Record<GridKind, string> = {
     {/if}
     </div>
     {#if facts !== null}
-      <SidePanel {facts} zone={observer.timeZone} {palette} onpick={goToBody}>
+      <SidePanel {facts} zone={observer.timeZone} {palette} {room} onpick={goToBody}>
         <!-- ASK sits at the foot of the panel, inside its scroll (docs/sky.md section 2). -->
         <AskBar
           {query}
@@ -1517,8 +1627,50 @@ canvas.grabbing {
   color: var(--warn);
 }
 
-.narrow .bar button:nth-child(n + 7):not(.observer) {
+/*
+ * What goes away as the pane narrows (section 2.2): the two layers people set once, and
+ * then the magnitude slider. Named, not counted - a button added to the bar used to change
+ * which ones disappeared.
+ */
+.medium .roomy,
+.narrow .roomy {
   display: none;
+}
+
+/* The slider goes only when the panel has left the chart's side. */
+
+.narrow .bar .mag {
+  display: none;
+}
+
+/* The pane in shades of red. The filter is on the pane, so the panel goes with the chart. */
+.sky.night {
+  background: var(--app-bg);
+}
+
+.nv {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.settings-slot {
+  position: relative;
+  display: inline-block;
+  width: 1.4rem;
+  height: 1.4rem;
+  flex: 0 0 auto;
+}
+
+.nightvision {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.25rem;
+}
+
+.nightvision svg {
+  width: 0.85rem;
+  height: 0.85rem;
 }
 
 .find input {

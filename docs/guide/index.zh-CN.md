@@ -2,7 +2,7 @@
 
 # 用户指南 — elecdex
 
-elecdex 是面向 Windows、macOS 和 Linux 的科幻风格终端模拟器兼系统监控工具，可把从终端、系统监控到天气、Git、AI 聊天的 43 种窗格排布在同一屏幕上；它是 eDEX-UI 基于 Electron 45、Svelte 5 和 TypeScript 7 的完全重写，以 GPL-3.0 发布。本指南逐一说明每个窗格和功能：显示什么、数据从哪里来、多久更新一次、绝不读取或发送什么，以及在各平台上的差异。elecdex 在 Windows 上开发和使用；macOS 和 Linux 版本仅由 CI 测试，尚未经过充分的手动验证。
+elecdex 是面向 Windows、macOS 和 Linux 的科幻风格终端模拟器兼系统监控工具，可把从终端、系统监控到天气、Git、AI 聊天的 44 种窗格排布在同一屏幕上；它是 eDEX-UI 基于 Electron 45、Svelte 5 和 TypeScript 7 的完全重写，以 GPL-3.0 发布。本指南逐一说明每个窗格和功能：显示什么、数据从哪里来、多久更新一次、绝不读取或发送什么，以及在各平台上的差异。elecdex 在 Windows 上开发和使用；macOS 和 Linux 版本仅由 CI 测试，尚未经过充分的手动验证。
 
 ## 从这里开始
 
@@ -21,7 +21,7 @@ elecdex 是面向 Windows、macOS 和 Linux 的科幻风格终端模拟器兼系
 | [网络窗格](panes-network.zh-CN.md) | Network status、Network traffic、World view、Connections、Wi-Fi、Ethernet |
 | [开发窗格](panes-dev.zh-CN.md) | AI Agent、Git、Docker、Log Watch |
 | [云窗格](panes-cloud.zh-CN.md) | AWS STATUS、GITHUB STATUS |
-| [外部世界窗格](panes-world.zh-CN.md) | Orbit、Markets、Weather、RSS、Quakes、地震与海啸提醒 |
+| [外部世界窗格](panes-world.zh-CN.md) | Orbit、Sky（*未发布*）、Markets、Weather、RSS、Quakes、地震与海啸提醒 |
 | [AI 窗格](panes-ai.zh-CN.md) | AI chat、ELEC system、TRANSLATE |
 | [桌面窗格](panes-desk.zh-CN.md) | Calculator、Notes、Tasks、Timer、Clipboard、Calendar、Utility |
 | [媒体窗格](panes-media.zh-CN.md) | Spectrum、Browser、YouTube、X、Mixer、Now playing |

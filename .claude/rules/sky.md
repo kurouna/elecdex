@@ -1,0 +1,52 @@
+---
+paths:
+  - "src/renderer/widgets/sky/**"
+  - "src/shared/sky/**"
+  - "src/main/ai/ask.ts"
+  - "scripts/gen-sky.mjs"
+  - "tests/unit/sky-*"
+  - "tests/e2e/panes/sky.spec.ts"
+  - "docs/sky.md"
+  - "docs/sky-mock/**"
+---
+
+# The SKY pane: the star chart
+
+A chart of the sky over one place, with every position computed in the page from a bundled
+catalogue (architecture.md §5.28; docs/sky.md is the design, with the reasons and the measured
+numbers, and §16 its phases). It shares the observer with ORBIT (widgets/common/observer.ts) and
+ASK speaks to the AI chat's providers under ai-chat.md's rules.
+The always-loaded rules in [CLAUDE.md](../../CLAUDE.md) apply as well; this file loads when one of
+the files above is read or edited.
+
+- **Read docs/sky.md before changing it**, in particular §4 (what is computed and how), §4.6 (the
+  accuracy promised) and §5 (the drawing). Every decision there has its reason and its measured
+  numbers beside it.
+- **The data is bundled and never fetched** (`widgets/sky/data/`, written only by
+  `npm run gen:sky`): HYG v4.4 under CC BY-SA 4.0 (`stars.bin`, `names.json`) and d3-celestial's
+  under BSD-3-Clause (`lines.json`, `mw.json`, `dsos.json`), with their licences beside them and
+  the credit drawn in the canvas (`credit`, draw.ts) - never only in the documents.
+- **One door for the astronomy** (`frame.ts`): proper motion, then aberration in J2000, then the
+  rotation to the equator and equinox of date, then the horizon, then refraction. Apparent
+  sidereal time pairs with the nutating rotation; mixing them is 17″. The cheap path
+  (`plan.ts`'s `altitudeAt`) sorts candidates and nothing else: anything PRINTED goes through the
+  frame. tests/unit/sky-frame.test.ts holds the hot loop to it.
+- **No network and no IPC except ASK**. The pane's one channel is `ai:ask-sky`
+  (shared/sky/ask.ts, main/ai/ask.ts), and only when the user presses SEND. The model is asked
+  for one thing - the words as a search - and supplies no number; its reply is read as data from
+  elsewhere (whitelisted keys, clamped values, an object with no known key refused), the first
+  line of an answer always says how it was read, and what the search cannot express is named.
+  The same search must stay possible from the fields with no provider at all.
+- **Drawing**: one 2D canvas, no WebGL (the GPU budget is the shell's and the globe's). Stopped,
+  the chart redraws only on `onBoundary(60_000)`; only while time is running does it join the
+  shared 10 fps loop. The panel's dozen searches are worked out once per (observer, local day).
+  The frame is memoised by (moment, place, refraction).
+- **Themes**: `data-mode="light"` turns it into a printed chart (white paper, black stars); never
+  invent hues where `--accent-s` is low. The one deliberate exception to the theme is the warm
+  band at sunrise and sunset (docs/sky.md §5.2).
+- **The width decides the layout** (§2.2), and it is read from the PANE, never the canvas:
+  measuring the canvas makes the two layouts imply each other between about 630 and 890 px.
+- **No location is ever asked for**: the observer is the pane's own choice from the bundled list,
+  the observatories, or typed coordinates, as ORBIT does it.
+- A visible change updates docs/sky.md and, for anything a user sees, docs/guide/panes-world.md
+  in all three languages (and data-sources.* when ASK's one request changes).

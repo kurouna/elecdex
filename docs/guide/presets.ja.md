@@ -41,7 +41,7 @@ Windows・macOS・Linux で動きます。開発と利用は Windows で行っ�
 | --- | --- | --- | --- |
 | Ctrl+Shift+F1 | [standard](#standard) | [Terminal](panes-system.ja.md#terminal) のタブ 3 つ、[Launcher](panes-system.ja.md#launcher) と [Filesystem](panes-system.ja.md#filesystem)、[World view](panes-network.ja.md#world-view)・[Markets](panes-world.ja.md#markets)・[Weather](panes-world.ja.md#weather)・[Calendar](panes-desk.ja.md#calendar) | Tron |
 | Ctrl+Shift+F2 | [network](#network) | [World view](panes-network.ja.md#world-view) の下に [Connections](panes-network.ja.md#connections)、[Wi-Fi](panes-network.ja.md#wi-fi) の下に [Ethernet](panes-network.ja.md#ethernet) | White |
-| Ctrl+Shift+F3 | [earth](#earth) | [Orbit](panes-world.ja.md#orbit) の下に [Terminal](panes-system.ja.md#terminal)、[World view](panes-network.ja.md#world-view)・[Quakes](panes-world.ja.md#quakes)・[Weather](panes-world.ja.md#weather) | Tron |
+| Ctrl+Shift+F3 | [earth](#earth) | [Orbit](panes-world.ja.md#orbit) と [Sky](panes-world.ja.md#sky) の下に [Terminal](panes-system.ja.md#terminal)、[World view](panes-network.ja.md#world-view)・[Quakes](panes-world.ja.md#quakes)・[Weather](panes-world.ja.md#weather) | Tron |
 | Ctrl+Shift+F4 | [dev](#dev) | [AI Agent](panes-dev.ja.md#ai-agent)、[Docker](panes-dev.ja.md#docker) とシェルのタブ、[Clipboard](panes-desk.ja.md#clipboard)・[Timer](panes-desk.ja.md#timer)・シェルのタブ、[Git](panes-dev.ja.md#git)・[AI chat](panes-ai.ja.md#ai-chat)・[Log Watch](panes-dev.ja.md#log-watch) のタブ | Phosphor |
 | Ctrl+Shift+F5 | [media](#media) | YouTube (TV)（[Web ペイン](panes-media.ja.md#browser-youtube-and-x)）、[Now playing](panes-media.ja.md#now-playing)・[Spectrum](panes-media.ja.md#spectrum)・[Mixer](panes-media.ja.md#mixer)、X と [RSS](panes-world.ja.md#rss) のタブ | White |
 | Ctrl+Shift+F6 | [desk](#desk) | [Notes](panes-desk.ja.md#notes)、[Timer](panes-desk.ja.md#timer) と [Calculator](panes-desk.ja.md#calculator)、[Tasks](panes-desk.ja.md#tasks) の下に [Clipboard](panes-desk.ja.md#clipboard)、[Calendar](panes-desk.ja.md#calendar) の下に [Utility](panes-desk.ja.md#utility) と [ELEC-16](panes-retro.ja.md#elec-16) SCI のタブ | Paper |
@@ -170,11 +170,11 @@ elecdex を最初に開いたときの配置です。
 | | |
 | --- | --- |
 | キー | **Ctrl+Shift+F3** |
-| ペイン | システムの列。[Orbit](panes-world.ja.md#orbit) の下に [Terminal](panes-system.ja.md#terminal)。その横に [World view](panes-network.ja.md#world-view)・[Quakes](panes-world.ja.md#quakes)・[Weather](panes-world.ja.md#weather) |
+| ペイン | システムの列。[Orbit](panes-world.ja.md#orbit)（後ろのタブに [Sky](panes-world.ja.md#sky)）の下に [Terminal](panes-system.ja.md#terminal)。その横に [World view](panes-network.ja.md#world-view)・[Quakes](panes-world.ja.md#quakes)・[Weather](panes-world.ja.md#weather) |
 | 画像 | Tron |
 
 <p align="center">
-  <img src="../screenshots/elecdex-earth.jpg" alt="Tron テーマの earth プリセット：世界地図、時刻が切り替わる線、9 都市の時計、ISS とその地上軌跡、天宮、淡い点で描いた Starlink 衛星とその 1 基のカードを表示する ORBIT ペイン。横にワールドビュー、日本の最近の地震を一覧する地震ペイン、天気。地図の下にシェル">
+  <img src="../screenshots/elecdex-earth.jpg" alt="Tron テーマの earth プリセット：横のタブに SKY を従えた ORBIT の世界地図、時刻が切り替わる線、9 都市の時計、ISS とその地上軌跡、天宮、淡い点で描いた Starlink 衛星とその 1 基のカードを表示する ORBIT ペイン。横にワールドビュー、日本の最近の地震を一覧する地震ペイン、天気。地図の下にシェル">
   <br><sub>earth · Tron</sub>
 </p>
 
@@ -185,6 +185,9 @@ elecdex を最初に開いたときの配置です。
   対象に、選んだ震度やマグニチュードでの警報（既定ではオフ）、発表中は常に見える津波警報、最近の地震を一覧する
   [地震ペイン](panes-world.ja.md#quakes)、地球儀上の震央表示を提供します。警報は出典を示し、緊急地震速報ではありません。
   津波については地元の自治体の指示に従ってください。
+- **[Sky](panes-world.ja.md#sky)**（*未リリース*） — Orbit の後ろのタブ。同じ場所の同じ夜を、下から見たものです。選んだ都市や
+  観測所の空の星図を、同梱の星表から、位置はすべてお使いのコンピューター上で計算して描きます。太陽・月・惑星は
+  この場所から見える位置に。横のパネルがその夜を読み上げ、ASK が「今夜は何を見るか」に答えます。
 - このプリセットは Starlink も地震の警報もオンにしません。どちらも自分でオンにするものです。
 
 ## dev

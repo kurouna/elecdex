@@ -248,6 +248,10 @@ await run(async () => {
   await caption(CAPTIONS.orbit)
   await beat.forward('orbit', 1600, { during: () => beat.issCard(2400) })
   await wait(800)
+  // The SKY tab behind it: the same place and the same night, from underneath.
+  await caption(CAPTIONS.sky)
+  await beat.skyChart(3000)
+  await wait(600)
   await caption(CAPTIONS.dev)
   await toPreset('dev')
   await wait(2000)

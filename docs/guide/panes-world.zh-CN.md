@@ -1,14 +1,15 @@
 [English](panes-world.md) | [日本語](panes-world.ja.md) | 简体中文
 
-# 外部世界窗格：Orbit、行情、天气、RSS、Quakes 与警报 — elecdex
+# 外部世界窗格：Orbit、Sky、行情、天气、RSS、Quakes 与警报 — elecdex
 
-elecdex 是一个科幻风格的终端模拟器和系统监视器，是用 Electron、Svelte 和 TypeScript 重写的 eDEX-UI。本页介绍显示电脑之外世界的窗格：**Orbit**（世界地图上的 ISS、天宫和 Starlink，依据 CelesTrak 的轨道根数在你的电脑上计算）、**Markets**（行情，Yahoo Finance 的报价和图表）、**Weather**（天气，日本用 JMA，美国用 National Weather Service，其他地区用 MET Norway）、**RSS**（你所列订阅源的标题）、**Quakes**（来自 JMA 或 USGS 的近期地震）以及 **Earthquake and tsunami alerts**（地震与海啸警报）。对每个窗格，本页说明数据来源及其条款和署名、何时以及多久获取一次，以及绝不发送什么。elecdex 可在 Windows、macOS 和 Linux 上运行；它在 Windows 上开发和使用，macOS 和 Linux 只经过自动测试的构建和运行，尚未得到充分验证。
+elecdex 是一个科幻风格的终端模拟器和系统监视器，是用 Electron、Svelte 和 TypeScript 重写的 eDEX-UI。本页介绍显示电脑之外世界的窗格：**Orbit**（世界地图上的 ISS、天宫和 Starlink，依据 CelesTrak 的轨道根数在你的电脑上计算）、**Sky**（某地上空的星图，取自内置星表，位置在你的电脑上计算）、**Markets**（行情，Yahoo Finance 的报价和图表）、**Weather**（天气，日本用 JMA，美国用 National Weather Service，其他地区用 MET Norway）、**RSS**（你所列订阅源的标题）、**Quakes**（来自 JMA 或 USGS 的近期地震）以及 **Earthquake and tsunami alerts**（地震与海啸警报）。对每个窗格，本页说明数据来源及其条款和署名、何时以及多久获取一次，以及绝不发送什么。elecdex 可在 Windows、macOS 和 Linux 上运行；它在 Windows 上开发和使用，macOS 和 Linux 只经过自动测试的构建和运行，尚未得到充分验证。
 
 本页内容：
 
 - [这些窗格如何使用网络](#这些窗格如何使用网络)
 - [earth 预设](#earth-预设)
 - [Orbit](#orbit)
+- [Sky](#sky)
 - [Markets](#markets)
 - [Weather](#weather)
 - [RSS](#rss)
@@ -32,15 +33,16 @@ elecdex 是一个科幻风格的终端模拟器和系统监视器，是用 Elect
 ## earth 预设
 
 <p align="center">
-  <img src="../screenshots/elecdex-earth.jpg" alt="Tron 主题下的 earth 预设：ORBIT 窗格显示世界地图、时区分界线和九座城市的时钟，带地面轨迹的 ISS、天宫、以淡淡的点表示的 Starlink 卫星及其中一颗的卡片；旁边是世界视图、列出日本近期地震的地震窗格和天气；地图下方是一个 shell">
+  <img src="../screenshots/elecdex-earth.jpg" alt="Tron 主题下的 earth 预设：ORBIT 窗格（旁边的标签页是 SKY）显示世界地图、时区分界线和九座城市的时钟，带地面轨迹的 ISS、天宫、以淡淡的点表示的 Starlink 卫星及其中一颗的卡片；旁边是世界视图、列出日本近期地震的地震窗格和天气；地图下方是一个 shell">
   <br><sub>earth · Tron</sub>
 </p>
 
-earth 预设（Ctrl+Shift+F3）展示头顶的空间站、脚下的震动和天空：Orbit 及其下方的 shell，旁边是世界视图、Quakes 和天气，位于系统列的右侧。本页其他窗格的位置：
+earth 预设（Ctrl+Shift+F3）展示头顶的空间站、脚下的震动和天空：Orbit（后面的标签页是 Sky）及其下方的 shell，旁边是世界视图、Quakes 和天气，位于系统列的右侧。本页其他窗格的位置：
 
 | 窗格 | 所在预设 | 选择器中的名称（Ctrl+Shift+A） | 每个布局 |
 | --- | --- | --- | --- |
 | Orbit | earth（Ctrl+Shift+F3） | orbit | 可多个 |
+| Sky | earth（Ctrl+Shift+F3）中 Orbit 后面的标签页 | sky | 可多个 |
 | Markets | standard，即默认布局（Ctrl+Shift+F1） | markets | 可多个 |
 | Weather | standard（Ctrl+Shift+F1）、earth（Ctrl+Shift+F3） | weather | 可多个 |
 | RSS | media（Ctrl+Shift+F5），在 X 之后的标签页中 | rss | 可多个 |
@@ -81,6 +83,48 @@ earth 预设（Ctrl+Shift+F3）展示头顶的空间站、脚下的震动和天�
 - 轨道根数保存在磁盘上并跨重启保留（应用数据文件夹中的 `orbits-stations.json` 和 `orbits-starlink.json`）。
 - 收到非 200 的任何响应后，一天内不再请求（网络不可达时为一小时）。这一暂停也保存在磁盘上，所以重启不会缩短它。
 - 设计时的数据大小：空间站约 9 KB；Starlink 共 10,689 颗，约 1.8 MB。
+
+## Sky
+
+*未发布：已在 `main` 上，将随下一个版本发布。*
+
+<p align="center">
+  <img src="../screenshots/pane-sky.jpg" alt="单独显示的 Sky 窗格：把东京上空整片天空画成一个圆，带星座连线和名称、银河、地平坐标网格和行星标记；旁边的面板显示日月时刻、行星高度和即将发生的事，下面是 ASK">
+  <br><sub>Sky</sub>
+</p>
+
+| | |
+| --- | --- |
+| 位置 | earth 预设（Ctrl+Shift+F3）中 Orbit 后面的标签页；选择器中的 "sky" |
+| 读取 | 不使用网络。星表为内置：6.5 等以内的 8,920 颗恒星（[HYG v4.4](https://codeberg.org/astronexus/hyg)）、星座连线与名称以及银河轮廓（[d3-celestial](https://github.com/ofrohn/d3-celestial)）、131 个深空天体。太阳、月亮和行星在页面内计算（astronomy-engine）。唯一的例外是 ASK：按下 SEND 时，才会询问你所选的 AI 服务商。 |
+| 更新 | 星图在挂钟的整分边界重绘。只有在时间推进（▶）时才以每秒十帧移动。 |
+| 平台 | Windows、macOS、Linux。不向操作系统询问任何东西。 |
+| 隐私 | 不询问也不发送你的位置：观测者是你从内置列表中选的城市或天文台，或是你输入的坐标。ASK 发送的只有你输入的句子、星图所示的时刻，以及你所选观测地的名称（手动输入的观测地，名称就是那组坐标）——绝不发送星表或星图。 |
+| 设置 | 按窗格：ALL SKY 或 VIEW、LINES、NAMES、MILKY WAY、GRID、ECLIPTIC、DEEP SKY、星等下限、观测地、时间偏移，以及滑块图标后面的 REFRACTION。夜视不会被记住：它只在当场开启，下次打开又是原样 |
+| 署名 | HYG database（CC BY-SA 4.0）、d3-celestial（BSD-3-Clause）、astronomy-engine（MIT）。显示在窗格中。 |
+
+显示的内容——某地、某一时刻的天空：
+
+- **ALL SKY** 把地平线以上的整片天空画成一个圆：天顶在中心，北在上、东在左，正如你仰望时所见。**VIEW** 是其中一部分的视场，可以拖动转向，用滚轮在 12° 到 140° 之间调整。
+- 恒星取自星表，画在它们今夜的位置上：自行、岁差、章动、周年光行差和大气折射都已计入；大小由星等决定，颜色由 B−V 决定（高温的星偏蓝白，低温的偏橙）。
+- 太阳、月亮和行星按它们在此地的位置绘制，月亮画出相位并计入地平视差；银河为填充的轮廓；星座连线与名称；深空天体各有自己的记号；地平或赤道坐标网格，子午线始终为虚线；开启 ECLIPTIC 后还有黄道、银道和两极的标记。
+- 天空的底色随太阳变化：白昼、日出日落时的暖色带、晨昏蒙影，然后是夜。太阳在地平线以上时角落标出 **DAYLIGHT**，晨昏时标出 **TWILIGHT**，两种情况下星图都继续绘制。
+- 在浅色主题（BLACK、BUSINESS LIGHT、PAPER）下，它变成一张印刷星图：白纸、黑星，银河是淡灰色。
+- **夜视**按钮把整个窗格——星图和面板——变成红色的浓淡，这样在野外看星图时，一个小时养成的暗适应不会被毁掉。
+
+如何读它：
+
+- 把指针停在某个天体上，会打开一张卡片，说出行里放不下的内容：两套坐标（J2000 和当日）、视高度、方位角、时角、银道坐标、大气质量、下一次中天、与月亮的角距，以及一整夜的高度曲线（夜间时段加底纹，并标出大气质量 2 的线）。点击可固定卡片；按住 Shift 点击第二个天体，可得到两者之间的角距，精确到 0.01°。
+- 焦点在星图上时可用的按键：方向键转动视野 10°（按 Shift 为 2°），`+` 和 `−` 调整视场，`/` 把键盘移到 FIND，Escape 取消选中（[键盘](keyboard.zh-CN.md)）。
+- **FIND** 接受专有名、拜耳记号或佛兰斯蒂德编号、梅西耶／NGC／科林德编号、依巴谷编号，以及行星的名字。它会说出目标的高度；若在地平线以下，也会明说，而不是什么都不做。
+- 底部的条上有 NOW、10 分钟／1 小时／1 天的步进、前后 12 小时的滑块，以及 ▶（×60 → ×600 → 每秒一天）。点击标题处的时钟，会打开一个按观测地时区直接输入日期时间的小框。条上还显示指针处的高度、方位角、赤经和赤纬，以及地方恒星时和儒略日。
+- 星图旁的面板把这一夜读给你听：太阳的升落、中天和暗夜时段；月亮的相位、月龄、升落；每颗行星的高度、方位角和星等；以及即将发生的事——月相节点、流星雨及其流量，还有下一次月食和日食，并说明在这里是否看得到。
+
+**ASK** 在面板的最下方。那些栏位（类别、星等、最低高度、与月亮的角距）本身就是检索，按 RUN 就从星表中给出答案：那一夜暗天期间升得最高的六个天体，连同它们最高时的时刻、大气质量，以及那时与月亮的角距。按一行，就跳到那个时刻并指向它。
+
+语言只是填写这些栏位的一种方式。在 *Settings → AI* 中设好服务商后，SEND 会让模型把你的句子读成同样的一次检索——仅此而已。模型从不提供位置、高度或时刻；答案里的每一个数字都是窗格自己算的。每条答案的第一行一定用栏位的同一套词说明这句话是怎么读的（`GALAXY · ALT ≥ 40° · MOON ≥ 60°`），而检索无法表达的条件会被明确指出，而不是悄悄丢掉。
+
+**关于精度。** 位置来自在你的电脑上运行的解析星历（astronomy-engine），精度约为 1 角分；与 JPL Horizons 比对的实测结果是：位置在 0.2 角分以内，高度在 0.003° 以内，升落在 2 分钟以内。最大的误差来自大气折射模型而非天体位置：它固定在 10 °C、1010 hPa，在 10° 高度上是 0.03°，近地平线处超过 0.1°，这会让升落时刻移动一两分钟。REFRACTION 可以在滑块图标后关闭，关闭期间星图上会显示 `NO REFRACTION`。它不能替代位置天文学（astrometry），也不包含彗星、小行星、人造卫星（那是 Orbit 窗格）、冥王星和矮行星。它不了解光污染、视宁度和云：它只说天体在哪里、有多亮，从不说你能否看到。同样的说明也放在窗格内的滑块图标后面。
 
 ## Markets
 

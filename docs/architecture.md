@@ -1760,6 +1760,23 @@ Ctrl+Shift+P で開くダイアログ（palette/ActionPalette.svelte）。ショ
 - **押したときの効果**: 見せ方を変える選択は `afterBlink` で 3 拍点滅してから変わり、ビューは `crt-on` で点く。ほかのペインと同じ
 - **テスト**: 単体は `feeds-main.test.ts`（ADD の入力、`feedLinks`、`discover`、項目の中身、`ReadMarks`、`FeedImages`、OPML）、`feeds-view.test.ts`、`hand-over.test.ts`、`feed-service.test.ts`。e2e は `tests/e2e/panes/rss.spec.ts`（フィードはローカルのスタブサーバー）
 
+### 5.28 SKY ペイン（ある場所の空の星図）
+
+組み込みペイン `sky`（2026-11-30 に実装、未リリース。earth プリセットの ORBIT の後ろのタブ、`multiple: true`、`popup: true`、`zoom: 'full'`）。**main の仕事は待機中ゼロ**で、星表は同梱、太陽・月・惑星はページ内の暦（astronomy-engine、遅延 import）で計算する。位置情報は一切尋ねない。
+
+- **データは同梱**（`src/renderer/widgets/sky/data/`、`npm run gen:sky` が作る。343.5 KB）: 6.5 等までの 8,920 星（HYG v4.4、CC BY-SA 4.0 の `stars.bin` と `names.json`）、星座線・星座像・天の川・星雲星団（d3-celestial、BSD-3-Clause）。出典はキャンバスの中に常に描く
+- **計算は 1 つの扉を通る**（`frame.ts`）: 固有運動 → 年周光行差 → 歳差・章動（astronomy-engine の `Rotation_EQJ_EQD`）→ 地平座標 → 大気差。視恒星時と章動を含む回転を必ず組で使う（混ぜると 17″ ずれる）。印字する数字はすべてこの扉を通す。速い近似（`plan.ts` の `altitudeAt`）は並べ替えにだけ使う
+- **ネットワークと IPC は ASK だけ**（§10.5 の設計、`shared/sky/ask.ts` と `main/ai/ask.ts`、チャンネル `ai:ask-sky`）: 利用者が SEND を押したときだけ、AI チャットと同じプロバイダと鍵で 1 往復する。モデルがするのは**文を検索に直すこと**だけで、答えに出る数字はすべてペインが計算する。答えの 1 行目は必ず「どう読んだか」、拾えなかった条件は名指し
+- **描画**（`draw.ts`、2D キャンバス 1 枚。WebGL は使わない）: ALL SKY は方位等距離、VIEW は平射。星はテーマごとに焼いたスプライト、ライトテーマ（`data-mode="light"`）では紙に黒い星の印刷星図になる。彩度のないテーマで色を作らない。実測 5.2〜6.0 ms（1891×898、DPR 1）
+- **動くのは最小限**: 止まっているあいだは `onBoundary(60_000)` だけ、再生中（×60・×600・1 日毎秒）だけ共有の 10 fps ループに乗る。側パネルの十数本の探索は (観測地, 現地の日) で 1 回
+- **ナイトビジョン**（§5.8）はペイン全体に輝度 → 赤の色行列（SVG フィルター）をかける。チャートもパネルも一緒に赤くなる
+- **幅で組み替える**（§2.2）: 広い（側パネル 15.5rem）／中（13rem、ECLIPTIC と DEEP SKY を隠す）／狭い（パネルが下の帯になり横にスクロール、EVENTS と等級スライダーを落とす）。判定は**ペイン自身の幅**で行う（キャンバスから測ると 630〜890 px で振動する）
+- **観測地**は ORBIT と同じ仕組み（`widgets/common/observer.ts` に移した）に、主な観測所 10 件と緯度経度標高の直接入力を足したもの
+- **精度の約束**はペインの中（設定パネルの「ON ACCURACY」）とガイドに同じ文で置く。JPL Horizons との実測で位置 0.2 分角・高度 0.003°・出没 1.6 分
+- **テスト**: 単体は `tests/unit/sky-*.test.ts`（天文計算、投影、カタログ、ラベル、カード、夜と暗夜、時刻と DST、検索、ASK の読み取り、暦の Horizons 照合表）、e2e は `tests/e2e/panes/sky.spec.ts`（描画、ポインタ、パネル、時刻、観測地、ASK、設定とナイトビジョンと幅、`@perf`）
+
+設計と決定の記録は **[sky.md](sky.md)**、モックは [sky-mock/index.html](sky-mock/index.html)。
+
 ## 6. ターミナル設計
 
 ### 6.1 構成

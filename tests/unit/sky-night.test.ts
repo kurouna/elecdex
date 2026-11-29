@@ -137,6 +137,22 @@ describe('the panel as a whole', () => {
     expect(facts.events.length).toBeGreaterThan(0)
   })
 
+  it('answers differently with refraction switched off, rise and set included', () => {
+    // The badge says NO REFRACTION, so every figure under it has to be the geometric one.
+    // Measured over Tokyo: sunrise 4.6 minutes later, sunset 4.6 minutes earlier (the
+    // refraction and the Sun's own half-degree disc together), transit 0.026 degrees lower.
+    const at = new Date('2026-11-29T12:00:00Z')
+    const on = panelFacts(sky, at, TOKYO, TOKYO_ZONE, true)
+    const off = panelFacts(sky, at, TOKYO, TOKYO_ZONE, false)
+    const minutes = (a: Date | null, b: Date | null) =>
+      a === null || b === null ? 0 : (b.getTime() - a.getTime()) / 60_000
+    expect(minutes(on.sun.rise, off.sun.rise)).toBeGreaterThan(3)
+    expect(minutes(on.sun.set, off.sun.set)).toBeLessThan(-3)
+    expect(minutes(on.moon.rise, off.moon.rise)).toBeGreaterThan(3)
+    expect(on.sun.transit.alt - off.sun.transit.alt).toBeGreaterThan(0.01)
+    expect(on.sun.alt).not.toBe(off.sun.alt)
+  })
+
   it('still answers through a polar night', () => {
     const facts = panelFacts(sky, new Date('2026-12-21T12:00:00Z'), SVALBARD, 'Arctic/Longyearbyen')
     expect(facts.sun.rise).toBeNull()

@@ -56,6 +56,7 @@ export const CAPTIONS = {
   network: 'network — Wi-Fi and the cable, segment by segment',
   earth: 'earth — satellites, earthquakes and the weather',
   orbit: 'Bring a pane forward: the ISS on the ORBIT map',
+  sky: 'Behind it, the sky over the same place - computed here, nothing asked of anyone',
   dev: 'dev — coding agents at work, Docker and git',
   container: 'Stop a container with two presses',
   commit: 'Every commit has its card',
@@ -311,6 +312,25 @@ export function beats({ app, page, wait, settled, theme, music = null }) {
     say('orbit: the ISS')
     await page.mouse.move(box.x + marks.ISS[0], box.y + marks.ISS[1], { steps: 12 })
     await wait(hold)
+    await away()
+  }
+
+  /**
+   * The SKY tab behind ORBIT: the chart of the night over the observer, with a planet picked
+   * out of the panel so the view turns to it.
+   */
+  async function skyChart(hold = 3200) {
+    say('sky: the chart')
+    await toTab('SKY')
+    const pane = paneOf('sky')
+    if ((await pane.count()) === 0) return
+    await pane.getByTestId('sky-canvas').waitFor()
+    await wait(hold)
+    const planet = pane.getByTestId('sky-planet').filter({ hasText: 'Jupiter' })
+    if ((await planet.count()) > 0) {
+      await press(planet.first())
+      await wait(1600)
+    }
     await away()
   }
 
@@ -791,6 +811,7 @@ export function beats({ app, page, wait, settled, theme, music = null }) {
     shellTypes,
     forward,
     issCard,
+    skyChart,
     etherCard,
     stopContainer,
     commitCard,

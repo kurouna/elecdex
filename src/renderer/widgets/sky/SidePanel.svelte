@@ -20,11 +20,16 @@ interface Props {
   palette: Palette | null
   /** The eclipses arrive after the first frame: the search for them is slow. */
   onpick: (name: BodyName) => void
+  /**
+   * How much room there is for it (docs/sky.md section 2.2): beside the chart, beside it in
+   * a narrower column, or as a band under it that scrolls sideways and drops EVENTS.
+   */
+  room: 'wide' | 'medium' | 'band'
   /** ASK, at the foot of the panel and inside its scroll (docs/sky.md section 2). */
   children?: Snippet
 }
 
-const { facts, zone, palette, onpick, children }: Props = $props()
+const { facts, zone, palette, onpick, room, children }: Props = $props()
 
 const clock = (at: Date | null): string => (at === null ? '—' : hourMinute(zone).format(at))
 const deg = (value: number): string => `${value.toFixed(0)}°`
@@ -62,7 +67,13 @@ const DARK_NOTE: Record<string, string> = {
 }
 </script>
 
-<div class="panel" data-testid="sky-panel">
+<div
+  class="panel"
+  class:medium={room === 'medium'}
+  class:band={room === 'band'}
+  data-testid="sky-panel"
+  data-room={room}
+>
   <section>
     <h3>SUN</h3>
     <p><span>RISE</span>{clock(facts.sun.rise)}</p>
@@ -122,6 +133,7 @@ const DARK_NOTE: Record<string, string> = {
     {/each}
   </section>
 
+  {#if room !== 'band'}
   <section>
     <h3>EVENTS</h3>
     {#each facts.events as event (event.at.getTime() + event.what)}
@@ -158,6 +170,7 @@ const DARK_NOTE: Record<string, string> = {
       </p>
     {/if}
   </section>
+  {/if}
 
   {@render children?.()}
 </div>
@@ -172,6 +185,45 @@ const DARK_NOTE: Record<string, string> = {
   padding-left: 0.4rem;
   border-left: 1px solid var(--panel-rule);
   font-size: var(--step--1);
+}
+
+/* Less room beside the chart: the same blocks in a narrower column (section 2.2). */
+.medium {
+  width: 13rem;
+}
+
+/* The azimuth is the column that goes: the rows would otherwise lose the magnitude off
+   the right-hand edge, which is the figure a planet row is read for. */
+.medium .num.dim {
+  display: none;
+}
+
+/*
+ * No room beside it at all: a band under the chart that scrolls sideways. EVENTS is the
+ * block that goes - it is the one nobody reads at a glance - and the rest stay side by side.
+ */
+.band {
+  flex-direction: row;
+  gap: 1rem;
+  width: auto;
+  max-height: 11rem;
+  padding: 0.3rem 0 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-top: 1px solid var(--panel-rule);
+  border-left: 0;
+}
+
+.band > :global(*) {
+  flex: 0 0 auto;
+  min-width: 11rem;
+}
+
+/* ASK is a column of its own in the band: wide enough for the composer, and it scrolls. */
+.band > :global(.ask) {
+  min-width: 17rem;
+  max-height: 100%;
+  overflow-y: auto;
 }
 
 h3 {

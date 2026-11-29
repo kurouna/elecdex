@@ -11,6 +11,7 @@ elecdex is a science-fiction terminal emulator and system monitor for Windows, m
 - [ELEC system](#elec-system)
 - [TRANSLATE](#translate)
 - [ELEC-16: WRITE and LINK](#elec-16-write-and-link)
+- [Sky: ASK](#sky-ask)
 - [See also](#see-also)
 
 ## ai preset
@@ -283,6 +284,22 @@ The first time, **> set up translation** walks through five steps: **ENGINE** (t
 
 - **WRITE** writes e16c, elecdex's TypeScript subset for the ELEC-16, from what you ask for ("a one-key game"). The program is compiled at once and e16c's errors are given back to the model, at most twice; it goes onto the card only once it builds, and RUN ▸ stays yours to press. Type a change in the same line to have the model change the program. How it is used: [Retro panes: CODE](panes-retro.md#code).
 - **LINK** lets a program running on the ELEC-16 put a question to the model and show the answer on its LCD. How it is used: [Retro panes: LINK](panes-retro.md#link).
+
+## Sky: ASK
+
+*unreleased: on `main`, arriving with the next release.*
+
+| | |
+| --- | --- |
+| Where | The [Sky](panes-world.md#sky) pane (earth preset, or "sky" in the picker): the ASK block at the foot of the panel beside the chart. |
+| Reads / data source | The same providers and keys as the AI chat (*Settings → AI*); the provider and model are chosen in the composer. With none set, the fields below it still search. |
+| Updates | Only when SEND is pressed: one request, and no conversation is kept. |
+| Privacy | Your sentence, the moment the chart is showing, and the name of the observer you chose - which is the coordinates themselves if you typed them in. Never the catalogue, never the chart; the machine is never asked where it is. |
+| Settings | *Settings → AI*: the providers. |
+
+- The model is asked for one thing: to read your sentence into a search - kinds, magnitude, least altitude, distance from the Moon. **It never supplies a number.** Every position, altitude, time, airmass and separation in the answer is worked out in the page from the bundled catalogue and an ephemeris that runs there.
+- The first line of an answer always says how the sentence was read, in the words the fields use (`GALAXY · ALT ≥ 40° · MOON ≥ 60°`), and a condition the search cannot express is named rather than dropped in silence.
+- The reply is read as data from elsewhere: unknown keys are dropped, values are held to their ranges, and an answer that is not a search is said to be one. How it is used: [World panes: Sky](panes-world.md#sky).
 
 ## See also
 

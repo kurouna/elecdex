@@ -105,7 +105,9 @@ export const LAYOUT_PRESETS: readonly LayoutPreset[] = [
     build: () =>
       withSystemColumn(
         [
-          split('column', [pane('orbit'), pane('terminal')], [0.74, 0.26]),
+          // SKY shares ORBIT's tab, with ORBIT still in front: the same place, the same
+          // night, seen from outside and from under it (docs/sky.md section 15).
+          split('column', [tabs([pane('orbit'), pane('sky')]), pane('terminal')], [0.74, 0.26]),
           split('column', [pane('globe'), pane('quakes'), pane('weather')], [0.34, 0.36, 0.3]),
         ],
         [0.756, 0.244],

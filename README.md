@@ -38,7 +38,7 @@ current, secure stack.
 
 ## What it is
 
-elecdex is a desktop application that arranges 43 built-in panes in splits and tabs on one
+elecdex is a desktop application that arranges 44 built-in panes in splits and tabs on one
 screen, in the look of a science-fiction terminal: the shells and system monitors eDEX-UI is known
 for, and beside them network diagnostics, the world outside, development tools, AI, desk tools,
 media and two machines of its own. It began as a ground-up rewrite of eDEX-UI (archived in 2021),
@@ -46,7 +46,7 @@ is built on Electron 45, Svelte 5 and TypeScript 7, and is released under the GP
 
 - **Shells**: PowerShell, bash, zsh and fish in tabs and splits through node-pty, with shell
   integration (OSC 7 / OSC 9;9) that follows each shell's folder - on Windows too.
-- **Panes**: 43 built-in panes plus web panes (Browser, YouTube, X), arranged in a persisted tree of
+- **Panes**: 44 built-in panes plus web panes (Browser, YouTube, X), arranged in a persisted tree of
   splits and tabs; eleven layout presets, saved layouts, an action palette.
 - **System and network**: CPU, memory, GPU, disks, processes, every TCP socket by program, Wi-Fi
   and Ethernet diagnostics - read without a process per reading on Windows.
@@ -107,7 +107,7 @@ details are in [Layout presets](docs/guide/presets.md).
 | Network | Network status, Network traffic, World view, Connections, Wi-Fi, Ethernet | [Network panes](docs/guide/panes-network.md) |
 | Development | AI Agent, Git, Docker, Log Watch | [Development panes](docs/guide/panes-dev.md) |
 | Cloud | AWS STATUS, GITHUB STATUS | [Cloud panes](docs/guide/panes-cloud.md) |
-| World | Orbit, Markets, Weather, RSS, Quakes, earthquake and tsunami alerts | [World panes](docs/guide/panes-world.md) |
+| World | Orbit, Sky (*unreleased*), Markets, Weather, RSS, Quakes, earthquake and tsunami alerts | [World panes](docs/guide/panes-world.md) |
 | AI | AI chat, ELEC system, TRANSLATE | [AI panes](docs/guide/panes-ai.md) |
 | Desk | Calculator, Notes, Tasks, Timer, Clipboard, Calendar, Utility | [Desk panes](docs/guide/panes-desk.md) |
 | Media | Spectrum, Browser, YouTube, X, Mixer, Now playing | [Media panes](docs/guide/panes-media.md) |

@@ -1,14 +1,15 @@
 English | [日本語](panes-world.ja.md) | [简体中文](panes-world.zh-CN.md)
 
-# World panes: Orbit, Markets, Weather, RSS, Quakes and alerts — elecdex
+# World panes: Orbit, Sky, Markets, Weather, RSS, Quakes and alerts — elecdex
 
-elecdex is a science-fiction terminal emulator and system monitor, a rewrite of eDEX-UI on Electron, Svelte and TypeScript. This page covers the panes that show the world outside the computer: **Orbit** (the ISS, Tiangong and Starlink over a world map, computed on your computer from CelesTrak's orbital elements), **Markets** (Yahoo Finance quotes and charts), **Weather** (JMA in Japan, the US National Weather Service, MET Norway elsewhere), **RSS** (headlines from the feeds you list), **Quakes** (recent earthquakes from JMA or the USGS) and **Earthquake and tsunami alerts**. For each it states the data source with its terms and attribution, when and how often it is fetched, and what is never sent. elecdex runs on Windows, macOS and Linux; it is developed and used on Windows, and macOS and Linux have only been built and run by the automated tests, so they are not sufficiently verified.
+elecdex is a science-fiction terminal emulator and system monitor, a rewrite of eDEX-UI on Electron, Svelte and TypeScript. This page covers the panes that show the world outside the computer: **Orbit** (the ISS, Tiangong and Starlink over a world map, computed on your computer from CelesTrak's orbital elements), **Sky** (a star chart of the sky over one place, drawn from a bundled catalogue with the positions computed on your computer), **Markets** (Yahoo Finance quotes and charts), **Weather** (JMA in Japan, the US National Weather Service, MET Norway elsewhere), **RSS** (headlines from the feeds you list), **Quakes** (recent earthquakes from JMA or the USGS) and **Earthquake and tsunami alerts**. For each it states the data source with its terms and attribution, when and how often it is fetched, and what is never sent. elecdex runs on Windows, macOS and Linux; it is developed and used on Windows, and macOS and Linux have only been built and run by the automated tests, so they are not sufficiently verified.
 
 On this page:
 
 - [How these panes use the network](#how-these-panes-use-the-network)
 - [The earth preset](#the-earth-preset)
 - [Orbit](#orbit)
+- [Sky](#sky)
 - [Markets](#markets)
 - [Weather](#weather)
 - [RSS](#rss)
@@ -32,15 +33,16 @@ The full list of every connection, with its terms, is on [Network access and dat
 ## The earth preset
 
 <p align="center">
-  <img src="../screenshots/elecdex-earth.jpg" alt="The earth preset in the Tron theme: an ORBIT pane with the world map, time zone lines and nine cities' clocks, the ISS with its ground track, Tiangong, the Starlink satellites as faint dots and the card of one of them; beside it the world view, a quakes pane listing recent earthquakes in Japan, and the weather; a shell below the map">
+  <img src="../screenshots/elecdex-earth.jpg" alt="The earth preset in the Tron theme: an ORBIT pane, a SKY tab beside it, with the world map, time zone lines and nine cities' clocks, the ISS with its ground track, Tiangong, the Starlink satellites as faint dots and the card of one of them; beside it the world view, a quakes pane listing recent earthquakes in Japan, and the weather; a shell below the map">
   <br><sub>earth · Tron</sub>
 </p>
 
-The earth preset (Ctrl+Shift+F3) is stations overhead, the ground shaking below, and the sky: Orbit with a shell below it, and beside them the world view, Quakes and Weather, next to the system column. Where the other panes on this page are:
+The earth preset (Ctrl+Shift+F3) is stations overhead, the ground shaking below, and the sky: Orbit with Sky in a tab behind it and a shell below, and beside them the world view, Quakes and Weather, next to the system column. Where the other panes on this page are:
 
 | Pane | In which presets | Picker name (Ctrl+Shift+A) | Panes per layout |
 | --- | --- | --- | --- |
 | Orbit | earth (Ctrl+Shift+F3) | orbit | several |
+| Sky | earth (Ctrl+Shift+F3), in a tab behind Orbit | sky | several |
 | Markets | standard, the default layout (Ctrl+Shift+F1) | markets | several |
 | Weather | standard (Ctrl+Shift+F1), earth (Ctrl+Shift+F3) | weather | several |
 | RSS | media (Ctrl+Shift+F5), in a tab behind X | rss | several |
@@ -81,6 +83,48 @@ How it follows CelesTrak's [usage policy](https://celestrak.org/usage-policy.php
 - The elements are kept on disk across restarts (`orbits-stations.json`, `orbits-starlink.json` in the app's data folder).
 - After any answer but a 200, nothing more is asked for a day (an hour when the network could not be reached). That pause is kept on disk too, so a restart does not cut it short.
 - Sizes when designed: the stations about 9 KB; Starlink about 1.8 MB for 10,689 satellites.
+
+## Sky
+
+*unreleased: on `main`, arriving with the next release.*
+
+<p align="center">
+  <img src="../screenshots/pane-sky.jpg" alt="The Sky pane on its own: the whole sky over Tokyo drawn as a circle, with the constellation lines and names, the Milky Way, the horizon grid and the planets marked; beside it a panel with the Sun's and Moon's times, the planets' altitudes and what is coming, and ASK below it">
+  <br><sub>Sky</sub>
+</p>
+
+| | |
+| --- | --- |
+| Where | earth preset (Ctrl+Shift+F3), in a tab behind Orbit; picker "sky" |
+| Reads | Nothing over the network. The catalogue is bundled: 8,920 stars to magnitude 6.5 ([HYG v4.4](https://codeberg.org/astronexus/hyg)), the constellation lines and names and the Milky Way outlines ([d3-celestial](https://github.com/ofrohn/d3-celestial)), and 131 deep-sky objects. The Sun, Moon and planets are computed in the page (astronomy-engine). ASK is the one exception: pressing SEND asks the AI provider you chose. |
+| Updates | The chart is redrawn on the minute, on the wall clock's own boundary. Only while time is running (▶) does it move at ten frames a second. |
+| Platforms | Windows, macOS, Linux. Nothing is asked of the operating system. |
+| Privacy | No location is asked for and none is sent: the observer is a city or observatory you pick from the bundled list, or coordinates you type. ASK sends your sentence, the moment the chart is showing and the name of the observer you chose - the coordinates themselves, if you typed them in - and never the catalogue or the chart. |
+| Settings | Per pane: ALL SKY or VIEW, LINES, NAMES, MILKY WAY, GRID, ECLIPTIC, DEEP SKY, the magnitude limit, the observer, the time offset, and REFRACTION behind the sliders icon. Night vision is not kept: it is switched on where you are and gone the next time |
+| Attribution | HYG database (CC BY-SA 4.0), d3-celestial (BSD-3-Clause), astronomy-engine (MIT). Named in the pane. |
+
+What it shows - the sky over one place, at one moment:
+
+- **ALL SKY** draws the whole sky above the horizon as a circle, zenith at the middle, north up and east to the left, as you see it looking up. **VIEW** is a window on part of it that you turn by dragging and widen with the wheel, from 12° to 140°.
+- The stars are the catalogue's, where they are tonight: proper motion, precession, nutation, annual aberration and refraction are all applied, and each is drawn at the size its magnitude asks for and the colour its B−V says (a hot star blue-white, a cold one orange).
+- The Sun, Moon and planets where they stand over this place, the Moon with its phase drawn and its parallax applied; the Milky Way as filled outlines; the constellation lines and names; the deep-sky objects as their own marks; the horizon or equatorial grid, with the meridian always dashed; and the ecliptic, the galactic equator and the poles when ECLIPTIC is on.
+- The sky's own colour follows the Sun: daylight, the warm band at sunrise and sunset, twilight, then night. **DAYLIGHT** or **TWILIGHT** is marked in the corner, and the chart keeps drawing in both.
+- On a light theme (BLACK, BUSINESS LIGHT, PAPER) it turns into a printed star map: white paper, black stars, the Milky Way a pale grey.
+- The **night vision** button turns the whole pane - chart, panel and all - to shades of red, so a chart read in the field does not undo an hour of dark adaptation.
+
+Reading it:
+
+- Rest the pointer on something and a card opens with what the row cannot say: both coordinate systems (J2000 and of date), the apparent altitude, the azimuth, the hour angle, the galactic coordinates, the airmass, the next transit, the distance from the Moon - and a small graph of its altitude through the night, with the dark hours shaded and airmass 2 marked. Click to keep the card; Shift-click a second object for the angle between them, to a hundredth of a degree.
+- The keys the chart answers while it has the focus: the arrows turn the view 10° (Shift 2°), `+` and `−` change the field, `/` puts the keyboard in FIND, and Escape drops what is chosen ([Keyboard](keyboard.md#keys-that-are-not-rebindable)).
+- **FIND** takes a proper name, a Bayer or Flamsteed designation, a Messier, NGC or Collinder number, a Hipparcos number, or the name of a planet. It says how high the thing is, and says so rather than nothing when it is below the horizon.
+- The strip along the bottom gives NOW, steps of ten minutes, an hour and a day, a slider over twelve hours either way, and ▶ to run time at ×60, ×600 or a day a second. The header's clock opens a box for a date and time typed in the observer's own zone. The strip also reads out the pointer's altitude, azimuth, right ascension and declination, and the local sidereal time and Julian date.
+- The panel beside the chart reads the night out: the Sun's rise, set, transit and the dark window; the Moon's phase, age, rise and set; every planet's altitude, azimuth and magnitude; and what is coming - the quarters, the meteor showers with their rates, and the next lunar and solar eclipse, each saying whether it can be seen from here at all.
+
+**ASK** is at the foot of the panel. The fields - kind, magnitude, least altitude, distance from the Moon - are the search itself, and RUN answers them from the catalogue: the six objects that get highest while the sky is dark that night, with the moment they peak, their airmass and how far the Moon is from them then. Pressing a row goes to that moment and points at it.
+
+Words are one way of filling those fields in. With an AI provider set in *Settings → AI*, SEND asks the model to read your sentence into one of those searches - and nothing else. The model never supplies a position, an altitude or a time; every number in the answer is the pane's own. The first line of every answer says how the sentence was read, in the same words the fields use (`GALAXY · ALT ≥ 40° · MOON ≥ 60°`), and a condition the search cannot express is named rather than dropped in silence.
+
+**On accuracy.** Positions come from an analytical ephemeris that runs on your computer (astronomy-engine), good to about an arcminute; measured against JPL Horizons this pane is within 0.2′ in position, 0.003° in altitude and under two minutes in rise and set. The largest error is the refraction model, not the positions: fixed at 10 °C and 1010 hPa, it is 0.03° at 10° altitude and more than 0.1° near the horizon, which moves rise and set times by a minute or two. REFRACTION can be switched off behind the sliders icon, and the chart says `NO REFRACTION` while it is. It is not a substitute for astrometry, and it does not carry comets, asteroids, satellites (the Orbit pane has those), Pluto or the dwarf planets. It knows nothing of light pollution, seeing or cloud: it says where things are and how bright they are, never whether you will see them. The same text is in the pane, behind the sliders icon.
 
 ## Markets
 

@@ -1342,6 +1342,21 @@ if (only.length === 0 || only.includes('panes') || only.some((n) => n.startsWith
     })
   }
   await shootPane('orbit', 'wide', { state: { starlink: true }, extra: offCards })
+  // A fixed night over Tokyo: taken at whatever hour the shots are made, the chart would be
+  // a blue daylit circle as often as not.
+  await shootPane('sky', 'wide', {
+    state: {
+      at: Date.parse('2026-11-29T12:00:00Z'),
+      observer: {
+        name: 'Tokyo',
+        country: 'JP',
+        lat: 35.6895,
+        lon: 139.6917,
+        timeZone: 'Asia/Tokyo',
+      },
+    },
+    extra: offCards,
+  })
   if (only.length === 0 || only.includes('panes') || only.includes('pane-git')) {
     demoRepository()
     await shootPane('git', 'wide', {

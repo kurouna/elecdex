@@ -110,6 +110,10 @@ Linux の IBus がこのキーを Unicode のコード入力に使う環境で�
 | Enter | AWS STATUS か GITHUB STATUS の行（フォーカスがペインにあるとき） | 行を開く: AWS STATUS では掘り下げの 1 段下（サービス、次に 1 つのリソース）、GITHUB STATUS ではその項目をブラウザーで。障害の帯ではステータスのページ |
 | Escape か Backspace | 掘り下げている AWS STATUS か GITHUB STATUS（フォーカスがペインにあり、入力欄にないとき） | 1 段上へ |
 | 矢印キー | AWS STATUS の RESOURCES タブのタイルか LOOKS FORGOTTEN の行 | 上下で行を移る。タイルでは、分類をまたいでその向きのいちばん近いタイルへ |
+| 矢印キー | Sky の VIEW、星図にフォーカスがあるとき | 視野を 10° 振る（Shift で 2°） |
+| + または − | Sky の VIEW | 視野を広げる・狭める |
+| / | Sky、星図にフォーカスがあるとき | FIND にキーボードを移す |
+| Escape | Sky、何かを選んでいるとき | 選んでいる天体（と 2 つめ）を外す |
 
 ## ほかのキー配列でのキー
 
