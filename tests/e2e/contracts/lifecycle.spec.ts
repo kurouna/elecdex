@@ -206,7 +206,12 @@ test('in a minimised window, every pane stops what main does for it, and takes i
 })
 
 test('closed, every pane leaves main doing nothing for it', async () => {
-  test.setTimeout(300_000)
+  // Twice the others': this one brings every footprinted pane to work, closes it, and waits
+  // for main to be idle again, so it grows with the app - and with the forty-fourth pane it
+  // no longer fitted five minutes on a CI runner, where a poll given twenty seconds takes
+  // thirty. It then died with a bare timeout instead of the per-pane report `eachRow` is
+  // written to give (docs/sky.md section 17.25).
+  test.setTimeout(600_000)
   let left = [...PANES]
   await eachRow(FOOTPRINTED, async (row) => {
     await atWork(row, true, START_MS)
