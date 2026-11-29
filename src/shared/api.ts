@@ -1,5 +1,7 @@
 import type { AgentBoard, AgentDiffRequest } from './agents.js'
 import type {
+  AiAskRequest,
+  AiAskResult,
   AiKeyStorage,
   AiModelsResult,
   AiProviderStatus,
@@ -410,6 +412,12 @@ export interface AiApi {
   discard(draftId: string): Promise<void>
   /** The small pictures of a conversation's images, by attachment id. */
   thumbs(chatId: string): Promise<Record<string, string>>
+  /**
+   * SKY's ASK: one sentence read into a search (docs/sky.md section 10.5). No conversation is
+   * kept, nothing is streamed, and the prompt is main's - the page sends the words and where
+   * and when the chart is, and gets the model's text back to read with shared/sky/ask.ts.
+   */
+  askSky(request: AiAskRequest): Promise<AiAskResult>
 }
 
 /**

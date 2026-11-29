@@ -1,5 +1,6 @@
 import type { AgentBoard } from '@shared/agents'
 import type {
+  AiAskResult,
   AiKeyStorage,
   AiModelsResult,
   AiProviderStatus,
@@ -933,6 +934,7 @@ const api: ElecdexApi = {
       ipcRenderer.invoke(CH.ai.detach, draftId, attachmentId) as Promise<AttachmentView[]>,
     discard: (draftId) => ipcRenderer.invoke(CH.ai.discard, draftId) as Promise<void>,
     thumbs: (chatId) => ipcRenderer.invoke(CH.ai.thumbs, chatId) as Promise<Record<string, string>>,
+    askSky: (request) => ipcRenderer.invoke(CH.ai.askSky, request) as Promise<AiAskResult>,
   },
   elec: {
     sessions: () => ipcRenderer.invoke(CH.elec.sessions) as Promise<SessionSummary[]>,

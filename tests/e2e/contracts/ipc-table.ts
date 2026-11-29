@@ -1421,6 +1421,19 @@ export const IPC_ROWS: IpcRow[] = [
     refused: { resolves: {} },
   },
   {
+    // SKY's ASK: a provider that is not listed, no words, and a request that is not one. A
+    // listed provider with words in it would be a question sent to a model, so none is here.
+    method: 'ai.askSky',
+    bad: [
+      [{ providerId: 'nothing-here', model: 'm', question: 'q', place: 'p', when: 'w' }],
+      [{ providerId: 'local', model: 'm', question: '   ', place: 'p', when: 'w' }],
+      [{ providerId: 123 }],
+      [null],
+      ['ask'],
+    ],
+    refused: { matches: { ok: false } },
+  },
+  {
     method: 'elec.submit',
     // No words: a motion with any would be put to the council.
     bad: [[123], [null], [{}]],

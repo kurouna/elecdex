@@ -889,3 +889,28 @@ export function attachmentLabel(file: ChatAttachment): string {
   facts.push(fileSize(file.bytes))
   return `${file.name} (${facts.join(', ')})`
 }
+
+/**
+ * SKY's ASK (docs/sky.md section 10.5): one sentence out, one search back, and no
+ * conversation kept anywhere.
+ *
+ * Not a chat: the pane asks nothing of a model but how to read the words, so there is
+ * nothing to follow, nothing to resume and nothing to show in the chat list. The prompt is
+ * main's (shared/sky/ask.ts), so the page sends only what the user typed and the two facts
+ * the sentence is read against - where the chart is and when it is showing.
+ */
+export interface AiAskRequest {
+  providerId: string
+  model: string
+  /** What the user typed, at most ASK_LIMITS.question characters. */
+  question: string
+  /** The observer's name, or rounded coordinates: never a precise position. */
+  place: string
+  /** The moment the chart is showing, as the pane words it. */
+  when: string
+}
+
+export type AiAskResult =
+  | { ok: true; text: string }
+  /** Worded for the pane: the provider's own words where there are any. */
+  | { ok: false; problem: string }

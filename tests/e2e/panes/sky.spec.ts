@@ -1,5 +1,14 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from '../support/shared.js'
+import {
+  type AiRequest,
+  type AiStub,
+  aiSettings,
+  aiStub,
+  firstOf,
+  isChat,
+  openaiProvider,
+} from '../support/stubs/ai.js'
 import { beside, launch, single } from '../support.js'
 
 /**
@@ -421,6 +430,204 @@ test.describe('the panel beside the chart', () => {
         async () => (await navigator.permissions.query({ name: 'geolocation' })).state,
       )
       expect(granted).toBe('denied')
+    } finally {
+      await close()
+    }
+  })
+})
+
+/**
+ * ASK (docs/sky.md section 10.5): the fields and the words lead to the same search, and
+ * every number in the answer is the pane's own. The provider here is a stand-in served from
+ * this machine, as the chat pane's tests do it - no test asks a real model.
+ */
+test.describe('asking the pane what to look at', () => {
+  let stub: AiStub
+  let origin: string
+
+  test.beforeAll(async () => {
+    stub = await aiStub({
+      openai: (entry) => {
+        const asked = firstOf(entry, 'user')
+        // The one thing the model does: read the sentence. The condition it cannot express
+        // comes back in `ignored`, which the pane has to say out loud.
+        if (asked.includes('Jupiter')) {
+          return {
+            pieces: [
+              '{"kinds":["planet"],"maxMag":12,"minAlt":0,"moonSep":0,',
+              '"find":"Jupiter","days":2,"ignored":[]}',
+            ],
+          }
+        }
+        if (asked.includes('galaxies')) {
+          return {
+            pieces: [
+              '```json\n{"kinds":["galaxy"],"maxMag":12,"minAlt":25,"moonSep":0,',
+              '"find":"","days":0,"ignored":["bigger than 30 arcminutes"]}\n```',
+            ],
+          }
+        }
+        return { pieces: ['I am afraid I cannot help with that.'] }
+      },
+      models: { '/v1/models': ['tiny'] },
+    })
+    origin = stub.origin
+  })
+
+  test.afterAll(async () => {
+    await stub.close()
+  })
+
+  test.beforeEach(() => {
+    stub.seen.length = 0
+  })
+
+  const askSky = (settings?: object) =>
+    launch(undefined, {
+      layout: single('sky', { id: 'sky', state: { observer: TOKYO, at: AT } }),
+      ...(settings === undefined ? {} : { settings }),
+    })
+
+  test('answers from its own fields with no model anywhere', async () => {
+    const { page, close } = await askSky()
+    try {
+      const ask = page.getByTestId('sky-ask')
+      await expect(ask).toBeVisible({ timeout: 20_000 })
+      // With no provider configured the words cannot be used - and the fields still can.
+      await expect(ask.getByTestId('sky-ask-sends')).toContainText('nothing leaves this computer')
+      await expect(ask.getByTestId('sky-ask-words')).toBeDisabled()
+
+      await ask.locator('[data-kind=cluster]').click()
+      await ask.getByTestId('sky-ask-alt').fill('20')
+      await ask.getByTestId('sky-ask-run').click()
+
+      // First line always: the conditions the search actually ran with.
+      await expect(ask.getByTestId('sky-ask-reading')).toHaveText('CLUSTER · ALT ≥ 20°', {
+        timeout: 10_000,
+      })
+      // Open clusters high over Tokyo that night, highest first (tests/unit/sky-plan.test.ts
+      // holds the numbers; this holds that the pane found them and offered them).
+      const rows = ask.getByTestId('sky-ask-row')
+      await expect(rows.first()).toContainText('M38')
+      expect(await rows.count()).toBeGreaterThan(3)
+
+      // Pressing one goes to the moment it is highest and points at it.
+      const when = async () => (await page.getByTestId('sky-when').textContent()) ?? ''
+      const before = await when()
+      await rows.first().click()
+      await expect.poll(when, { timeout: 10_000 }).not.toBe(before)
+      await expect(page.getByTestId('sky-card')).toContainText('M38')
+
+      // A number typed past what the sky allows is held to it, in the search and in the
+      // line that says what the search was: a field cannot ask for 500 degrees of altitude.
+      await ask.getByTestId('sky-ask-alt').fill('500')
+      await ask.getByTestId('sky-ask-run').click()
+      await expect(ask.getByTestId('sky-ask-reading')).toHaveText('CLUSTER · ALT ≥ 89°')
+      expect(stub.seen).toEqual([])
+    } finally {
+      await close()
+    }
+  })
+
+  test('reads a sentence into the same search, and says what it could not use', async () => {
+    const { page, close } = await askSky(aiSettings([openaiProvider(origin)]))
+    try {
+      const ask = page.getByTestId('sky-ask')
+      await expect(ask.getByTestId('sky-ask-words')).toBeEnabled({ timeout: 20_000 })
+      await expect(ask.getByTestId('sky-ask-sends')).toContainText('never the catalogue')
+
+      await ask
+        .getByTestId('sky-ask-words')
+        .fill('which galaxies get high tonight, bigger than 30 arcminutes?')
+      await ask.getByTestId('sky-ask-send').click()
+
+      await expect(ask.getByTestId('sky-ask-reading')).toHaveText('GALAXY · ALT ≥ 25°', {
+        timeout: 20_000,
+      })
+      // A condition the search cannot express is named, never dropped in silence.
+      await expect(ask.getByTestId('sky-ask-ignored')).toContainText('bigger than 30 arcminutes')
+      // The rows are the pane's own work, from the catalogue it has here.
+      await expect(ask.getByTestId('sky-ask-row').first()).toContainText('M33')
+      // And the fields now show what the model made of it, so the next RUN starts there.
+      await expect(ask.getByTestId('sky-ask-alt')).toHaveValue('25')
+      await expect(ask.locator('[data-kind=galaxy]')).toHaveClass(/on/)
+
+      // What went out: the prompt main holds, the words, the place and the moment - and no
+      // catalogue, no chart, nothing of this machine.
+      const sent = stub.seen.filter(isChat)
+      expect(sent).toHaveLength(1)
+      expect(firstOf(sent[0] as AiRequest, 'system')).toContain('You never answer the question')
+      const words = firstOf(sent[0] as AiRequest, 'user')
+      expect(words).toContain('The observer is at Tokyo')
+      expect(words).toContain('bigger than 30 arcminutes')
+      expect(words).not.toContain('M33')
+    } finally {
+      await close()
+    }
+  })
+
+  test('points at a planet, moves the day, and forgets the sentence on the next RUN', async () => {
+    const { page, close } = await askSky(aiSettings([openaiProvider(origin)]))
+    try {
+      const ask = page.getByTestId('sky-ask')
+      await expect(ask.getByTestId('sky-ask-words')).toBeEnabled({ timeout: 20_000 })
+      await ask.getByTestId('sky-ask-words').fill('where is Jupiter the day after tomorrow?')
+      await ask.getByTestId('sky-ask-send').click()
+
+      // A planet is pointed at by name - the catalogue has no Jupiter, and 'mars' in it is
+      // the star Marsic (docs/sky.md section 17.18).
+      await expect(ask.getByTestId('sky-ask-said')).toContainText('Jupiter', { timeout: 20_000 })
+      await expect(ask.getByTestId('sky-ask-reading')).toContainText('FIND JUPITER')
+      // Two days on, counted from today: the chart is where the words asked for.
+      await expect(page.getByTestId('sky-when')).toContainText('2880m')
+      // How high it is then, from the pane's own ephemeris - and whether it is up at all.
+      await expect(ask.getByTestId('sky-ask-said')).toHaveText(/^Jupiter · -?\d+° (up|down)$/)
+
+      // Sending it again lands on the same night rather than two days further on.
+      await ask.getByTestId('sky-ask-send').click()
+      await expect(ask.getByTestId('sky-ask-reading')).toContainText('+2 d')
+      await expect(page.getByTestId('sky-when')).toContainText('2880m')
+    } finally {
+      await close()
+    }
+  })
+
+  test('drops what an earlier sentence could not express when the fields are run', async () => {
+    const { page, close } = await askSky(aiSettings([openaiProvider(origin)]))
+    try {
+      const ask = page.getByTestId('sky-ask')
+      await expect(ask.getByTestId('sky-ask-words')).toBeEnabled({ timeout: 20_000 })
+      await ask
+        .getByTestId('sky-ask-words')
+        .fill('which galaxies get high tonight, bigger than 30 arcminutes?')
+      await ask.getByTestId('sky-ask-send').click()
+      await expect(ask.getByTestId('sky-ask-ignored')).toContainText('30 arcminutes', {
+        timeout: 20_000,
+      })
+
+      // The fields are the search now, and they never asked for anything of the sort.
+      await ask.getByTestId('sky-ask-run').click()
+      await expect(ask.getByTestId('sky-ask-reading')).toBeVisible()
+      await expect(ask.getByTestId('sky-ask-ignored')).toHaveCount(0)
+    } finally {
+      await close()
+    }
+  })
+
+  test('says so when the model does not answer with a search', async () => {
+    const { page, close } = await askSky(aiSettings([openaiProvider(origin)]))
+    try {
+      const ask = page.getByTestId('sky-ask')
+      await expect(ask.getByTestId('sky-ask-words')).toBeEnabled({ timeout: 20_000 })
+      await ask.getByTestId('sky-ask-words').fill('tell me a story about the sky')
+      await ask.getByTestId('sky-ask-send').click()
+
+      // The model's prose is not run as though it had been understood.
+      await expect(ask.getByTestId('sky-ask-reading')).toHaveText('COULD NOT BE READ', {
+        timeout: 20_000,
+      })
+      await expect(ask.getByTestId('sky-ask-note')).toContainText('did not answer with a search')
+      await expect(ask.getByTestId('sky-ask-row')).toHaveCount(0)
     } finally {
       await close()
     }

@@ -2,6 +2,8 @@ import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
   AI_PROVIDER_ID,
+  type AiAskRequest,
+  type AiAskResult,
   type AiKeyStorage,
   type AiModelsResult,
   type AiProvider,
@@ -25,9 +27,11 @@ import {
   refuse,
 } from '@shared/ai-attach'
 import { CH } from '@shared/channels'
+import { ASK_LIMITS } from '@shared/sky/ask'
 import { exportFileName } from '@shared/validate'
 import { app, net, type WebContents } from 'electron'
 import type { FetchLike, ProviderAdapter } from '../ai/adapter.js'
+import { askSky } from '../ai/ask.js'
 import { ChatFiles, notAFile } from '../ai/files.js'
 import { keyVaultOn } from '../ai/keys.js'
 import { AiChatService } from '../ai/service.js'
@@ -214,6 +218,27 @@ export function registerAiIpc(settings: SettingsHandle): {
   const asProvider = (raw: unknown): string | null =>
     typeof raw === 'string' && AI_PROVIDER_ID.test(raw) ? raw : null
 
+  /**
+   * An ASK as it may be sent: a listed provider's id, a model, and three strings held to the
+   * lengths shared/sky/ask.ts sets. A page cannot ask for more than one sentence to be read.
+   */
+  const asAsk = (raw: unknown): AiAskRequest | null => {
+    if (raw === null || typeof raw !== 'object') return null
+    const r = raw as Record<string, unknown>
+    const providerId = asProvider(r.providerId)
+    if (providerId === null || typeof r.model !== 'string') return null
+    if (typeof r.question !== 'string' || r.question.trim() === '') return null
+    const short = (value: unknown, max: number): string =>
+      typeof value === 'string' ? value.slice(0, max) : ''
+    return {
+      providerId,
+      model: r.model.slice(0, 200),
+      question: r.question.trim().slice(0, ASK_LIMITS.question),
+      place: short(r.place, 80),
+      when: short(r.when, 80),
+    }
+  }
+
   const asDraft = (raw: unknown): string | null =>
     typeof raw === 'string' && DRAFT_ID.test(raw) ? raw : null
 
@@ -299,6 +324,23 @@ export function registerAiIpc(settings: SettingsHandle): {
       [CH.ai.discard]: (_event, raw): void => {
         const draftId = asDraft(raw)
         if (draftId !== null) chatFiles().forget(draftId)
+      },
+      /**
+       * SKY's ASK: one sentence read into a search (docs/sky.md section 10.5). Nothing is
+       * kept, so there is nothing to subscribe to - the page awaits this one promise - and
+       * every string is held to a length before it is sent anywhere.
+       */
+      [CH.ai.askSky]: async (_event, raw): Promise<AiAskResult> => {
+        const request = asAsk(raw)
+        if (request === null) return { ok: false, problem: 'the question was not understood' }
+        return askSky(
+          {
+            providers: () => settings.current().ai.providers,
+            keyFor,
+            adapter: adapterFor,
+          },
+          request,
+        )
       },
       [CH.ai.thumbs]: (_event, raw): Record<string, string> => {
         const chatId = asChat(raw)

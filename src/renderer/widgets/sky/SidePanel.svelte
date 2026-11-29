@@ -1,4 +1,5 @@
 <script lang="ts">
+import type { Snippet } from 'svelte'
 import { hourMinute } from '../common/observer.ts'
 import type { BodyName } from './ephemeris.ts'
 import { drawMoonDisc } from './moon-disc.ts'
@@ -19,9 +20,11 @@ interface Props {
   palette: Palette | null
   /** The eclipses arrive after the first frame: the search for them is slow. */
   onpick: (name: BodyName) => void
+  /** ASK, at the foot of the panel and inside its scroll (docs/sky.md section 2). */
+  children?: Snippet
 }
 
-const { facts, zone, palette, onpick }: Props = $props()
+const { facts, zone, palette, onpick, children }: Props = $props()
 
 const clock = (at: Date | null): string => (at === null ? '—' : hourMinute(zone).format(at))
 const deg = (value: number): string => `${value.toFixed(0)}°`
@@ -155,6 +158,8 @@ const DARK_NOTE: Record<string, string> = {
       </p>
     {/if}
   </section>
+
+  {@render children?.()}
 </div>
 
 <style>

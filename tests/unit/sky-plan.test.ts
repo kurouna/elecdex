@@ -5,15 +5,11 @@ import { describe, expect, it } from 'vitest'
 import { readCatalogue, readNames } from '../../src/renderer/widgets/sky/catalogue.js'
 import type { Place } from '../../src/renderer/widgets/sky/ephemeris.js'
 import { wrap } from '../../src/renderer/widgets/sky/ephemeris.js'
-import {
-  clampQuery,
-  DEFAULT_QUERY,
-  findObject,
-  planTargets,
-} from '../../src/renderer/widgets/sky/plan.js'
+import { findBody, findObject, planTargets } from '../../src/renderer/widgets/sky/plan.js'
+import { clampQuery, DEFAULT_QUERY } from '../../src/shared/sky/ask.js'
 
 /**
- * The search behind the filters, and the one behind ASK when it comes: the same pure
+ * The search behind the fields, and the one behind ASK: the same pure
  * function either way, so that a model never supplies a number (docs/sky.md section 10.5).
  */
 
@@ -73,11 +69,6 @@ describe('a query is held to what can be searched for', () => {
     // A kind nobody has heard of is dropped, and an empty list means everything.
     expect(clampQuery({ kinds: ['comet' as never] }).kinds).toEqual(['any'])
     expect(clampQuery({}).maxMag).toBe(DEFAULT_QUERY.maxMag)
-  })
-
-  it('carries what it could not use, to be said out loud', () => {
-    const held = clampQuery({ ignored: ['apparent size', 'the northern sky'] })
-    expect(held.ignored).toEqual(['apparent size', 'the northern sky'])
   })
 })
 
@@ -169,6 +160,23 @@ describe('finding something by name', () => {
     expect(findObject(data, '')).toBeNull()
     expect(findObject(data, 'the pub')).toBeNull()
   })
+
+  it('knows the Sun, the Moon and the planets before the catalogue does', () => {
+    // Asked of the catalogue, these go badly wrong: 'mars' matches the star Marsic by its
+    // first four letters, 'sun' matches the Sunflower Galaxy, and 'jupiter' matches nothing
+    // at all, so 'where is Jupiter tonight' answered 'not in the catalogue'
+    // (docs/sky.md section 17.18).
+    expect(findBody('Jupiter')).toBe('Jupiter')
+    expect(findBody('mars')).toBe('Mars')
+    expect(findBody(' SUN ')).toBe('Sun')
+    expect(findBody('moon')).toBe('Moon')
+    expect(findBody('M31')).toBeNull()
+    expect(findBody('')).toBeNull()
+    // What the catalogue would have answered instead, had it been asked first.
+    expect(findObject(data, 'mars')?.name).toBe('Marsic')
+    expect(findObject(data, 'sun')?.name).toBe('M63')
+    expect(findObject(data, 'jupiter')).toBeNull()
+  })
 })
 
 describe('a query for stars', () => {
@@ -185,10 +193,31 @@ describe('a query for stars', () => {
     for (const one of found) {
       expect(one.what.startsWith('star')).toBe(true)
       expect(one.alt).toBeGreaterThanOrEqual(20)
-      expect(one.magnitude ?? 9).toBeLessThanOrEqual(4)
+      // The query's own magnitude, not a cap of the search's: a star list cut at four
+      // while the reading line said twelve was a search that did not match what it said
+      // (docs/sky.md section 17.18).
+      expect(one.magnitude ?? 99).toBeLessThanOrEqual(DEFAULT_QUERY.maxMag)
     }
     // Named stars, not catalogue numbers: Capella and Aldebaran are up over Tokyo tonight.
     expect(found.some((one) => /^[A-Z]/.test(one.name))).toBe(true)
+  })
+
+  it('cuts the stars where the query says, not where the search feels like', () => {
+    const bright = planTargets(sky, data, AT, TOKYO, {
+      ...DEFAULT_QUERY,
+      kinds: ['star'],
+      minAlt: 20,
+      maxMag: 1,
+    })
+    const faint = planTargets(sky, data, AT, TOKYO, {
+      ...DEFAULT_QUERY,
+      kinds: ['star'],
+      minAlt: 20,
+      maxMag: 5,
+    })
+    for (const one of bright.found) expect(one.magnitude ?? 99).toBeLessThanOrEqual(1)
+    // Magnitude five reaches stars magnitude one never does.
+    expect(faint.found.some((one) => (one.magnitude ?? 0) > 1)).toBe(true)
   })
 
   it('keeps the kinds apart', () => {

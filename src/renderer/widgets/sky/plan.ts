@@ -1,55 +1,21 @@
+import type { Query, TargetKind } from '@shared/sky/ask'
 import type { SkyData } from './assets.js'
 import { airmass, separation } from './astro.js'
-import type { Ephemeris, Place } from './ephemeris.js'
+import { type BodyName, type Ephemeris, PLANETS, type Place } from './ephemeris.js'
+import { makeFrame } from './frame.js'
 import { darkWindow } from './night.js'
 
 /**
  * "What is worth looking at tonight?", answered by walking the dark window.
  *
- * This is the whole of the question-answering: the fields above it and, later, the words
- * typed into ASK both come down to one of these queries, and every number in the answer is
- * worked out here from the catalogue and the ephemeris. A model may read the words; it
- * never supplies a position (docs/sky.md section 10.5).
+ * This is the whole of the question-answering: the fields above it and the words typed into
+ * ASK both come down to one of the queries of shared/sky/ask.ts, and every number in the
+ * answer is worked out here from the catalogue and the ephemeris. A model may read the
+ * words; it never supplies a position (docs/sky.md section 10.5).
  *
  * Pure: the ephemeris and the catalogue come in, nothing is cached, and the same query on
  * the same night gives the same list.
  */
-
-export type TargetKind = 'galaxy' | 'cluster' | 'nebula' | 'planet' | 'star' | 'any'
-
-export interface Query {
-  kinds: TargetKind[]
-  /** The faintest thing worth listing. */
-  maxMag: number
-  /** How high it has to get while the sky is dark. */
-  minAlt: number
-  /** How far from the Moon it has to stay, in degrees. */
-  moonSep: number
-  /** Conditions that were asked for and are not in this schema: said, never ignored silently. */
-  ignored: string[]
-}
-
-export const DEFAULT_QUERY: Query = {
-  kinds: ['any'],
-  maxMag: 9,
-  minAlt: 30,
-  moonSep: 0,
-  ignored: [],
-}
-
-/** Holds a query inside what the pane can actually search for (docs/sky.md section 10.5). */
-export function clampQuery(query: Partial<Query>): Query {
-  const kinds = (query.kinds ?? DEFAULT_QUERY.kinds).filter((kind): kind is TargetKind =>
-    ['galaxy', 'cluster', 'nebula', 'planet', 'star', 'any'].includes(kind),
-  )
-  return {
-    kinds: kinds.length > 0 ? kinds : ['any'],
-    maxMag: Math.max(-2, Math.min(12, query.maxMag ?? DEFAULT_QUERY.maxMag)),
-    minAlt: Math.max(0, Math.min(89, query.minAlt ?? DEFAULT_QUERY.minAlt)),
-    moonSep: Math.max(0, Math.min(180, query.moonSep ?? DEFAULT_QUERY.moonSep)),
-    ignored: (query.ignored ?? []).slice(0, 6).map((what) => String(what).slice(0, 60)),
-  }
-}
 
 export interface Candidate {
   name: string
@@ -106,8 +72,9 @@ export function planTargets(
   at: Date,
   place: Place,
   query: Query,
-  count = 6,
+  options: { count?: number; refract?: boolean } = {},
 ): { window: ReturnType<typeof darkWindow>; found: Candidate[] } {
+  const count = options.count ?? 6
   const window = darkWindow(eph, at, place)
   if (window.kind === 'none') return { window, found: [] }
 
@@ -164,10 +131,12 @@ export function planTargets(
   if (wants(query, 'star')) {
     // The named stars, which is what anyone means by "what stars can I see": nine thousand
     // points walked over a night would be minutes of work for an answer nobody asked for.
+    // The magnitude is the query's own - a cap of its own here would have searched to four
+    // while the reading line said six (docs/sky.md section 17.18).
     for (const named of data.names) {
       if (named.proper === '') continue
       const magnitude = data.stars.mag[named.index] ?? 9
-      if (magnitude > Math.min(query.maxMag, 4)) continue
+      if (magnitude > query.maxMag) continue
       const deg = 180 / Math.PI
       consider(
         named.proper,
@@ -180,15 +149,7 @@ export function planTargets(
     }
   }
   if (wants(query, 'planet')) {
-    for (const planet of [
-      'Mercury',
-      'Venus',
-      'Mars',
-      'Jupiter',
-      'Saturn',
-      'Uranus',
-      'Neptune',
-    ] as const) {
+    for (const planet of PLANETS) {
       const where = eph.place(planet, at, place, false)
       consider(
         planet,
@@ -202,7 +163,23 @@ export function planTargets(
   }
 
   found.sort((a, b) => b.alt - a.alt)
-  return { window, found: found.slice(0, count) }
+  // The few that are going to be SHOWN get their altitude from the one door (frame.ts), as
+  // every printed number in this pane does: the cheap path above is a third of a degree out
+  // in hour angle and knows nothing of refraction, which is fine for sorting a hundred
+  // objects and not fine for a figure beside a name (docs/sky.md section 17.18).
+  return {
+    window,
+    found: found.slice(0, count).map((candidate) => {
+      const frame = makeFrame(eph, candidate.best, place, options.refract ?? true)
+      // A planet is asked for again at that moment: the coordinates above are the ones it
+      // had when the question was asked, which is close enough to sort by and not to print.
+      const where =
+        candidate.what === 'planet'
+          ? frame.body(candidate.name as BodyName)
+          : frame.fromJ2000(candidate.ra, candidate.dec)
+      return { ...candidate, alt: where.alt, airmass: airmass(where.alt) }
+    }),
+  }
 }
 
 const RAD = Math.PI / 180
@@ -237,6 +214,20 @@ export interface FoundObject {
   kind: 'star' | 'dso'
   index: number
   name: string
+}
+
+/**
+ * The Sun, the Moon or a planet named in words, whatever the case.
+ *
+ * Looked for BEFORE the catalogue, by both FIND and ASK: among nine thousand stars and a
+ * hundred deep-sky objects, "mars" matches the star Marsic by its first four letters and
+ * "sun" matches the Sunflower Galaxy, so a person - or a model - asking where Jupiter is
+ * used to be sent to something else entirely (docs/sky.md section 17.18).
+ */
+export function findBody(query: string): BodyName | null {
+  const text = query.trim().toLowerCase()
+  const bodies: readonly BodyName[] = ['Sun', 'Moon', ...PLANETS]
+  return bodies.find((body) => body.toLowerCase() === text) ?? null
 }
 
 /**
@@ -284,4 +275,24 @@ export function findObject(data: SkyData, query: string): FoundObject | null {
     }
   }
   return null
+}
+
+/**
+ * What ASK puts under the composer (docs/sky.md section 10.5).
+ *
+ * `reading` is first and never empty: the conditions the search actually ran with, in the
+ * pane's own words, so a sentence the model misread is seen at once rather than after a
+ * night outside. `ignored` is the other half of that promise - what was asked for and could
+ * not be used, named.
+ */
+export interface AskAnswer {
+  reading: string
+  ignored: string[]
+  rows: Candidate[]
+  /** The dark window the rows were found in, worded; '' while there is nothing to say. */
+  window: string
+  /** Why there are no rows, or what the provider said when it failed. */
+  note: string
+  /** What an object named in the words did to the chart ("M13 · 62° up"). */
+  said: string
 }

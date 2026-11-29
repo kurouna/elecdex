@@ -1,5 +1,14 @@
 <script lang="ts">
+import type { AiAskResult } from '@shared/ai'
 import cities from '@shared/geo/cities.json'
+import {
+  type AskPlan,
+  askReading,
+  clampQuery,
+  DEFAULT_QUERY,
+  type Query,
+  readAskReply,
+} from '@shared/sky/ask'
 import type { CityRow } from '@shared/weather-places'
 import { untrack } from 'svelte'
 import { afterBlink } from '../../lib/blink.ts'
@@ -12,8 +21,15 @@ import { appearance } from '../../stores/appearance.svelte.ts'
 import { widgetState } from '../../stores/widget-state.svelte.ts'
 import { seen } from '../../stores/window-state.svelte.ts'
 import HoverCard from '../common/HoverCard.svelte'
-import { clockFace, defaultObserver, type Observer, readObserver } from '../common/observer.ts'
+import {
+  clockFace,
+  defaultObserver,
+  hourMinute,
+  type Observer,
+  readObserver,
+} from '../common/observer.ts'
 import type { WidgetProps } from '../registry.ts'
+import AskBar from './AskBar.svelte'
 import { type CurveSample, drawAltitudeCurve, sampleDay } from './altitude-curve.ts'
 import { type SkyData, skyData } from './assets.ts'
 import { raDecOf } from './astro.ts'
@@ -28,7 +44,14 @@ import { eclipses, localDay, moonName, type PanelFacts, panelFacts } from './nig
 import ObserverPicker from './ObserverPicker.svelte'
 import { type Palette, readPalette } from './palette.ts'
 import { type Picked, pickAt, samePick } from './pick.ts'
-import { findObject } from './plan.ts'
+import {
+  type AskAnswer,
+  type Candidate,
+  type FoundObject,
+  findBody,
+  findObject,
+  planTargets,
+} from './plan.ts'
 import { dragTo, FOV_MAX, FOV_MIN, project, type SkyView, unproject } from './projection.ts'
 import SidePanel from './SidePanel.svelte'
 import { StarSprites } from './sprites.ts'
@@ -784,8 +807,11 @@ function runFind(el?: HTMLElement | null): void {
   const loaded = data
   const frame = lastFrame
   if (loaded === null || frame === null) return
-  const found = findObject(loaded, finding)
-  if (found === null) {
+  // A body by name before the catalogue: "mars" matches the star Marsic by its first four
+  // letters, and "sun" the Sunflower Galaxy (docs/sky.md section 17.18).
+  const body = findBody(finding)
+  const found = body === null ? findObject(loaded, finding) : null
+  if (body === null && found === null) {
     findMiss = true
     findSaid = ''
     return
@@ -793,16 +819,20 @@ function runFind(el?: HTMLElement | null): void {
   findMiss = false
   // A choice that changes what is shown blinks three beats first, as the launcher's tiles
   // and the observatory rows do (docs/sky.md section 5.7).
-  afterBlink(el ?? null, () => applyFind(found))
+  afterBlink(el ?? null, () => {
+    findSaid = body === null ? applyFind(found as FoundObject) : goTo(loaded, body).said
+  })
 }
 
 /** What FIND said it did: a chart that looks the same is no answer at all. */
 let findSaid = $state('')
 
-function applyFind(found: NonNullable<ReturnType<typeof findObject>>): void {
+function applyFind(found: FoundObject): string {
   const loaded = data
-  const frame = lastFrame
-  if (loaded === null || frame === null) return
+  // Built for the moment now shown, not the one last drawn: ASK moves the time and then
+  // looks the object up, and the frame before the jump would aim at where it used to be.
+  const frame = frameNow()
+  if (loaded === null || frame === null) return ''
   pinned =
     found.kind === 'star'
       ? { kind: 'star', index: found.index }
@@ -819,21 +849,266 @@ function applyFind(found: NonNullable<ReturnType<typeof findObject>>): void {
         ])
       : frame.fromJ2000(loaded.dsos[found.index]?.ra ?? 0, loaded.dsos[found.index]?.dec ?? 0)
   if (mode === 'view') aim(where.az, Math.max(-20, Math.min(85, where.alt)))
-  // Under the horizon it cannot be drawn, so the box says where it is and when it is up -
-  // otherwise finding something simply does nothing on the screen.
-  findSaid =
-    where.alt > 0
-      ? `${found.name} · ${where.alt.toFixed(0)}° up`
-      : `${found.name} · below the horizon`
+  // Under the horizon it cannot be drawn, so the caller says where it is rather than
+  // leaving a chart that looks exactly as it did.
+  return where.alt > 0
+    ? `${found.name} · ${where.alt.toFixed(0)}° up`
+    : `${found.name} · below the horizon`
 }
 
 function goToBody(name: BodyName): void {
   pinned = { kind: 'body', name }
   second = null
-  const frame = lastFrame
+  const frame = frameNow()
   if (frame === null || mode !== 'view') return
   const where = frame.body(name)
   aim(where.az, Math.max(-20, Math.min(85, where.alt)))
+}
+
+// ---------------------------------------------------------------------------
+// ASK: words and fields, one search
+// ---------------------------------------------------------------------------
+
+const aiProviders = $derived(appearance.settings.ai.providers)
+/** ASK's provider: the pane's while the settings list it, else the first configured one. */
+const askProvider = $derived(
+  aiProviders.find((p) => p.id === paneState?.askProvider) ?? aiProviders[0] ?? null,
+)
+/** Its model: the pane's choice for that provider, else the one the settings chose for it. */
+const askModel = $derived(
+  askProvider === null
+    ? ''
+    : (askModelOf(paneState?.askModels, askProvider.id) ?? askProvider.model),
+)
+
+/** The model chosen for each provider, as the pane kept it. */
+function askModels(raw: unknown): Record<string, string> {
+  if (raw === null || typeof raw !== 'object') return {}
+  const kept: Record<string, string> = {}
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof value === 'string' && value !== '' && id.length <= 64) kept[id] = value.slice(0, 200)
+  }
+  return kept
+}
+
+/** A model chosen for ASK: kept per provider, so changing provider does not lose the other. */
+function chooseAskModel(next: string): void {
+  if (askProvider === null) return
+  setState({ askModels: { ...askModels(paneState?.askModels), [askProvider.id]: next } })
+}
+
+function askModelOf(raw: unknown, id: string): string | undefined {
+  return askModels(raw)[id]
+}
+
+/**
+ * The search, and the words that fill it in. Both live in the module's memory by pane id
+ * rather than on disk, as the time offset and FIND do (docs/sky.md section 7): a pane moved
+ * or split keeps the question it was asking, and a pane opened tomorrow starts clean. The
+ * provider and the model are pane state, since they are a setting rather than a question.
+ */
+let query = $state<Query>(untrack(() => recallQuery(paneId)))
+$effect(() => keepTyped(paneId, 'ask', JSON.stringify(query)))
+let words = $state(untrack(() => recallTyped(paneId, 'words')))
+$effect(() => keepTyped(paneId, 'words', words))
+let asking = $state(false)
+let answer = $state.raw<AskAnswer | null>(null)
+/** Counts the sends, so a slow answer to an abandoned question is dropped. */
+let askSerial = 0
+
+/**
+ * A pane that goes while a question is out there drops the answer: moving a pane remounts
+ * the widget (panes-layout.md), and the old instance's answer would otherwise still turn
+ * the chart and patch the pane state the new one is drawing from.
+ */
+$effect(() => () => {
+  askSerial++
+})
+
+/**
+ * An answer belongs to the night and the place it was worked out for. Change either and it
+ * is cleared rather than left sitting there reading as though it were about this sky.
+ */
+let answerFor = ''
+$effect(() => {
+  const key = `${observer.name}|${place.lat}|${place.lon}`
+  if (answerFor === key) return
+  answerFor = key
+  untrack(() => {
+    answer = null
+  })
+})
+
+function recallQuery(id: string): Query {
+  try {
+    const kept = recallTyped(id, 'ask')
+    return kept === '' ? { ...DEFAULT_QUERY } : clampQuery(JSON.parse(kept) as Partial<Query>)
+  } catch {
+    return { ...DEFAULT_QUERY }
+  }
+}
+
+/**
+ * The frame for the moment the chart is showing, built when the chart has not drawn it yet.
+ *
+ * Everything that points at something - FIND, a planet in the panel, a row of an answer -
+ * goes through this rather than reading the last frame drawn: after the time has been moved
+ * the last frame is the one before the jump, and aiming from it points at where the thing
+ * used to be (docs/sky.md section 17.17).
+ */
+function frameNow(): ReturnType<typeof makeFrame> | null {
+  const library = eph
+  if (library === null) return null
+  const at = new Date(moment())
+  const key = `${at.getTime()}|${place.lat}|${place.lon}|${place.heightM}|${refract}`
+  return lastFrame !== null && frameFor === key ? lastFrame : makeFrame(library, at, place, refract)
+}
+
+const askClock = (at: Date): string => hourMinute(observer.timeZone).format(at)
+
+/**
+ * One search, run here from the catalogue and the ephemeris - whether the fields were filled
+ * in by hand or by a model reading a sentence. Nothing a model said reaches a number in the
+ * answer (docs/sky.md section 10.5).
+ */
+function applyPlan(plan: AskPlan): void {
+  const loaded = data
+  const library = eph
+  if (loaded === null || library === null) return
+  // The chart moves first, and to a day counted from today rather than from wherever it is
+  // now: asking for "in three days" twice used to land six days out while both readings
+  // said +3 d (docs/sky.md section 17.18).
+  if (plan.days !== 0) {
+    speed = 0
+    offset = plan.days * 1440
+  }
+  // The Sun, the Moon and the planets are looked for before the catalogue: "mars" matches
+  // the star Marsic among nine thousand names, and "jupiter" matches nothing at all.
+  const { said, name } = plan.find === '' ? { said: '', name: '' } : goTo(loaded, plan.find)
+  const { window, found } = planTargets(library, loaded, new Date(moment()), place, plan.query, {
+    refract,
+  })
+  answer = {
+    reading: askReading(plan, name),
+    ignored: plan.ignored,
+    rows: found,
+    window:
+      window.kind === 'none'
+        ? ''
+        : `${observer.name} · ${window.kind === 'nautical' ? 'nautical' : 'dark'} ${askClock(window.from)}–${askClock(window.to)}`,
+    note:
+      window.kind === 'none'
+        ? 'the sky does not get dark that night'
+        : found.length === 0
+          ? 'nothing in the catalogue meets those conditions that night'
+          : '',
+    said,
+  }
+}
+
+/** Points the chart at something named in words; what was done, and the name it was done to. */
+function goTo(loaded: SkyData, wanted: string): { said: string; name: string } {
+  const body = findBody(wanted)
+  if (body !== null) {
+    goToBody(body)
+    const where = frameNow()?.body(body)
+    const alt =
+      where === undefined ? '' : ` · ${where.alt.toFixed(0)}° ${where.alt > 0 ? 'up' : 'down'}`
+    return { said: `${body}${alt}`, name: body }
+  }
+  const found = findObject(loaded, wanted)
+  if (found === null) return { said: `${wanted}: not in the catalogue`, name: '' }
+  return { said: applyFind(found), name: found.name }
+}
+
+/** RUN: the fields as they stand, with no model in it and no sentence behind them. */
+function runFields(el: HTMLElement | null): void {
+  // No `ignored`: what an earlier sentence asked for and could not be expressed is about
+  // that sentence, and this search is the fields' own (docs/sky.md section 17.18).
+  afterBlink(el, () => applyPlan({ query, find: '', days: 0, ignored: [] }))
+}
+
+/**
+ * SEND: the sentence to the provider, the reply read as data, and the search run here.
+ *
+ * What goes out is the words, the place's name and the moment - never the catalogue, never
+ * the chart - and only when this button is pressed.
+ */
+async function sendWords(): Promise<void> {
+  const provider = askProvider
+  const asked = words.trim()
+  if (provider === null || asked === '' || asking) return
+  asking = true
+  const serial = ++askSerial
+  let result: AiAskResult
+  try {
+    result = await window.elecdex.ai.askSky({
+      providerId: provider.id,
+      model: askModel,
+      question: asked,
+      place: observer.name,
+      when: whenWords(),
+    })
+  } catch (error) {
+    result = { ok: false, problem: (error as Error).message }
+  }
+  // A question left behind (another send, or the pane gone): its answer is nobody's.
+  if (serial !== askSerial) return
+  asking = false
+  const failed = (problem: string): void => {
+    answer = {
+      reading: 'COULD NOT BE READ',
+      ignored: [],
+      rows: [],
+      window: '',
+      note: problem,
+      said: '',
+    }
+  }
+  if (!result.ok) {
+    failed(result.problem)
+    return
+  }
+  const read = readAskReply(result.text)
+  if (!read.ok) {
+    failed(read.problem)
+    return
+  }
+  // The fields show what the model made of the sentence, so the next RUN starts from it.
+  query = read.plan.query
+  applyPlan(read.plan)
+}
+
+/** The moment the chart is showing, in the observer's own clock: the model reads the words against it. */
+function whenWords(): string {
+  return new Date(moment()).toLocaleString('en-CA', {
+    timeZone: observer.timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  })
+}
+
+/**
+ * A row of an answer: the chart goes to the moment that thing is highest, and then the thing
+ * is looked up again at that moment. A planet's place in the row is the one number that does
+ * not keep - it moves while the chart does - so it is asked for afresh rather than carried.
+ */
+function pickRow(row: Candidate, el: HTMLElement | null): void {
+  afterBlink(el, () => {
+    const loaded = data
+    if (loaded === null) return
+    speed = 0
+    // Whole minutes: the strip prints the offset, and an unrounded one read `+177.37646666m`.
+    offset = Math.round((row.best.getTime() - (fixed ?? minute)) / 60_000)
+    // Said beside the row that was pressed, never in the toolbar's FIND box, which is
+    // somebody else's question.
+    const { said } = goTo(loaded, row.name)
+    if (answer !== null) answer = { ...answer, said }
+  })
 }
 
 const cycleGrid = (): void => {
@@ -1011,7 +1286,28 @@ const GRID_LABEL: Record<GridKind, string> = {
     {/if}
     </div>
     {#if facts !== null}
-      <SidePanel {facts} zone={observer.timeZone} {palette} onpick={goToBody} />
+      <SidePanel {facts} zone={observer.timeZone} {palette} onpick={goToBody}>
+        <!-- ASK sits at the foot of the panel, inside its scroll (docs/sky.md section 2). -->
+        <AskBar
+          {query}
+          onquery={(next) => (query = clampQuery(next))}
+          {words}
+          onwords={(text) => {
+            words = text
+          }}
+          onrun={runFields}
+          onsend={() => void sendWords()}
+          {asking}
+          {answer}
+          onpick={pickRow}
+          zone={observer.timeZone}
+          providers={aiProviders}
+          provider={askProvider}
+          model={askModel}
+          onprovider={(id) => setState({ askProvider: id })}
+          onmodel={chooseAskModel}
+        />
+      </SidePanel>
     {/if}
   </div>
 

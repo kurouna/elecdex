@@ -454,6 +454,11 @@ export const CH = {
     discard: 'ai:discard',
     /** The small pictures of a conversation's images, by attachment id. */
     thumbs: 'ai:thumbs',
+    /**
+     * SKY's ASK: one sentence read into a search, no conversation kept (AiAskResult).
+     * The only channel of this pane's, and only when the user presses SEND.
+     */
+    askSky: 'ai:ask-sky',
   },
   /** The ELEC system pane (shared/elec.ts): deliberations put to the providers of `ai`. */
   elec: {
