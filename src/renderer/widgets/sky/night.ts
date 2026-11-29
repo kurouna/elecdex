@@ -67,9 +67,13 @@ export interface DarkWindow {
  * Tonight's dark sky: when it starts and when it ends.
  *
  * Three cases, each of which was wrong once (docs/sky.md section 17.7): it is already dark
- * (the window runs from now to dawn, not from tomorrow evening); the Sun never gets 18
+ * (the window runs from `at` to dawn, not from tomorrow evening); the Sun never gets 18
  * degrees down, so the window is the nautical one; and the Sun does not even get 12 down,
  * so there is no window and the panel says so.
+ *
+ * The first case is what the ASK search wants - "from now until dawn" - and not what the
+ * panel's DARK row wants, which is the whole of tonight: `panelFacts` therefore asks from
+ * local noon, where the Sun is up and the answer is the evening's own dusk (section 17.23).
  */
 export function darkWindow(eph: Ephemeris, at: Date, place: Place): DarkWindow {
   const sunNow = eph.place('Sun', at, place, false).alt
@@ -166,6 +170,12 @@ export function panelFacts(
   refract = true,
 ): PanelFacts {
   const midnight = localMidnight(at, zone)
+  // The panel's DARK row is TONIGHT's window - the evening it begins and the morning it
+  // ends - so it is asked from local noon, not from this moment. Asked from the moment, the
+  // same `darkWindow` the ASK search wants ("from now until dawn") printed `DARK 21:00-05:00`
+  // at nine in the evening, and the figures are kept for the whole local day, so that 21:00
+  // then stayed on the row however far the slider moved (docs/sky.md section 17.23).
+  const noon = new Date(midnight.getTime() + 12 * 3_600_000)
   const sunRise = eph.riseSet('Sun', midnight, place, 'rise', refract)
   const sunSet = eph.riseSet('Sun', midnight, place, 'set', refract)
   const lit = eph.illumination('Moon', at)
@@ -180,7 +190,7 @@ export function panelFacts(
       // From the start of the day, not from this moment: asked in the evening, the next
       // downward crossing is tomorrow's, printed under today's rise and set.
       civilEnd: eph.sunAtAltitude(midnight, place, -6, 'down'),
-      dark: darkWindow(eph, at, place),
+      dark: darkWindow(eph, noon, place),
       alt: eph.place('Sun', at, place, refract).alt,
     },
     moon: {

@@ -1,6 +1,12 @@
 import * as Astronomy from 'astronomy-engine'
 import { describe, expect, it } from 'vitest'
-import { dms, hms, hourAngleText, nextTransit } from '../../src/renderer/widgets/sky/card.js'
+import {
+  cardFor,
+  dms,
+  hms,
+  hourAngleText,
+  nextTransit,
+} from '../../src/renderer/widgets/sky/card.js'
 import type { Place } from '../../src/renderer/widgets/sky/ephemeris.js'
 import { wrap } from '../../src/renderer/widgets/sky/ephemeris.js'
 import { makeFrame } from '../../src/renderer/widgets/sky/frame.js'
@@ -92,6 +98,80 @@ describe('a body is asked, not worked out', () => {
     const there = makeFrame(sky, found.at, place, false)
     const hourAngle = ((there.lst - there.body('Moon').ra + 540) % 360) - 180
     expect(Math.abs(hourAngle)).toBeLessThan(0.05)
+  })
+})
+
+describe('what each kind of card carries', () => {
+  const frame = makeFrame(sky, new Date('2026-11-29T12:00:00Z'), TOKYO, true)
+  const data = {
+    stars: {
+      count: 0,
+      ra: new Float32Array(),
+      dec: new Float32Array(),
+      mag: new Float32Array(),
+      bv: new Float32Array(),
+      hip: new Int32Array(),
+      pmRa: new Float32Array(),
+      pmDec: new Float32Array(),
+    },
+    names: [],
+    figures: [],
+    constellations: [],
+    milkyWay: [],
+    // M31, which is the one anyone looks up first.
+    dsos: [
+      {
+        ra: 10.6847,
+        dec: 41.269,
+        mag: 3.4,
+        type: 's',
+        major: 190,
+        minor: 60,
+        name: 'M31',
+        common: 'Andromeda Galaxy',
+      },
+    ],
+  } as unknown as Parameters<typeof cardFor>[3]
+
+  it('gives a nebula or a galaxy the same rows as a star', () => {
+    // The Moon's distance and the hour angle were the star card's alone, and they are what
+    // a plan for a faint extended object is actually made of (docs/sky.md section 17.23).
+    const card = cardFor(
+      { kind: 'dso', index: 0 },
+      frame,
+      sky,
+      data,
+      'Asia/Tokyo',
+      new Float64Array(),
+    )
+    expect(card).not.toBeNull()
+    const labels = (card?.rows ?? []).map((row) => row.label)
+    for (const label of ['MAG', 'SIZE', 'ALT · AZ', 'AIRMASS', 'EQ (DATE)', 'EQ (J2000)']) {
+      expect(labels, label).toContain(label)
+    }
+    for (const label of ['GAL (l, b)', 'HA', 'TRANSIT', 'MOON']) {
+      expect(labels, label).toContain(label)
+    }
+    // M31 is near the galactic pole: its galactic latitude is about -21 degrees.
+    const gal = card?.rows.find((row) => row.label === 'GAL (l, b)')?.value ?? ''
+    expect(gal).toMatch(/^12[0-9]\.\d\d° -2[01]\.\d\d°$/)
+  })
+
+  it("writes the Moon's diameter as the angle a disc subtends", () => {
+    const card = cardFor(
+      { kind: 'body', name: 'Moon' },
+      frame,
+      sky,
+      data,
+      'Asia/Tokyo',
+      new Float64Array(),
+    )
+    const row = card?.rows.find((one) => one.label === 'DISTANCE')?.value ?? ''
+    // Between 29.4 and 33.5 arcminutes, wherever the Moon is in its month, and topocentric
+    // here so a little larger than the geocentric figure an almanac prints.
+    const minutes = Number(/([\d.]+)′/.exec(row)?.[1] ?? '0')
+    expect(minutes).toBeGreaterThan(29)
+    expect(minutes).toBeLessThan(34)
   })
 })
 

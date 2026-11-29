@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { degreesPerPixel, dsoRadius } from '../../src/renderer/widgets/sky/draw.js'
 import {
   dragTo,
   frameOf,
@@ -201,5 +202,30 @@ describe('the sky under the hand, in every view', () => {
     const from = { x: 220, y: 450 }
     expect(slip(view, from, { x: from.x, y: from.y + 200 })).toBeLessThan(12)
     expect(dragTo(view, from, { x: from.x, y: from.y + 200 }).alt0).toBeLessThanOrEqual(89)
+  })
+})
+
+describe('the scale a real size is drawn by', () => {
+  it('is the long side either way round, for the chart and for a deep-sky mark alike', () => {
+    // The field is measured across the LONG side, which is what the corner readout says it
+    // is: a pane and the same pane turned on its side draw a degree of sky at the same
+    // number of pixels. `deepSky` worked its own scale out from the width alone, so every
+    // object was a third too small in a tall pane (docs/sky.md section 17.23).
+    const wide: SkyView = { mode: 'view', width: 1200, height: 800, az0: 0, alt0: 45, fov: 60 }
+    const tall: SkyView = { mode: 'view', width: 800, height: 1200, az0: 0, alt0: 45, fov: 60 }
+    expect(degreesPerPixel(wide)).toBeCloseTo(degreesPerPixel(tall), 12)
+    // M31: 190 arcminutes across, so a radius of about 1.58 degrees of sky.
+    expect(dsoRadius(wide, 190, 1, 1)).toBeCloseTo(dsoRadius(tall, 190, 1, 1), 12)
+    expect(dsoRadius(wide, 190, 1, 1)).toBeCloseTo(190 / 60 / degreesPerPixel(wide) / 2, 9)
+    // The old arithmetic, kept here as the thing that was wrong: in the tall pane it is a
+    // third of the right size.
+    expect(((190 / 60 / tall.fov) * tall.width) / 2).toBeLessThan(dsoRadius(tall, 190, 1, 1) * 0.7)
+    // Never smaller than a symbol anyone can read, never larger than the cap.
+    expect(dsoRadius(wide, 1, 1, 1)).toBe(3)
+    expect(dsoRadius(wide, 1, 1, 2)).toBe(6)
+    expect(dsoRadius({ ...wide, fov: 12 }, 600, 1, 1)).toBe(60)
+    // And on the whole sky nothing is drawn at its real size: a symbol has to be readable.
+    const all: SkyView = { mode: 'all', width: 900, height: 900, az0: 0, alt0: 45, fov: 60 }
+    expect(dsoRadius(all, 190, 1, 1)).toBe(3)
   })
 })

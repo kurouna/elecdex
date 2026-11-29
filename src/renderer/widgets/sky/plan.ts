@@ -1,8 +1,8 @@
 import type { Query, TargetKind } from '@shared/sky/ask'
 import type { SkyData } from './assets.js'
-import { airmass, separation } from './astro.js'
+import { airmass, type RaDec, separation } from './astro.js'
 import { type BodyName, type Ephemeris, PLANETS, type Place } from './ephemeris.js'
-import { makeFrame } from './frame.js'
+import { makeFrame, type SkyFrame } from './frame.js'
 import { darkWindow } from './night.js'
 
 /**
@@ -54,6 +54,14 @@ const KIND_OF: Record<string, TargetKind> = {
   snr: 'nebula',
 }
 
+/**
+ * A candidate's place on the equator of date. A planet's came from the ephemeris and is
+ * already there; everything from the catalogue is J2000 and has to be carried, or the Moon
+ * is measured against it across two frames - 0.36 degrees in 2026 (docs/sky.md 17.23).
+ */
+const ofDate = (frame: SkyFrame, kind: TargetKind, ra: number, dec: number): RaDec =>
+  kind === 'planet' ? { ra, dec } : frame.ofDate(ra, dec)
+
 const wants = (query: Query, kind: TargetKind): boolean =>
   query.kinds.includes('any') || query.kinds.includes(kind)
 
@@ -92,6 +100,13 @@ export function planTargets(
     const at = new Date(window.from.getTime() + t)
     steps.push({ at, lst: eph.siderealDegrees(at) + place.lon })
   }
+  // One frame for the whole search, used for nothing but carrying a J2000 catalogue place
+  // into the equator of date, which is the frame the Moon comes back in. Comparing the
+  // catalogue's J2000 place with the Moon's of-date one is 0.36 degrees of precession in
+  // 2026, and this pane's promise is that two things on one chart are measured in one frame
+  // (.claude/rules/sky.md; docs/sky.md section 17.23). The rotation moves by less than a
+  // hundredth of a degree across a night, so one frame serves every step.
+  const carry = makeFrame(eph, at, place, false)
 
   const found: Candidate[] = []
   const consider = (
@@ -113,7 +128,10 @@ export function planTargets(
     }
     if (best === null || best.alt < query.minAlt) return
     const moonThen = eph.place('Moon', best.at, place, false)
-    const away = separation({ ra, dec }, { ra: moonThen.ra, dec: moonThen.dec })
+    const away = separation(ofDate(carry, kind, ra, dec), {
+      ra: moonThen.ra,
+      dec: moonThen.dec,
+    })
     if (away < query.moonSep) return
     found.push({
       name,
@@ -183,11 +201,20 @@ export function planTargets(
       const frame = makeFrame(eph, candidate.best, place, options.refract ?? true)
       // A planet is asked for again at that moment: the coordinates above are the ones it
       // had when the question was asked, which is close enough to sort by and not to print.
-      const where =
-        candidate.what === 'planet'
-          ? frame.body(candidate.name as BodyName)
-          : frame.fromJ2000(candidate.ra, candidate.dec)
-      return { ...candidate, alt: where.alt, airmass: airmass(where.alt) }
+      const planet = candidate.what === 'planet' ? frame.body(candidate.name as BodyName) : null
+      const where = planet ?? frame.fromJ2000(candidate.ra, candidate.dec)
+      // The separation printed beside the name goes through the same door, in that moment's
+      // own frame. The filter above carries one rotation across the whole window, which is
+      // a hundredth of a degree and fine for keeping or dropping a candidate; this is the
+      // figure a plan is made from (docs/sky.md section 17.23).
+      const moon = frame.body('Moon')
+      const seen = planet ?? frame.ofDate(candidate.ra, candidate.dec)
+      return {
+        ...candidate,
+        alt: where.alt,
+        airmass: airmass(where.alt),
+        moon: separation(seen, { ra: moon.ra, dec: moon.dec }),
+      }
     }),
   }
 }

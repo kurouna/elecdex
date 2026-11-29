@@ -1,3 +1,4 @@
+import { refraction } from './astro.js'
 import type { CardContent } from './card.js'
 import type { Ephemeris, Place } from './ephemeris.js'
 import type { SkyFrame } from './frame.js'
@@ -30,6 +31,32 @@ const SIDEREAL_RATE = 15.04106717866
  * each sample of those asks the ephemeris (the Moon alone moves 13 degrees in the day, and
  * a curve drawn from one position would be a different Moon's).
  */
+/**
+ * What a sampled day depends on: the thing chosen, where it is being watched from, and
+ * whether the air is in the figures. The pane keeps one curve and this is the key it keeps
+ * it under - with the thing alone, switching the observer or REFRACTION while something
+ * stayed pinned left the curve drawn for the old place, under a card whose own numbers had
+ * already moved to the new one (docs/sky.md section 17.23).
+ */
+export const curveKey = (chosen: string, place: Place, refract: boolean): string =>
+  `${chosen}|${place.lat}|${place.lon}|${place.heightM}|${refract}`
+
+/**
+ * A fixed object's altitude from its hour angle, as the chart would draw it.
+ *
+ * The air goes on when the pane is showing apparent altitudes: the body branch of
+ * `sampleDay` asks the ephemeris with `frame.refract` and this one works in geometry, so
+ * one curve mixed the two and a star sat half a degree below the card's own ALT near the
+ * horizon, which is where the curve is read (docs/sky.md section 17.23).
+ */
+function seenAlt(ha: number, dec: number, lat: number, refract: boolean): number {
+  const geometric =
+    (Math.asin(Math.sin(dec) * Math.sin(lat) + Math.cos(dec) * Math.cos(lat) * Math.cos(ha)) *
+      180) /
+    Math.PI
+  return refract ? geometric + refraction(geometric) : geometric
+}
+
 export function sampleDay(
   frame: SkyFrame,
   eph: Ephemeris,
@@ -54,10 +81,7 @@ export function sampleDay(
       const ha = (frame.lst - ofDate.ra + hours * SIDEREAL_RATE) * rad
       const dec = ofDate.dec * rad
       const lat = place.lat * rad
-      alt =
-        (Math.asin(Math.sin(dec) * Math.sin(lat) + Math.cos(dec) * Math.cos(lat) * Math.cos(ha)) *
-          180) /
-        Math.PI
+      alt = seenAlt(ha, dec, lat, frame.refract)
     }
     out.push({ at, alt, sun })
   }

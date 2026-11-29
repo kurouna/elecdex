@@ -212,10 +212,15 @@ export function sunTilt(
     m[2] + (tangent[2] / length) * step,
   ]
   const n = Math.hypot(p[0], p[1], p[2])
+  // `whole`: 0.005 radians is 0.29 degrees, and this step is taken to measure an ANGLE, not
+  // to draw anything. Without it, a Moon drawn within 0.29 degrees of the chart's floor had
+  // its step land below the floor, `project` answered null, and the terminator fell flat on
+  // its side for the last third of a degree before moonset (docs/sky.md section 17.23).
   const towards = project(
     scene.view,
     (Math.asin(p[2] / n) * 180) / Math.PI,
     norm360((Math.atan2(p[0] / n, p[1] / n) * 180) / Math.PI),
+    true,
   )
   if (towards === null) return 0
   return Math.atan2(towards.y - at.y, towards.x - at.x)

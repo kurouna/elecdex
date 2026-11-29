@@ -31,6 +31,16 @@ the files above is read or edited.
   sidereal time pairs with the nutating rotation; mixing them is 17″. The cheap path
   (`plan.ts`'s `altitudeAt`) sorts candidates and nothing else: anything PRINTED goes through the
   frame. tests/unit/sky-frame.test.ts holds the hot loop to it.
+  - **Two things are never compared across frames.** The catalogue is J2000 and the ephemeris
+    answers of date; a `separation`, an altitude curve or a reading that mixes them is 0.36° out
+    in 2026 (§17.23). Carry one side with `frame.ofDate`, and read the pointer back through
+    `skyReading` (pick.ts), which takes the air out as the picking does.
+  - **A point taken to measure an ANGLE is not a point to draw**: `project(..., whole)`. Without
+    it a step of a third of a degree can fall off the chart, `project` answers null and the angle
+    silently becomes zero (the Moon's terminator, the dusk glow).
+  - What the pane keeps between frames is keyed by **everything it depends on** - the thing, the
+    place, the height and REFRACTION (`curveKey`, `factsKey`, the frame's own key) - or a pinned
+    card shows one observer's figures over another's picture.
 - **No network and no IPC except ASK**. The pane's one channel is `ai:ask-sky`
   (shared/sky/ask.ts, main/ai/ask.ts), and only when the user presses SEND. The model is asked
   for one thing - the words as a search - and supplies no number; its reply is read as data from

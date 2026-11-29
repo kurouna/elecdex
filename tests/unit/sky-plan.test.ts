@@ -2,9 +2,11 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import * as Astronomy from 'astronomy-engine'
 import { describe, expect, it } from 'vitest'
+import { separation } from '../../src/renderer/widgets/sky/astro.js'
 import { readCatalogue, readNames } from '../../src/renderer/widgets/sky/catalogue.js'
-import type { Place } from '../../src/renderer/widgets/sky/ephemeris.js'
+import type { BodyName, Place } from '../../src/renderer/widgets/sky/ephemeris.js'
 import { wrap } from '../../src/renderer/widgets/sky/ephemeris.js'
+import { makeFrame } from '../../src/renderer/widgets/sky/frame.js'
 import { findBody, findObject, planTargets } from '../../src/renderer/widgets/sky/plan.js'
 import { clampQuery, DEFAULT_QUERY } from '../../src/shared/sky/ask.js'
 
@@ -102,22 +104,52 @@ describe('what is worth looking at tonight', () => {
     expect(far.found.length).toBeLessThanOrEqual(near.found.length)
     for (const one of far.found) {
       expect(one.moon).toBeGreaterThanOrEqual(90)
-      // And the distance really is the one at the moment it peaks.
-      const moonThen = sky.place('Moon', one.best, TOKYO, false)
-      const apart =
-        (Math.acos(
-          Math.min(
-            1,
-            Math.sin((one.dec * Math.PI) / 180) * Math.sin((moonThen.dec * Math.PI) / 180) +
-              Math.cos((one.dec * Math.PI) / 180) *
-                Math.cos((moonThen.dec * Math.PI) / 180) *
-                Math.cos(((one.ra - moonThen.ra) * Math.PI) / 180),
-          ),
-        ) *
-          180) /
-        Math.PI
+      // And the distance really is the one at the moment it peaks, measured in ONE frame:
+      // the catalogue is J2000 and the ephemeris answers of date, and the two were being
+      // compared straight across - 0.36 degrees of precession in 2026 (section 17.23).
+      const frame = makeFrame(sky, one.best, TOKYO, true)
+      const moonThen = frame.body('Moon')
+      const seen =
+        one.what === 'planet' ? frame.body(one.name as BodyName) : frame.ofDate(one.ra, one.dec)
+      const apart = separation(seen, { ra: moonThen.ra, dec: moonThen.dec })
       expect(Math.abs(apart - one.moon)).toBeLessThan(0.01)
+      // And it is not the mixed figure, which for every one of these is a third of a degree
+      // away: that is what the test used to check.
+      const mixed = separation({ ra: one.ra, dec: one.dec }, { ra: moonThen.ra, dec: moonThen.dec })
+      if (one.what !== 'planet') expect(Math.abs(mixed - one.moon)).toBeGreaterThan(0.3)
     }
+  })
+
+  it('agrees with the library about one separation, worked out without the frame', () => {
+    // The check above rebuilds the figure through the same door the code uses, so it would
+    // follow the door wherever it went. This one asks astronomy-engine directly and does
+    // the rotation by hand, so it holds the NUMBER and not the implementation.
+    const far = planTargets(sky, data, AT, TOKYO, { ...DEFAULT_QUERY, minAlt: 20, moonSep: 90 })
+    const one = far.found[0]
+    expect(one).toBeDefined()
+    if (one === undefined) return
+    expect(one.what).not.toBe('planet')
+    const observer = new Astronomy.Observer(TOKYO.lat, TOKYO.lon, TOKYO.heightM)
+    const moon = Astronomy.Equator(Astronomy.Body.Moon, one.best, observer, true, true)
+    // The catalogue's J2000 place, turned into the equator and equinox of that date.
+    const rad = Math.PI / 180
+    const v = new Astronomy.Vector(
+      Math.cos(one.dec * rad) * Math.cos(one.ra * rad),
+      Math.cos(one.dec * rad) * Math.sin(one.ra * rad),
+      Math.sin(one.dec * rad),
+      Astronomy.MakeTime(one.best),
+    )
+    const turned = Astronomy.RotateVector(Astronomy.Rotation_EQJ_EQD(one.best), v)
+    const ra = (Math.atan2(turned.y, turned.x) / rad + 360) % 360
+    const dec = Math.asin(turned.z / Math.hypot(turned.x, turned.y, turned.z)) / rad
+    const moonRa = moon.ra * 15
+    const apart =
+      Math.acos(
+        Math.sin(dec * rad) * Math.sin(moon.dec * rad) +
+          Math.cos(dec * rad) * Math.cos(moon.dec * rad) * Math.cos((ra - moonRa) * rad),
+      ) / rad
+    // Within an arcminute: this leaves out the aberration the frame carries on both sides.
+    expect(Math.abs(apart - one.moon)).toBeLessThan(0.02)
   })
 
   it('answers nothing, rather than daylight, where the night never gets dark', () => {

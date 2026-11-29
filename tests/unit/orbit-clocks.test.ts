@@ -23,6 +23,13 @@ describe('the orbit clocks', () => {
     expect(readObserver({ ...TOKYO, timeZone: 'Mars/Olympus_Mons' })).toBeNull()
     expect(readObserver({ ...TOKYO, lat: 91 })).toBeNull()
     expect(readObserver('Tokyo')).toBeNull()
+    // `Math.abs(NaN) > 90` is false, so the range checks let a broken number straight
+    // through and both panes then drew nothing at all.
+    expect(readObserver({ ...TOKYO, lat: Number.NaN })).toBeNull()
+    expect(readObserver({ ...TOKYO, lon: Number.NaN })).toBeNull()
+    expect(readObserver({ ...TOKYO, lon: Number.POSITIVE_INFINITY })).toBeNull()
+    // A broken height is dropped and the rest kept, as it always was.
+    expect(readObserver({ ...TOKYO, heightM: Number.NaN })).toEqual(TOKYO)
   })
 })
 

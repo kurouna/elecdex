@@ -124,7 +124,7 @@ export function cardFor(
   vectors: Float64Array,
 ): CardContent | null {
   if (picked.kind === 'star') return starCard(picked.index, frame, eph, data, zone, vectors)
-  if (picked.kind === 'dso') return dsoCard(picked.index, frame, data, zone)
+  if (picked.kind === 'dso') return dsoCard(picked.index, frame, eph, data, zone)
   return bodyCard(picked.name, frame, eph, zone)
 }
 
@@ -233,11 +233,18 @@ const DSO_KIND: Record<string, string> = {
   pos: 'asterism',
 }
 
-function dsoCard(index: number, frame: SkyFrame, data: SkyData, zone: string): CardContent | null {
+function dsoCard(
+  index: number,
+  frame: SkyFrame,
+  eph: Ephemeris,
+  data: SkyData,
+  zone: string,
+): CardContent | null {
   const dso = data.dsos[index]
   if (dso === undefined) return null
   const here = frame.fromJ2000(dso.ra, dso.dec)
   const ofDate = frame.ofDate(dso.ra, dso.dec)
+  const gal = eqToGal(dso.ra, dso.dec)
   const transit = nextTransit(frame, ofDate.ra, ofDate.dec)
   const size =
     dso.major > 0
@@ -250,11 +257,18 @@ function dsoCard(index: number, frame: SkyFrame, data: SkyData, zone: string): C
       { label: 'MAG', value: dso.mag === null ? '—' : dso.mag.toFixed(1) },
       { label: 'SIZE', value: size },
       ...placeRows(frame, here.alt, here.az),
+      // The same rows as a star's, in the same order: the Moon's distance and the hour angle
+      // are what a plan for a nebula or a galaxy is made of, and they were the star card's
+      // alone (docs/sky.md section 17.23).
+      { label: 'EQ (DATE)', value: `${hms(ofDate.ra)} ${dms(ofDate.dec)}` },
       { label: 'EQ (J2000)', value: `${hms(dso.ra)} ${dms(dso.dec)}` },
+      { label: 'GAL (l, b)', value: `${gal.l.toFixed(2)}° ${gal.b.toFixed(2)}°` },
+      { label: 'HA', value: hourAngleText(frame.lst - ofDate.ra) },
       {
         label: 'TRANSIT',
         value: `${clock(transit.at, zone, frame.at)} · ${transit.alt.toFixed(1)}°`,
       },
+      ...moonRows(frame, eph, ofDate),
     ],
     track: { kind: 'fixed', ra: dso.ra, dec: dso.dec },
     at: ofDate,
@@ -292,7 +306,10 @@ function bodyCard(
     // The distance an almanac prints is from the centre of the Earth; the chart's own is
     // from the ground, which is up to 6,378 km of the 384,000 less.
     const km = eph.geocentricAu(name, frame.at) * AU_KM
-    const diameter = (Math.atan(3474.8 / (place.distanceAu * AU_KM)) * 180) / Math.PI
+    // Twice the half-angle, as bodies.ts's own radius is: `atan(d / r)` is the angle of a
+    // right triangle and not the angle a disc of that diameter subtends. The difference here
+    // is four hundredths of an arcsecond, and the form is what can be checked.
+    const diameter = (2 * Math.atan(3474.8 / 2 / (place.distanceAu * AU_KM)) * 180) / Math.PI
     const age = (frame.at.getTime() - eph.lastNewMoon(frame.at).getTime()) / 86_400_000
     rows.push(
       { label: 'PHASE', value: `${Math.round(lit.fraction * 100)}% lit · ${age.toFixed(1)} d old` },

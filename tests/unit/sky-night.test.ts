@@ -153,6 +153,37 @@ describe('the panel as a whole', () => {
     expect(on.sun.alt).not.toBe(off.sun.alt)
   })
 
+  it("prints tonight's dark window, not the time the panel happened to be opened", () => {
+    // Asked at nine in the evening the panel used to say `DARK 21:00-05:00`, because the
+    // search that ASK wants - "from now until dawn" - answers from the moment it is given.
+    // The row is a fact about the night, so it is asked from local noon, and every figure
+    // in the panel is then the same whenever in the day it was asked (section 17.23).
+    const evening = panelFacts(sky, new Date('2026-11-29T12:00:00Z'), TOKYO, TOKYO_ZONE)
+    // 11:00 the same morning in Tokyo: the same local day, and so the same window.
+    const morning = panelFacts(sky, new Date('2026-11-29T02:00:00Z'), TOKYO, TOKYO_ZONE)
+    expect(evening.sun.dark.kind).toBe('dark')
+    // 21:00 in Tokyo is 12:00 UTC: the window began hours before, in the evening twilight.
+    expect(evening.sun.dark.from.getTime()).toBeLessThan(new Date('2026-11-29T12:00:00Z').getTime())
+    // Just after the evening's civil twilight, and before midnight.
+    expect(evening.sun.dark.from.getTime()).toBeGreaterThan(
+      new Date('2026-11-29T08:00:00Z').getTime(),
+    )
+    expect(evening.sun.dark.to.getTime()).toBeGreaterThan(
+      new Date('2026-11-29T19:00:00Z').getTime(),
+    )
+    // The same day asked at a different hour gives the same window: it is kept for the day.
+    expect(morning.sun.dark.from.getTime()).toBe(evening.sun.dark.from.getTime())
+    expect(morning.sun.dark.to.getTime()).toBe(evening.sun.dark.to.getTime())
+  })
+
+  it('still says a white night has no dark window', () => {
+    // Noon does not change the two cases that are not an ordinary night.
+    const white = panelFacts(sky, new Date('2026-06-21T12:00:00Z'), REYKJAVIK, 'Atlantic/Reykjavik')
+    expect(white.sun.dark.kind).toBe('none')
+    const nautical = panelFacts(sky, new Date('2026-06-21T12:00:00Z'), HAMBURG, 'Europe/Berlin')
+    expect(nautical.sun.dark.kind).toBe('nautical')
+  })
+
   it('still answers through a polar night', () => {
     const facts = panelFacts(sky, new Date('2026-12-21T12:00:00Z'), SVALBARD, 'Arctic/Longyearbyen')
     expect(facts.sun.rise).toBeNull()

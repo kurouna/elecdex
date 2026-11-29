@@ -14,10 +14,11 @@ import {
   meridian,
   type Path,
 } from './grids.js'
-import { LabelRoom } from './labels.js'
+import { type Box, LabelRoom } from './labels.js'
 import { markInk, type Palette, skyPaint } from './palette.js'
 import { frameOf, HORIZON_FLOOR, project, type SkyView } from './projection.js'
 import type { StarSprites } from './sprites.js'
+import type { PlanetTrack } from './track.js'
 
 /**
  * One frame of the chart, drawn in CSS pixels on a canvas that is `ratio` times larger.
@@ -47,6 +48,8 @@ export interface Scene {
   palette: Palette
   sprites: StarSprites
   show: Shown
+  /** The chosen planet's path against the stars, when one is chosen (track.ts). */
+  track?: PlanetTrack | null
   /** The magnitude the slider is at. */
   limit: number
   /** Device pixels to a CSS pixel. */
@@ -98,10 +101,14 @@ export function drawSky(ctx: CanvasRenderingContext2D, scene: Scene): BodyOnChar
     limit,
     degreesPerPixel: degreesPerPixel(view),
   })
+  planetPath(ctx, scene)
   chosen(ctx, scene)
   ctx.restore()
   horizon(ctx, scene)
-  if (scene.show.names && !scene.rough) names(ctx, scene, limit, bodies)
+  // With NAMES off and no track there is nothing to place, and building the room and
+  // measuring the corners for it would be work on the ten-frame loop for nothing.
+  const naming = scene.show.names || (scene.track !== null && scene.track !== undefined)
+  if (!scene.rough && naming) names(ctx, scene, limit, bodies)
   return bodies
 }
 
@@ -123,7 +130,11 @@ function dusk(ctx: CanvasRenderingContext2D, scene: Scene, alt: number, az: numb
   // Clamped at the chart's own floor, not at -6: in ALL SKY nothing below -0.5 projects
   // at all, so the glow vanished for the whole of twilight - the one time it is for
   // (docs/sky.md section 5.2, found in review 17.21).
-  const near = project(scene.view, Math.max(alt, HORIZON_FLOOR), az)
+  // `whole` as well: this is the centre of a gradient seven tenths of the canvas wide, not a
+  // point to draw. In VIEW, a Sun a little past the edge of the screen made `project` answer
+  // null and the whole glow went out at once, although most of it was still on the canvas
+  // (the same fault as the Moon's terminator, section 17.23).
+  const near = project(scene.view, Math.max(alt, HORIZON_FLOOR), az, true)
   if (near === null) return
   const { palette, view } = scene
   const strength = (1 - Math.min(1, Math.abs(alt + 6) / 16)) * (palette.light ? 0.5 : 0.85)
@@ -370,12 +381,24 @@ function deepSky(ctx: CanvasRenderingContext2D, scene: Scene): void {
     const sky = frame.fromJ2000(dso.ra, dso.dec)
     const point = project(view, sky.alt, sky.az)
     if (point === null) continue
-    // Zoomed in, the size is the real one: M31 is four degrees of sky, not a dot.
-    const degrees = Math.max(dso.major, 1) / 60
-    const spread = view.mode === 'all' ? 0 : (degrees / view.fov) * view.width * (point.k ?? 1)
-    const r = Math.max(3 * zoom, Math.min(60, spread / 2))
+    const r = dsoRadius(view, dso.major, point.k, zoom)
     symbol(ctx, dso.type, point.x, point.y, r, Math.max(0.25, dso.minor / Math.max(dso.major, 1)))
   }
+}
+
+/**
+ * The radius a deep-sky mark is drawn at, in CSS pixels.
+ *
+ * Zoomed in, the size is the real one: M31 is four degrees of sky, not a dot. It goes through
+ * the chart's own scale, the same one the stars and the planets are drawn by - dividing by
+ * the width alone, while the field is measured across the LONG side, drew every object too
+ * small in a pane taller than it is wide (docs/sky.md section 17.23). On the whole sky
+ * nothing is drawn at its real size: a symbol has to be large enough to read.
+ */
+export function dsoRadius(view: SkyView, majorArcmin: number, k: number, zoom: number): number {
+  const degrees = Math.max(majorArcmin, 1) / 60
+  const spread = view.mode === 'all' ? 0 : (degrees / degreesPerPixel(view)) * k
+  return Math.max(3 * zoom, Math.min(60, spread / 2))
 }
 
 /** The symbol for a kind of object: the shapes a printed chart has always used. */
@@ -483,6 +506,69 @@ function stamp(
 }
 
 /**
+ * How far apart two dates on a track have to land before both are worth drawing, in CSS
+ * pixels. Saturn walks two degrees in three months, which on the whole sky is ten pixels:
+ * six dots and six dates fanned out round that is a smear and not a scale (section 17.23).
+ */
+const DATE_APART = 22
+
+/** The marks of a track that are on the canvas and far enough apart to mean something. */
+function datedMarks(scene: Scene): { at: { x: number; y: number }; label: string }[] {
+  const track = scene.track
+  if (track === null || track === undefined) return []
+  const { frame, view } = scene
+  const kept: { at: { x: number; y: number }; label: string }[] = []
+  let last: { x: number; y: number } | null = null
+  for (const mark of track.marks) {
+    const sky = frame.fromOfDate(mark.ra, mark.dec)
+    const point = project(view, sky.alt, sky.az)
+    if (point === null) continue
+    if (last !== null && Math.hypot(point.x - last.x, point.y - last.y) < DATE_APART) continue
+    last = point
+    kept.push({ at: { x: point.x, y: point.y }, label: mark.label })
+  }
+  return kept
+}
+
+/**
+ * The chosen planet's path against the stars: dotted, with a dot at every fifteenth day.
+ *
+ * Kept whole and cut into runs, as the skyline is: dropping the part that leaves the canvas
+ * would join the two ends with a line straight across the picture (section 17.21). The dates
+ * themselves are placed with the names, where there is room for them.
+ */
+function planetPath(ctx: CanvasRenderingContext2D, scene: Scene): void {
+  const track = scene.track
+  if (track === null || track === undefined) return
+  const { view, palette, frame } = scene
+  const runs: { x: number; y: number; k: number }[][] = []
+  let run: { x: number; y: number; k: number }[] = []
+  for (const step of track.path) {
+    const sky = frame.fromOfDate(step.ra, step.dec)
+    const point = project(view, sky.alt, sky.az, true)
+    if (point === null) {
+      if (run.length > 1) runs.push(run)
+      run = []
+      continue
+    }
+    run.push(point)
+  }
+  if (run.length > 1) runs.push(run)
+  ctx.strokeStyle = palette.accent
+  ctx.lineWidth = 1
+  ctx.setLineDash([3, 3])
+  if (runs.length > 0) stroke(ctx, runs)
+  ctx.setLineDash([])
+  ctx.fillStyle = palette.accent
+  for (const mark of datedMarks(scene)) {
+    const point = mark.at
+    ctx.beginPath()
+    ctx.arc(point.x, point.y, 2, 0, Math.PI * 2)
+    ctx.fill()
+  }
+}
+
+/**
  * The ring round what is chosen. Without it the card says a name and nothing on the chart
  * says which of the thousand points it belongs to (docs/sky.md section 5, step 10).
  */
@@ -500,13 +586,16 @@ function chosen(ctx: CanvasRenderingContext2D, scene: Scene): void {
     ctx.stroke()
     // Open at the top and bottom, so the thing itself stays visible inside the ring.
     ctx.beginPath()
-    ctx.moveTo(at.x, at.y - 14)
+    ctx.moveTo(at.x, at.y - CHOSEN_RING)
     ctx.lineTo(at.x, at.y - 11)
     ctx.moveTo(at.x, at.y + 11)
-    ctx.lineTo(at.x, at.y + 14)
+    ctx.lineTo(at.x, at.y + CHOSEN_RING)
     ctx.stroke()
   }
 }
+
+/** How far the ring round what is chosen reaches, in CSS pixels: the ticks, not the circle. */
+const CHOSEN_RING = 14
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
 
@@ -542,24 +631,53 @@ function horizon(ctx: CanvasRenderingContext2D, scene: Scene): void {
   compass(ctx, scene)
 }
 
+/** Where the eight points go: outside the circle on the whole sky, on the skyline in a view. */
+function compassPlaces(scene: Scene): { name: string; x: number; y: number }[] {
+  const { view } = scene
+  const frame = frameOf(view)
+  const places: { name: string; x: number; y: number }[] = []
+  for (const [i, name] of COMPASS.entries()) {
+    if (view.mode === 'all') {
+      const az = (i * 45 * Math.PI) / 180
+      const r = frame.r + 8
+      places.push({ name, x: frame.cx - r * Math.sin(az), y: frame.cy - r * Math.cos(az) })
+      continue
+    }
+    const point = project(view, 0, i * 45)
+    if (point !== null) places.push({ name, x: point.x, y: point.y + 10 })
+  }
+  return places
+}
+
 /** The eight points, outside the circle on the whole sky and along the skyline in a view. */
 function compass(ctx: CanvasRenderingContext2D, scene: Scene): void {
-  const { view, palette } = scene
-  const frame = frameOf(view)
+  const { palette } = scene
   ctx.font = `${palette.legendPx}px ${palette.display}`
   ctx.fillStyle = palette.text
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  for (const [i, name] of COMPASS.entries()) {
-    const az = (i * 45 * Math.PI) / 180
-    if (view.mode === 'all') {
-      const r = frame.r + 8
-      ctx.fillText(name, frame.cx - r * Math.sin(az), frame.cy - r * Math.cos(az))
-      continue
-    }
-    const point = project(view, 0, i * 45)
-    if (point !== null) ctx.fillText(name, point.x, point.y + 10)
-  }
+  for (const { name, x, y } of compassPlaces(scene)) ctx.fillText(name, x, y)
+}
+
+/**
+ * The room the compass letters have already taken. They are drawn before the names and are
+ * not names themselves, so the room knew nothing of them: in VIEW a star's name sat on the
+ * W along the skyline (docs/sky.md section 17.23).
+ */
+function compassBoxes(
+  ctx: CanvasRenderingContext2D,
+  scene: Scene,
+): { x0: number; y0: number; x1: number; y1: number }[] {
+  const { palette } = scene
+  const font = ctx.font
+  ctx.font = `${palette.legendPx}px ${palette.display}`
+  const boxes = compassPlaces(scene).map(({ name, x, y }) => {
+    const half = ctx.measureText(name).width / 2 + 2
+    const tall = palette.legendPx / 2 + 2
+    return { x0: x - half, y0: y - tall, x1: x + half, y1: y + tall }
+  })
+  ctx.font = font
+  return boxes
 }
 
 /**
@@ -573,7 +691,9 @@ type Placer = (
   away: number,
   colour: string,
   font: string,
-) => void
+  /** Room this one name must also keep off, held for nothing else (labels.ts). */
+  avoid?: readonly Box[],
+) => boolean
 
 function names(
   ctx: CanvasRenderingContext2D,
@@ -581,29 +701,70 @@ function names(
   limit: number,
   bodies: readonly BodyOnChart[],
 ): void {
-  const room = new LabelRoom(scene.view.width, scene.view.height)
+  const circle = frameOf(scene.view)
+  const room = new LabelRoom(
+    scene.view.width,
+    scene.view.height,
+    scene.view.mode === 'all' ? { cx: circle.cx, cy: circle.cy, r: circle.r } : null,
+  )
   // The credit keeps its corner: a name drawn over the sources would take away the one
   // thing the catalogue's licence asks for.
   room.reserve(creditBox(ctx, scene))
   room.reserve(fovBox(ctx, scene))
-  const place: Placer = (text, x, y, away, colour, font) => {
-    const at = room.place(ctx, { text, x, y, away, font, colour })
-    if (at === null) return
+  for (const box of compassBoxes(ctx, scene)) room.reserve(box)
+  const place: Placer = (text, x, y, away, colour, font, avoid) => {
+    const at = room.place(ctx, { text, x, y, away, font, colour }, avoid)
+    if (at === null) return false
     ctx.font = font
     ctx.fillStyle = colour
     ctx.textAlign = at.align
     ctx.textBaseline = at.baseline
     ctx.fillText(text, at.x, at.y)
+    return true
   }
   // The Sun, the Moon and the planets first: they are what a glance at the chart is for,
   // and the room is given to whoever asks first (docs/sky.md section 5.3).
-  const bodyFont = `${scene.palette.labelPx}px ${scene.palette.ui}`
-  for (const body of bodies) {
-    place(body.name.toUpperCase(), body.x, body.y, body.r + 6, scene.palette.text, bodyFont)
+  if (scene.show.names) {
+    const bodyFont = `${scene.palette.labelPx}px ${scene.palette.ui}`
+    for (const body of bodies) {
+      place(body.name.toUpperCase(), body.x, body.y, body.r + 6, scene.palette.text, bodyFont)
+    }
   }
+  // Then the dates along a planet's track, before the stars and whether or not NAMES is on:
+  // a dotted loop with no dates on it says nothing about when (section 17.23).
+  trackDates(scene, place, chosenRings(scene))
+  if (!scene.show.names) return
   starNames(ctx, scene, place, limit)
   if (scene.show.dso) dsoNames(scene, place)
   if (scene.show.lines) constellationNames(scene, place)
+}
+
+/**
+ * The room the ring round each chosen thing takes. Given to the track's dates alone and not
+ * held in the room: held, it took away all four tries for the chosen star's OWN name, and a
+ * star lost its name for as long as the pointer rested on it (section 17.23).
+ */
+function chosenRings(scene: Scene): { x0: number; y0: number; x1: number; y1: number }[] {
+  const boxes: { x0: number; y0: number; x1: number; y1: number }[] = []
+  for (const mark of scene.chosen ?? []) {
+    const at = project(scene.view, mark.alt, mark.az)
+    if (at === null) continue
+    boxes.push({
+      x0: at.x - CHOSEN_RING,
+      y0: at.y - CHOSEN_RING,
+      x1: at.x + CHOSEN_RING,
+      y1: at.y + CHOSEN_RING,
+    })
+  }
+  return boxes
+}
+
+/** The dates along the chosen planet's track, where there is room for one. */
+function trackDates(scene: Scene, place: Placer, rings: readonly Box[]): void {
+  const font = `${scene.palette.legendPx}px ${scene.palette.mono}`
+  for (const mark of datedMarks(scene)) {
+    place(mark.label, mark.at.x, mark.at.y, 6, scene.palette.accent, font, rings)
+  }
 }
 
 /** The stars with a name of their own, brightest first, which is the order of the room. */

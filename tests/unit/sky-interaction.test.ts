@@ -2,13 +2,13 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import * as Astronomy from 'astronomy-engine'
 import { describe, expect, it } from 'vitest'
-import { refraction } from '../../src/renderer/widgets/sky/astro.js'
+import { raDecOf, refraction, separation, unrefract } from '../../src/renderer/widgets/sky/astro.js'
 import { sunTilt } from '../../src/renderer/widgets/sky/bodies.js'
 import { readCatalogue, starVectors } from '../../src/renderer/widgets/sky/catalogue.js'
 import type { Place } from '../../src/renderer/widgets/sky/ephemeris.js'
 import { wrap } from '../../src/renderer/widgets/sky/ephemeris.js'
 import { makeFrame } from '../../src/renderer/widgets/sky/frame.js'
-import { pickAt } from '../../src/renderer/widgets/sky/pick.js'
+import { pickAt, skyReading } from '../../src/renderer/widgets/sky/pick.js'
 import { project, type SkyView, unproject } from '../../src/renderer/widgets/sky/projection.js'
 
 /**
@@ -83,6 +83,39 @@ describe('what is under the pointer', () => {
     const { at } = pointAt(0)
     expect(at).not.toBeNull()
     expect(pickAt(scene, [], at?.x ?? 0, at?.y ?? 0)).toEqual({ kind: 'star', index: 0 })
+  })
+
+  it('finds a deep-sky object low in the sky where the chart drew it', () => {
+    // The pointer is turned into a TRUE direction and the catalogue's stars are true, but a
+    // deep-sky object was compared through `fromJ2000`, whose altitude carries the air: the
+    // mark was tested a whole refraction from where it was drawn (section 17.23). In a
+    // twelve-degree field that is 42 px, so the symbol opened no card at all.
+    const narrow: SkyView = { mode: 'view', width: 1200, height: 800, az0: 0, alt0: 0, fov: 12 }
+    const low: number[] = []
+    for (const [i, dso] of skyData.dsos.entries()) {
+      const where = frame.fromJ2000(dso.ra, dso.dec)
+      if (where.alt > 0.5 && where.alt < 6) low.push(i)
+    }
+    expect(low.length, 'deep-sky objects low in the sky').toBeGreaterThan(0)
+    let hits = 0
+    for (const i of low) {
+      const place = frame.fromJ2000(skyData.dsos[i]?.ra ?? 0, skyData.dsos[i]?.dec ?? 0)
+      // The air is worth more than the reach down here, which is the whole point.
+      expect(place.alt - unrefract(place.alt)).toBeGreaterThan(0.1)
+      const view = { ...narrow, az0: place.az, alt0: place.alt }
+      const at = project(view, place.alt, place.az)
+      if (at === null) continue
+      // A star within reach always beats a deep-sky object (pick.ts), so some of these
+      // answer with a star; none of them may answer with nothing or the wrong object.
+      const got = pickAt({ ...scene, view, dso: true, limit: 3.5 }, [], at.x, at.y)
+      expect(got, `${i}`).not.toBeNull()
+      if (got?.kind === 'dso') {
+        expect(got.index, `${i}`).toBe(i)
+        hits++
+      }
+    }
+    // And at least one of them really is the object the pointer is on.
+    expect(hits).toBeGreaterThan(0)
   })
 
   it('does not find a deep-sky object while DEEP SKY is off', () => {
@@ -227,4 +260,73 @@ describe('the sky under the hand, in the pane', () => {
       expect(back?.az).toBeCloseTo(az, 6)
     }
   })
+
+  it('takes the air back out before it prints a right ascension', () => {
+    // The strip's reading is of the TRUE direction: the chart draws apparent altitudes, so
+    // a right ascension read straight off one is out by the refraction - which at the
+    // horizon is 0.57 degrees, the width of the Sun (docs/sky.md section 17.23).
+    const frame = makeFrame(sky, AT, TOKYO, true)
+    // A place low in the sky, where the air matters.
+    const low = project(view, 0.5, 90)
+    const read = skyReading(view, frame, low?.x ?? 0, low?.y ?? 0)
+    expect(read).not.toBeNull()
+    // The altitude is still the apparent one, as drawn and as the strip says.
+    expect(read?.alt ?? 0).toBeCloseTo(0.5, 6)
+    const trueAlt = unrefract(read?.alt ?? 0)
+    expect((read?.alt ?? 0) - trueAlt).toBeGreaterThan(0.4)
+    const want = raDecOf(trueAlt, read?.az ?? 0, frame.lst, TOKYO.lat)
+    expect(read?.dec ?? 0).toBeCloseTo(want.dec, 6)
+    // And it is not the figure the apparent altitude would have given: the two places are
+    // the whole refraction apart, which is what was printed before.
+    const naive = raDecOf(read?.alt ?? 0, read?.az ?? 0, frame.lst, TOKYO.lat)
+    const apart = separation({ ra: read?.ra ?? 0, dec: read?.dec ?? 0 }, naive)
+    expect(apart).toBeCloseTo((read?.alt ?? 0) - trueAlt, 2)
+    expect(apart).toBeGreaterThan(0.4)
+  })
+
+  it('leaves the altitude alone when REFRACTION is off', () => {
+    const frame = makeFrame(sky, AT, TOKYO, false)
+    const low = project(view, 0.5, 90)
+    const read = skyReading(view, frame, low?.x ?? 0, low?.y ?? 0)
+    const want = raDecOf(read?.alt ?? 0, read?.az ?? 0, frame.lst, TOKYO.lat)
+    expect(read?.dec ?? 0).toBeCloseTo(want.dec, 9)
+  })
+
+  it('answers nothing off the chart', () => {
+    const frame = makeFrame(sky, AT, TOKYO, true)
+    expect(skyReading(view, frame, 5, 5)).toBeNull()
+  })
 })
+
+describe('which way the Moon is lit, at the very edge', () => {
+  it('still points at the Sun for a Moon on the floor of the chart', () => {
+    // The tilt is measured by stepping a sixth of a degree towards the Sun. With that step
+    // projected as a place to DRAW, a Moon within a third of a degree of the floor had its
+    // step land below it, `project` answered null, and the terminator fell flat on its side
+    // (docs/sky.md section 17.23).
+    const frame = makeFrame(sky, AT, TOKYO, false)
+    const scene = { view, frame, palette: null as never, limit: 6.5, degreesPerPixel: 0.2 }
+    // Just above the floor, with the Sun below: the last tenth of a degree before moonset.
+    const moon = { alt: -0.4, az: 270 }
+    const at = project(view, moon.alt, moon.az)
+    expect(at).not.toBeNull()
+    const tilt = sunTilt(scene, moon.alt, moon.az, -8, 272, at ?? { x: 0, y: 0 })
+    // Not the fallback: the Sun is almost straight down from it on this chart, and zero
+    // would mean "to the right", which is what the fault drew.
+    expect(tilt).not.toBe(0)
+    const straight = onScreenAngle(scene.view, moon, { alt: -8, az: 272 })
+    const apart = Math.abs(((tilt - straight + Math.PI * 3) % (Math.PI * 2)) - Math.PI)
+    expect(apart).toBeLessThan(0.6)
+  })
+})
+
+/** The angle from one direction to another as the canvas sees it, both kept whole. */
+function onScreenAngle(
+  view: SkyView,
+  from: { alt: number; az: number },
+  to: { alt: number; az: number },
+): number {
+  const a = project(view, from.alt, from.az, true)
+  const b = project(view, to.alt, to.az, true)
+  return Math.atan2((b?.y ?? 0) - (a?.y ?? 0), (b?.x ?? 0) - (a?.x ?? 0))
+}

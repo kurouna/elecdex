@@ -25,20 +25,21 @@ import { clockFace, defaultObserver, type Observer, readObserver } from '../comm
 import SettingsButton from '../common/SettingsButton.svelte'
 import type { WidgetProps } from '../registry.ts'
 import AskBar from './AskBar.svelte'
-import { type CurveSample, drawAltitudeCurve, sampleDay } from './altitude-curve.ts'
+import { type CurveSample, curveKey, drawAltitudeCurve, sampleDay } from './altitude-curve.ts'
 import { type SkyData, skyData } from './assets.ts'
-import { minutesToRise, raDecOf } from './astro.ts'
+import { minutesToRise } from './astro.ts'
 import type { BodyOnChart } from './bodies.ts'
 import { apart, type CardContent, cardFor } from './card.ts'
 import { starVectors } from './catalogue.ts'
 import { credit, drawSky, type Shown } from './draw.ts'
-import { type BodyName, type Ephemeris, ephemeris, type Place } from './ephemeris.ts'
+import { type BodyName, type Ephemeris, ephemeris, PLANETS, type Place } from './ephemeris.ts'
 import { makeFrame } from './frame.ts'
 import type { GridKind } from './grids.ts'
 import { eclipses, localDay, moonName, type PanelFacts, panelFacts } from './night.ts'
 import ObserverPicker from './ObserverPicker.svelte'
 import { type Palette, readPalette } from './palette.ts'
-import { type Picked, pickAt, samePick } from './pick.ts'
+import { momentIn, numberIn } from './pane-state.ts'
+import { type Picked, pickAt, type SkyReading, samePick, skyReading } from './pick.ts'
 import {
   type AskAnswer,
   type Candidate,
@@ -47,12 +48,13 @@ import {
   findObject,
   planTargets,
 } from './plan.ts'
-import { dragTo, FOV_MAX, FOV_MIN, project, type SkyView, unproject } from './projection.ts'
+import { dragTo, FOV_MAX, FOV_MIN, project, type SkyView } from './projection.ts'
 import SidePanel from './SidePanel.svelte'
 import SkySettings from './SkySettings.svelte'
 import { StarSprites } from './sprites.ts'
 import TimeStrip from './TimeStrip.svelte'
 import { clockOrDate } from './time.ts'
+import { type PlanetTrack, planetTrack } from './track.ts'
 
 /**
  * SKY: the sky over one place, drawn as a chart.
@@ -83,17 +85,13 @@ const place = $derived<Place>({
   heightM: observer.heightM ?? 0,
 })
 const mode = $derived(paneState?.mode === 'view' ? 'view' : 'all')
-const limit = $derived(
-  typeof paneState?.limit === 'number' ? Math.min(6.5, Math.max(3.5, paneState.limit)) : 6.5,
-)
+const limit = $derived(numberIn(paneState?.limit, 3.5, 6.5, 6.5))
 const grid = $derived<GridKind>(
   paneState?.grid === 'equatorial' || paneState?.grid === 'off' ? paneState.grid : 'horizon',
 )
-const fov = $derived(
-  typeof paneState?.fov === 'number' ? Math.min(FOV_MAX, Math.max(FOV_MIN, paneState.fov)) : 60,
-)
-const az0 = $derived(typeof paneState?.az0 === 'number' ? paneState.az0 : 180)
-const alt0 = $derived(typeof paneState?.alt0 === 'number' ? paneState.alt0 : 35)
+const fov = $derived(numberIn(paneState?.fov, FOV_MIN, FOV_MAX, 60))
+const az0 = $derived(numberIn(paneState?.az0, 0, 360, 180))
+const alt0 = $derived(numberIn(paneState?.alt0, -89, 89, 35))
 const show = $derived<Shown>({
   lines: paneState?.lines !== false,
   names: paneState?.names !== false,
@@ -125,7 +123,7 @@ const nvId = $derived(`sky-nv-${paneId.replace(/[^a-zA-Z0-9_-]/g, '')}-${paneId.
  * so a layout saved by a later version still opens, and a layout or a test can set it to
  * put the pane on a known sky.
  */
-const fixed = $derived(typeof paneState?.at === 'number' ? paneState.at : null)
+const fixed = $derived(momentIn(paneState?.at))
 
 const setState = (patch: Record<string, unknown>): void => {
   widgetState.patch(paneId, patch)
@@ -266,6 +264,7 @@ $effect(() => {
   void dragging
   void card
   void secondCard
+  void track
   void drag
   void wheeling
   void mode
@@ -329,6 +328,7 @@ function draw(): void {
     sprites,
     show,
     chosen: [card, secondCard].filter((one) => one !== null).map((one) => one.altAz),
+    track,
     limit: dragging ?? limit,
     ratio: s.ratio,
     // A rough pass while the slider is moving: fewer stars, no names, no Milky Way, so the
@@ -345,6 +345,9 @@ function draw(): void {
   bodies = drawSky(ctx, scene)
   credit(ctx, scene)
   el.dataset.drawMs = (performance.now() - started).toFixed(1)
+  // Whose path is on the chart, for the same reasons `drawMs` is here: a test and anyone
+  // with the inspector open can see what the picture holds (docs/sky.md section 8).
+  el.dataset.track = trackName
   // Kept only now that the drawing has got through: set before it, a throw would leave the
   // next frame reading a cache that was never filled.
   lastFrame = frame
@@ -370,7 +373,20 @@ let curve = $state.raw<CurveSample[] | null>(null)
 /** When the curve was sampled, and what for: it is not redrawn for every minute. */
 let curveAt = 0
 let curveFor = ''
+/** What the curve was sampled for: the thing, the place and the air (altitude-curve.ts). */
+const curveWants = (picked: Picked): string => curveKey(keyOf(picked), place, refract)
 let curveCanvas = $state<HTMLCanvasElement | null>(null)
+/** The chosen planet's three months against the stars (track.ts), and what it was made for. */
+let track = $state.raw<PlanetTrack | null>(null)
+let trackFor = ''
+/** Whose path is on the chart, which the canvas carries as `data-track`. */
+const trackName = $derived(track === null ? '' : track.name)
+
+/** The planet a selection is, or null: the Sun and the Moon get no track (docs/sky.md 8). */
+const trackable = (picked: Picked | null): BodyName | null =>
+  picked !== null && picked.kind === 'body' && PLANETS.includes(picked.name as never)
+    ? picked.name
+    : null
 
 const rest = new HoverRest<string>(() => {
   hovered = null
@@ -451,13 +467,7 @@ function readPointer(point: { x: number; y: number }): void {
   const view = liveView()
   const current = lastFrame
   if (view === null || current === null) return
-  const sky = unproject(view, point.x, point.y)
-  if (sky === null) {
-    reading = null
-    return
-  }
-  const eq = raDecOf(sky.alt, sky.az, current.lst, current.place.lat)
-  reading = { alt: sky.alt, az: sky.az, ra: eq.ra, dec: eq.dec }
+  reading = skyReading(view, current, point.x, point.y)
 }
 
 function onPointerLeave(): void {
@@ -636,6 +646,7 @@ $effect(() => {
   void fixed
   void offset
   void place
+  void refract
   const frame = lastFrame
   const library = eph
   const loaded = data
@@ -650,6 +661,8 @@ $effect(() => {
     card = null
     secondCard = null
     curve = null
+    track = null
+    trackFor = ''
     return
   }
   untrack(() => {
@@ -660,21 +673,60 @@ $effect(() => {
     // itself in fifteen minutes, so it is drawn again when the moment has really moved -
     // not ten times a second while time is running.
     const moved = curve === null || Math.abs(moment() - curveAt) > 15 * 60_000
-    if (card !== null && (moved || curveFor !== keyOf(picked))) {
+    const key = curveWants(picked)
+    if (card !== null && (moved || curveFor !== key)) {
       curve = sampleDay(frame, library, card.track, place)
       curveAt = moment()
-      curveFor = keyOf(picked)
+      curveFor = key
     } else if (card === null) {
       curve = null
     }
+    keepTrack(picked, library)
   })
 })
+
+/**
+ * A planet's path against the stars: three months of ephemeris at three-day steps, so it is
+ * worked out for the planet and the observer's day and never in a frame (docs/sky.md 8).
+ */
+function keepTrack(picked: Picked, library: Ephemeris): void {
+  const planet = trackable(picked)
+  if (planet === null) {
+    track = null
+    trackFor = ''
+    return
+  }
+  const day = localDay(new Date(moment()), observer.timeZone)
+  // The zone is in it because the dates on the marks are written in it (track.ts).
+  const wants = `${planet}|${day}|${observer.timeZone}|${place.lat}|${place.lon}|${place.heightM}`
+  if (trackFor === wants) return
+  trackFor = wants
+  track = planetTrack(library, planet, new Date(moment()), place, observer.timeZone)
+}
+
+/**
+ * The moment the curve's "now" line is drawn for, to five minutes.
+ *
+ * The curve is 11 rem wide and holds a whole day, so one of its pixels is about eight
+ * minutes: rounding keeps the line exactly where it belongs and keeps the canvas from being
+ * redrawn ten times a second while time is running, which reading the clock itself would
+ * (the effect would then follow `offset`, which the frame loop writes - section 17.23).
+ */
+const CURVE_STEP = 5 * 60_000
+const curveNow = $derived(
+  Math.round(((fixed ?? minute) + offset * 60_000) / CURVE_STEP) * CURVE_STEP,
+)
 
 /** The curve into its own small canvas, in the theme's own colours. */
 $effect(() => {
   const el = curveCanvas
   const samples = curve
   void appearance.revision
+  // The clock is read HERE, not inside the untracked draw: the curve itself is resampled
+  // only every quarter of an hour, and with the moment hidden from Svelte the "now" mark on
+  // it stood still through a quarter of an hour of the slider and through a whole
+  // time-lapse, while the chart beside it moved (docs/sky.md section 17.23).
+  const now = curveNow
   if (el === null || samples === null || palette === null) return
   const ink = palette
   untrack(() =>
@@ -689,7 +741,7 @@ $effect(() => {
         rule: ink.muted,
         now: ink.text,
       },
-      moment(),
+      now,
       size?.ratio ?? 1,
     ),
   )
@@ -721,7 +773,7 @@ let choosing = $state(false)
 let settingsOpen = $state(false)
 /** Whether the time strip's date box is open: its Escape is its own, not the pane's. */
 let boxOpen = $state(false)
-let reading = $state.raw<{ alt: number; az: number; ra: number; dec: number } | null>(null)
+let reading = $state.raw<SkyReading | null>(null)
 
 /**
  * The side panel's figures: a dozen searches through the ephemeris, so they are worked out

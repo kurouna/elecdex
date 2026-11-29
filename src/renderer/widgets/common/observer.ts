@@ -54,6 +54,9 @@ export function readObserver(value: unknown): Observer | null {
   const o = value as Record<string, unknown>
   if (typeof o.name !== 'string' || typeof o.timeZone !== 'string') return null
   if (typeof o.lat !== 'number' || typeof o.lon !== 'number') return null
+  // Finite first: `Math.abs(NaN) > 90` is false, so a hand-edited or half-written layout
+  // carrying NaN passed every range check and then turned the whole chart into nothing.
+  if (!Number.isFinite(o.lat) || !Number.isFinite(o.lon)) return null
   if (Math.abs(o.lat) > 90 || Math.abs(o.lon) > 180) return null
   // A layout can come from another machine or a hand edit: a zone this one does not know is no observer.
   if (!knownZone(o.timeZone)) return null

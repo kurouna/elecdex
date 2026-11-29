@@ -235,6 +235,39 @@ test.describe('pointing at the sky', () => {
     }
   })
 
+  test("draws a planet's path against the stars while it is the one chosen", async () => {
+    const { page, close } = await openSky()
+    try {
+      const pane = page.locator('[data-testid=pane][data-widget=sky]')
+      const canvas = pane.getByTestId('sky-canvas')
+      await expect.poll(() => inked(page), { timeout: 20_000 }).toBeGreaterThan(0.02)
+      // Nothing chosen, no path (docs/sky.md section 8).
+      await expect(canvas).toHaveAttribute('data-track', '')
+
+      // FIND a planet, which pins it: 45 days either way, dated every fifteenth.
+      await pane.getByTestId('sky-find').fill('Mars')
+      await pane.getByTestId('sky-find').press('Enter')
+      await expect(pane.getByTestId('sky-find-said')).toContainText('Mars')
+      await expect(canvas).toHaveAttribute('data-track', 'Mars')
+
+      // A star is not a planet: nothing walks against the stars, so there is no path.
+      await pane.getByTestId('sky-find').fill('Vega')
+      await pane.getByTestId('sky-find').press('Enter')
+      await expect(pane.getByTestId('sky-find-said')).toContainText('Vega')
+      await expect(canvas).toHaveAttribute('data-track', '')
+
+      // And it goes with the selection.
+      await pane.getByTestId('sky-find').fill('Jupiter')
+      await pane.getByTestId('sky-find').press('Enter')
+      await expect(canvas).toHaveAttribute('data-track', 'Jupiter')
+      await canvas.click({ position: { x: 4, y: 4 } })
+      await page.keyboard.press('Escape')
+      await expect(canvas).toHaveAttribute('data-track', '')
+    } finally {
+      await close()
+    }
+  })
+
   test('turns the view with the hand, and remembers where it was left', async () => {
     const { page, close } = await launch(undefined, {
       layout: single('sky', {

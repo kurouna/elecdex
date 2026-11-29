@@ -1,10 +1,41 @@
 import type { SkyData } from './assets.js'
-import { airmass, refraction, unrefract } from './astro.js'
+import { airmass, raDecOf, refraction, unrefract } from './astro.js'
 import type { BodyOnChart } from './bodies.js'
 import { degreesPerPixel } from './draw.js'
 import { extinction, skyLimit } from './extinction.js'
 import type { SkyFrame } from './frame.js'
 import { type SkyView, unproject } from './projection.js'
+
+/** Where the pointer is, as the strip prints it. */
+export interface SkyReading {
+  /** Apparent, as the chart drew it. */
+  alt: number
+  az: number
+  /** Of date, of the TRUE direction: what a catalogue can be compared against. */
+  ra: number
+  dec: number
+}
+
+/**
+ * The direction under the pointer, and its equatorial place of date.
+ *
+ * The air comes back out before the equatorial place is worked out, exactly as the picking
+ * below does it: the chart draws apparent altitudes, and a right ascension read off an
+ * apparent one is up to 0.57 degrees - the width of the Sun - from the star the pointer is
+ * on (docs/sky.md section 17.23).
+ */
+export function skyReading(
+  view: SkyView,
+  frame: SkyFrame,
+  x: number,
+  y: number,
+): SkyReading | null {
+  const sky = unproject(view, x, y)
+  if (sky === null) return null
+  const trueAlt = frame.refract ? unrefract(sky.alt) : sky.alt
+  const eq = raDecOf(trueAlt, sky.az, frame.lst, frame.place.lat)
+  return { alt: sky.alt, az: sky.az, ra: eq.ra, dec: eq.dec }
+}
 
 /**
  * What is under the pointer.
@@ -103,11 +134,16 @@ export function pickAt(
   for (const [index, dso] of scene.dso ? scene.data.dsos.entries() : []) {
     const place = scene.frame.fromJ2000(dso.ra, dso.dec)
     if (place.alt < -0.5) continue
-    const cos = Math.cos(place.alt * rad)
+    // The pointer is a TRUE direction, and `fromJ2000` answers the apparent altitude the
+    // chart drew: compared straight across, a Messier object a degree up was tested half a
+    // degree from where it was drawn - 42 px in the narrowest field (section 17.23). The cut
+    // above stays on the apparent altitude, because that is what decides it was drawn.
+    const trueDso = scene.frame.refract ? unrefract(place.alt) : place.alt
+    const cos = Math.cos(trueDso * rad)
     const dot =
       cos * Math.sin(place.az * rad) * (pointer[0] ?? 0) +
       cos * Math.cos(place.az * rad) * (pointer[1] ?? 0) +
-      Math.sin(place.alt * rad) * (pointer[2] ?? 0)
+      Math.sin(trueDso * rad) * (pointer[2] ?? 0)
     if (dot < reach) continue
     // Below a star of the same reach: the stars are what the chart is mostly made of, and a
     // Messier object is usually asked for by name.
