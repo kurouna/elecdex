@@ -75,11 +75,15 @@ export function readCatalogue(buffer: ArrayBuffer): Catalogue {
  * so a limit is where to stop, found by halving rather than by testing 8,920 stars a frame.
  */
 export function countTo(catalogue: Catalogue, limit: number): number {
+  // A hundredth of a magnitude of slack: the file keeps magnitudes to two places, and a star
+  // written as 5.30 comes back out of a Float32 as 5.3000002, which a plain comparison would
+  // drop at a limit of exactly 5.3 - about half the tenths the slider can stop on.
+  const top = limit + 1e-4
   let low = 0
   let high = catalogue.count
   while (low < high) {
     const mid = (low + high) >> 1
-    if ((catalogue.mag[mid] ?? Number.POSITIVE_INFINITY) <= limit) low = mid + 1
+    if ((catalogue.mag[mid] ?? Number.POSITIVE_INFINITY) <= top) low = mid + 1
     else high = mid
   }
   return low
@@ -136,7 +140,10 @@ const GREEK: Record<string, string> = {
  * separators, so it is taken apart here rather than in the drawing.
  */
 export function designation(bf: string): string {
-  const match = /^(\d*)\s*([A-Za-z]{1,3})?(\d?)\s*([A-Za-z]{3})$/.exec(bf.trim())
+  // The field is fixed-width, so a two-letter Greek name leaves a space before its
+  // superscript: "Mu 1Sco", "1Pi 3Ori", "37Xi 2Sgr". Without the space here, 71 of the 3,074
+  // named stars would be shown with the raw field instead of their designation.
+  const match = /^(\d*)\s*([A-Za-z]{1,3})?\s*(\d?)\s*([A-Za-z]{3})$/.exec(bf.trim())
   if (match === null) return bf.trim()
   const [, flamsteed = '', letter = '', superscript = '', con = ''] = match
   const greek = GREEK[letter] ?? letter

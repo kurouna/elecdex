@@ -15,6 +15,7 @@
       "!**/.svelte-check",
       "!**/*.code-workspace",
       "!src/shared/calc/vendor",
+      "!src/renderer/widgets/sky/data",
       "!resources/elec16/games/games.json",
       "!docs/logwatch-mock",
       "!docs/ethernet-mock",

@@ -100,3 +100,43 @@ describe('names.json', () => {
     expect(designation('something else')).toBe('something else')
   })
 })
+
+describe('the designations the fixed-width field hides', () => {
+  const rows = JSON.parse(readFileSync(path.join(data, 'names.json'), 'utf8')) as [
+    number,
+    string,
+    string,
+    string,
+  ][]
+
+  it('reads a two-letter Greek name with its superscript', () => {
+    // HYG's field is fixed width, so these carry a space before the digit. Missing them left
+    // 71 of the 3,074 named stars showing the raw field.
+    expect(designation('Mu 1Sco')).toBe('μ1 Sco')
+    expect(designation('1Pi 3Ori')).toBe('1 π3 Ori')
+    expect(designation('37Xi 2Sgr')).toBe('37 ξ2 Sgr')
+    expect(designation('7Nu 2CMa')).toBe('7 ν2 CMa')
+  })
+
+  it('reads every designation the catalogue holds', () => {
+    const raw = rows
+      .map(([, , bf]) => bf)
+      .filter((bf) => bf !== '')
+      .filter((bf) => designation(bf) === bf.trim() && /\d/.test(bf))
+    expect(raw).toEqual([])
+  })
+})
+
+describe('the magnitude limit on a float', () => {
+  it('keeps a star written as 5.30 at a limit of 5.3', () => {
+    // Float32 reads 5.30 back as 5.3000002, so a plain comparison drops it - and about half
+    // the tenths the slider stops on behave that way.
+    for (const limit of [3.5, 4.3, 5.3, 6.1, 6.5]) {
+      let plain = 0
+      for (let i = 0; i < stars.count; i++) if ((stars.mag[i] ?? 9) <= limit + 1e-4) plain++
+      expect(countTo(stars, limit), `limit ${limit}`).toBe(plain)
+      const last = stars.mag[countTo(stars, limit) - 1] ?? 0
+      expect(last).toBeLessThan(limit + 0.005)
+    }
+  })
+})

@@ -1,6 +1,15 @@
 import * as Astronomy from 'astronomy-engine'
 import { describe, expect, it } from 'vitest'
-import { rotate, separation } from '../../src/renderer/widgets/sky/astro.js'
+import {
+  altAzOf,
+  fromVector,
+  gmstDegrees,
+  julianDay,
+  rotate,
+  separation,
+  toVector,
+  withAberration,
+} from '../../src/renderer/widgets/sky/astro.js'
 import { type BodyName, type Place, wrap } from '../../src/renderer/widgets/sky/ephemeris.js'
 
 /**
@@ -152,13 +161,13 @@ describe('the ephemeris against JPL Horizons', () => {
     }
   })
 
-  it('transits when Horizons says, at the altitude Horizons says', () => {
-    const sun = sky.transit('Sun', new Date('2026-03-20T00:00:00Z'), TOKYO)
+  it('transits when Horizons says, at the airless altitude Horizons says', () => {
+    const sun = sky.transit('Sun', new Date('2026-03-20T00:00:00Z'), TOKYO, false)
     expect(minutes(sun.at, new Date('2026-03-20T02:49:00Z'))).toBeLessThan(1.5)
-    expect(Math.abs(sun.alt - 54.112225)).toBeLessThan(0.05)
-    const moon = sky.transit('Moon', new Date('2027-01-15T00:00:00Z'), SYDNEY)
+    expect(Math.abs(sun.alt - 54.112225)).toBeLessThan(0.02)
+    const moon = sky.transit('Moon', new Date('2027-01-15T00:00:00Z'), SYDNEY, false)
     expect(minutes(moon.at, new Date('2027-01-15T07:18:00Z'))).toBeLessThan(1.5)
-    expect(Math.abs(moon.alt - 44.23534)).toBeLessThan(0.05)
+    expect(Math.abs(moon.alt - 44.23534)).toBeLessThan(0.02)
   })
 })
 
@@ -213,5 +222,105 @@ describe('the ephemeris as the pane uses it', () => {
     expect(evening).not.toBeNull()
     expect(morning).not.toBeNull()
     expect((evening ?? new Date(0)).getTime()).toBeLessThan((morning ?? new Date(0)).getTime())
+  })
+})
+
+describe('a catalogue star carried all the way to the horizon', () => {
+  /**
+   * The order of operations in docs/sky.md section 4.1 - aberration while still in J2000,
+   * then the rotation to the equinox of date, then apparent sidereal time - exists nowhere
+   * else as code. This walks one star through it and compares the answer with the library's
+   * own, which is a separate implementation of the same thing.
+   */
+  it('lands where astronomy-engine puts the same star', () => {
+    const at = new Date('2026-11-29T15:00:00Z')
+    const star = { ra: 101.287155, dec: -16.716116 }
+    // Far enough that the annual parallax (0.003 arcseconds at a thousand light years) is
+    // nothing: this is about the frames, not about the distance.
+    Astronomy.DefineStar(Astronomy.Body.Star1, star.ra / 15, star.dec, 1000)
+    const observer = new Astronomy.Observer(TOKYO.lat, TOKYO.lon, TOKYO.heightM)
+    const theirs = Astronomy.Equator(Astronomy.Body.Star1, at, observer, true, true)
+    const theirHorizon = Astronomy.Horizon(at, observer, theirs.ra, theirs.dec)
+
+    const velocity = sky.earthVelocity(at)
+    const moved = withAberration(toVector(star.ra, star.dec), velocity)
+    const ofDate = fromVector(rotate(sky.equinoxOfDate(at), moved))
+    expect(separation(ofDate, { ra: theirs.ra * 15, dec: theirs.dec }) * 3600).toBeLessThan(2)
+
+    // Apparent sidereal time with the rotation that carries nutation. Mean sidereal time here
+    // would leave the star up to 17 arcseconds from the planets, which reach the horizon
+    // through the library's own Horizon.
+    const lst = sky.siderealDegrees(at) + TOKYO.lon
+    const mine = altAzOf(ofDate.ra, ofDate.dec, lst, TOKYO.lat)
+    expect(Math.abs(mine.alt - theirHorizon.altitude) * 3600).toBeLessThan(5)
+    expect(Math.abs(mine.az - theirHorizon.azimuth) * 3600).toBeLessThan(10)
+  })
+
+  it('would be seconds of arc out with mean sidereal time instead', () => {
+    // The pairing is a real choice, not a formality: this is the size of the mistake.
+    const at = new Date('2026-11-29T15:00:00Z')
+    const apparent = sky.siderealDegrees(at)
+    const mean = gmstDegrees(julianDay(at))
+    expect(Math.abs(apparent - mean) * 3600).toBeGreaterThan(3)
+    expect(Math.abs(apparent - mean) * 3600).toBeLessThan(20)
+  })
+})
+
+describe('the searches at the edges', () => {
+  it('counts the age of the Moon from the new Moon that has just happened', () => {
+    // A lunation is 29.27 to 29.83 days, so a search from a fixed step back finds the new
+    // Moon before the last one for the first hours of a new Moon - and the pane would say
+    // the Moon is 29.7 days old on the night it is new.
+    const newMoon = sky.lastNewMoon(new Date('2026-11-20T00:00:00Z'))
+    for (const hours of [0.5, 1, 3, 6, 9, 24]) {
+      const at = new Date(newMoon.getTime() + hours * 3_600_000)
+      const age = (at.getTime() - sky.lastNewMoon(at).getTime()) / 86_400_000
+      expect(age, `${hours} h after the new Moon`).toBeLessThan(2)
+    }
+  })
+
+  it('finds a moonrise whenever it is asked, not only within a day', () => {
+    // Successive moonrises are about 24 h 50 m apart: a one-day search called 152 of 4,320
+    // start times in a month "the Moon never rises" in Tokyo.
+    let missing = 0
+    for (
+      let t = Date.parse('2026-11-01T00:00:00Z');
+      t < Date.parse('2026-12-01T00:00:00Z');
+      t += 6 * 3_600_000
+    ) {
+      if (sky.riseSet('Moon', new Date(t), TOKYO, 'rise') === null) missing++
+    }
+    expect(missing).toBe(0)
+  })
+
+  it('still says nothing rises through a polar night', () => {
+    // Longyearbyen in December: the Sun really does not come up, and null means that.
+    const svalbard: Place = { lat: 78.22, lon: 15.63, heightM: 10 }
+    expect(sky.riseSet('Sun', new Date('2026-12-21T00:00:00Z'), svalbard, 'rise')).toBeNull()
+  })
+
+  it('measures the solar longitude on the J2000 ecliptic, as the shower lists do', () => {
+    // The of-date longitude is ahead by the precession since J2000 - 0.36 degrees in 2026,
+    // which is nine hours of the Sun's motion, longer than a Quadrantid maximum lasts.
+    const at = new Date('2026-01-03T21:00:00Z')
+    const ofDate = Astronomy.SunPosition(at).elon
+    const drift = ((ofDate - sky.solarLongitude(at) + 540) % 360) - 180
+    expect(drift).toBeGreaterThan(0.3)
+    expect(drift).toBeLessThan(0.45)
+    // And it grows by about 50 arcseconds a year, which is what makes the frame matter.
+    const later = new Date('2046-01-03T21:00:00Z')
+    const then = ((Astronomy.SunPosition(later).elon - sky.solarLongitude(later) + 540) % 360) - 180
+    expect(then - drift).toBeGreaterThan(0.2)
+  })
+
+  it('answers the transit altitude with and without the air', () => {
+    const at = new Date('2026-11-29T00:00:00Z')
+    const refracted = sky.transit('Sun', at, TOKYO, true)
+    const airless = sky.transit('Sun', at, TOKYO, false)
+    expect(refracted.at.getTime()).toBe(airless.at.getTime())
+    // The library's own hour-angle search always refracts; the pane's switch has to reach
+    // this figure too, or the card contradicts the chart.
+    expect(refracted.alt - airless.alt).toBeGreaterThan(0.005)
+    expect(refracted.alt - airless.alt).toBeLessThan(0.05)
   })
 })

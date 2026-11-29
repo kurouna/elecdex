@@ -38,11 +38,18 @@ describe('sidereal time', () => {
     expect(gmstDegrees(2451545.0)).toBeCloseTo(280.46062, 4)
   })
 
+  it('agrees with the worked example in Meeus', () => {
+    // Astronomical Algorithms, example 12.a: 1987 April 10 at 0h UT (JD 2446895.5) has a mean
+    // sidereal time at Greenwich of 13h 10m 46.3668s, which is 197.693195 degrees.
+    expect(gmstDegrees(2446895.5)).toBeCloseTo(197.693195, 5)
+  })
+
   it('turns once a sidereal day, not once a solar day', () => {
     const a = gmstDegrees(2451545.0)
     const b = gmstDegrees(2451546.0)
     // A solar day of turning is 360 degrees plus the 0.9856 the Earth moved along its orbit.
-    expect(((b - a + 720) % 360) - 0.98565).toBeLessThan(0.0001)
+    // Two-sided: a rate of exactly 360 degrees a day would pass a one-sided check.
+    expect(Math.abs(((b - a + 720) % 360) - 0.98565)).toBeLessThan(0.0001)
   })
 
   it('counts east longitude up, and the hour angle west of the meridian', () => {
@@ -70,6 +77,21 @@ describe('the horizon', () => {
     const onIt = altAzOf(lst, dec, lst, TOKYO.lat)
     expect(onIt.az).toBeCloseTo(180, 6)
     expect(onIt.alt).toBeCloseTo(90 - TOKYO.lat + dec, 6)
+  })
+
+  it('puts a star that has not yet transited in the east', () => {
+    // Handedness, which the pole and the meridian cannot see: they are symmetric about north
+    // and south. A negative hour angle is a star still rising, and that is the east half.
+    const lst = 100
+    const rising = altAzOf(lst + 30, 10, lst, TOKYO.lat)
+    const setting = altAzOf(lst - 30, 10, lst, TOKYO.lat)
+    expect(rising.az).toBeGreaterThan(0)
+    expect(rising.az).toBeLessThan(180)
+    expect(setting.az).toBeGreaterThan(180)
+    // And in the southern hemisphere it is still the east, with the star north of the zenith.
+    const south = altAzOf(lst + 30, 10, lst, -33.8688)
+    expect(south.az).toBeGreaterThan(0)
+    expect(south.az).toBeLessThan(180)
   })
 
   it('comes back from a direction to the coordinates it was made from', () => {

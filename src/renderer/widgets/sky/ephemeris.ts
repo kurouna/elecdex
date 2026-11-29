@@ -1,8 +1,8 @@
 /**
  * The thin wrapper round astronomy-engine (MIT): the Sun, the Moon and the planets as they
  * stand over the observer, the rotation that carries the catalogue to the equinox of date,
- * and the searches the side panel reads - rising, setting, transit, twilight, the phases of
- * the Moon and the eclipses.
+ * and the searches the side panel reads - rising, setting, transit, twilight and the phases
+ * of the Moon. The eclipses (docs/sky.md section 9.1) come with the side panel in phase 3.
  *
  * The library is loaded with import() the first time a SKY pane opens (a few hundred
  * kilobytes that no other pane needs, and most sessions never open this one;
@@ -55,14 +55,31 @@ export interface Ephemeris {
   equinoxOfDate(at: Date): Mat3
   /** The Earth's barycentric velocity in AU a day, J2000: the stars' aberration. */
   earthVelocity(at: Date): readonly [number, number, number]
-  /** Apparent sidereal time at Greenwich, in degrees. */
+  /**
+   * Apparent sidereal time at Greenwich, in degrees.
+   *
+   * **This is the one to use with `equinoxOfDate`.** That rotation carries nutation, and
+   * apparent sidereal time carries the same nutation in the equation of the equinoxes; mean
+   * sidereal time (astro.ts's `gmstDegrees`) does not, and pairing it with this rotation
+   * leaves the stars up to 17 arcseconds from the planets, which go through the library's own
+   * `Horizon`. The other valid pair is `gmstDegrees` with astro.ts's `precessionMatrix`.
+   */
   siderealDegrees(at: Date): number
-  /** The Sun's apparent ecliptic longitude in degrees: the meteor showers are kept in it. */
+  /**
+   * The Sun's ecliptic longitude in degrees, **on the J2000 ecliptic** - which is the frame
+   * the meteor showers' maxima are published in (showers.ts).
+   */
   solarLongitude(at: Date): number
-  /** The next rising or setting after `at`, or null when the body stays up or down. */
+  /**
+   * The next rising or setting within two days of `at`, or null when the body does not do it
+   * in that time (a polar day or night; nothing else). Two days, not one: successive
+   * moonrises are about 24 h 50 m apart, so a one-day search calls a normal night at a middle
+   * latitude a night with no moonrise - measured at 152 of 4,320 start times over a month in
+   * Tokyo.
+   */
   riseSet(body: BodyName, at: Date, place: Place, direction: 'rise' | 'set'): Date | null
   /** The next upper transit after `at`, with the altitude it reaches. */
-  transit(body: BodyName, at: Date, place: Place): { at: Date; alt: number }
+  transit(body: BodyName, at: Date, place: Place, refract: boolean): { at: Date; alt: number }
   /** When the Sun next passes an altitude, going down or up: the three twilights. */
   sunAtAltitude(at: Date, place: Place, altitude: number, direction: 'down' | 'up'): Date | null
   /** The lit fraction of a body's disc, and its magnitude. */
@@ -129,7 +146,14 @@ export function wrap(A: typeof Astronomy): Ephemeris {
 
     siderealDegrees: (at) => A.SiderealTime(at) * 15,
 
-    solarLongitude: (at) => A.SunPosition(at).elon,
+    solarLongitude(at) {
+      // Not SunPosition().elon: that is the longitude on the equinox OF DATE, and the showers'
+      // maxima are published on the J2000 ecliptic. The two are 0.37 degrees apart in 2026 and
+      // drift 50 arcseconds a year, which is nine hours of the Sun's motion - longer than a
+      // Quadrantid maximum lasts.
+      const sun = A.RotateVector(A.Rotation_EQJ_ECL(), A.GeoVector(A.Body.Sun, at, true))
+      return ((((Math.atan2(sun.y, sun.x) * 180) / Math.PI) % 360) + 360) % 360
+    },
 
     riseSet(body, at, place, direction) {
       const found = A.SearchRiseSet(
@@ -137,14 +161,21 @@ export function wrap(A: typeof Astronomy): Ephemeris {
         observerOf(place),
         direction === 'rise' ? 1 : -1,
         at,
-        1,
+        2,
       )
       return found === null ? null : found.date
     },
 
-    transit(body, at, place) {
-      const event = A.SearchHourAngle(bodyOf(body), observerOf(place), 0, at)
-      return { at: event.time.date, alt: event.hor.altitude }
+    transit(body, at, place, refract) {
+      const observer = observerOf(place)
+      const event = A.SearchHourAngle(bodyOf(body), observer, 0, at)
+      // The library's own horizontal coordinates here always carry refraction; the pane's
+      // REFRACTION switch has to reach this figure too, or the card contradicts the chart.
+      const eq = A.Equator(bodyOf(body), event.time.date, observer, true, true)
+      const horizon = refract
+        ? A.Horizon(event.time.date, observer, eq.ra, eq.dec, 'normal')
+        : A.Horizon(event.time.date, observer, eq.ra, eq.dec)
+      return { at: event.time.date, alt: horizon.altitude }
     },
 
     sunAtAltitude(at, place, altitude, direction) {
@@ -165,16 +196,22 @@ export function wrap(A: typeof Astronomy): Ephemeris {
     },
 
     lastNewMoon(at) {
-      // Searched backwards from the moment itself: the age of the Moon is the days since the
-      // last new Moon, not the elongation turned into days, which runs half a day out because
-      // the Moon is faster at perigee than at apogee.
-      const start = new Date(at.getTime() - 30 * 86_400_000)
-      const found = A.SearchMoonPhase(0, start, 31)
-      if (found === null || found.date > at) {
-        const earlier = A.SearchMoonPhase(0, new Date(start.getTime() - 30 * 86_400_000), 31)
-        return earlier === null ? start : earlier.date
+      // The age of the Moon is the days since the last new Moon, not the elongation turned
+      // into days, which runs half a day out because the Moon is faster at perigee than at
+      // apogee.
+      //
+      // Walked forward rather than taken from one search: a lunation is 29.27 to 29.83 days,
+      // so the first new Moon after a fixed step back is sometimes the one before the last,
+      // and the age then comes out as 29-and-a-bit for the first hours of a new Moon (1.6% of
+      // all moments, measured over 2026-2030).
+      const start = new Date(at.getTime() - 30.6 * 86_400_000)
+      let found = A.SearchMoonPhase(0, start, 31)
+      if (found === null) return start
+      for (;;) {
+        const next = A.SearchMoonPhase(0, new Date(found.date.getTime() + 86_400_000), 31)
+        if (next === null || next.date > at) return found.date
+        found = next
       }
-      return found.date
     },
 
     nextQuarter(at) {

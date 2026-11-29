@@ -30,9 +30,18 @@ const clamp = (value: number, low: number, high: number): number =>
 export const julianDay = (at: Date): number => at.getTime() / 86_400_000 + 2440587.5
 
 /**
- * Greenwich mean sidereal time in degrees (IAU 1982, as the Astronomical Almanac prints it).
- * True sidereal time differs by the equation of the equinoxes, at most 1.1 arcseconds, which
- * is below this pane's floor (docs/sky.md section 4.6).
+ * Greenwich MEAN sidereal time in degrees (IAU 1982, as the Astronomical Almanac prints it).
+ *
+ * Apparent sidereal time differs from it by the equation of the equinoxes - up to about a
+ * second of time, which is **17 arcseconds** of hour angle, as large as the aberration the
+ * chart goes to the trouble of putting in. So the two frames must be paired:
+ *
+ * - `gmstDegrees` with `precessionMatrix` (mean equinox, no nutation in either), or
+ * - the ephemeris's `siderealDegrees` with its `equinoxOfDate` (apparent, nutation in both).
+ *
+ * Mixing them leaves the stars up to 17 arcseconds from the planets, which reach the horizon
+ * through the library's own `Horizon` and apparent sidereal time. The pane uses the second
+ * pair (docs/sky.md section 4.3).
  */
 export function gmstDegrees(jd: number): number {
   const d = jd - 2451545.0
@@ -109,9 +118,12 @@ export function refraction(trueAlt: number): number {
 }
 
 /**
- * The inverse: an apparent altitude back to the true one (Bennett). The pair closes to under
- * a thousandth of a degree even at the horizon, which the same formula used backwards does
- * not (minutes of arc, exactly where it matters).
+ * The inverse: an apparent altitude back to the true one (Bennett). From the horizon upwards
+ * the pair closes to a thousandth of a degree, which the same formula used backwards does not
+ * (minutes of arc, exactly where it matters). Below the horizon the two formulas are held at
+ * different floors (-1.9 true, -1.5 apparent) and the round trip is out by up to 0.02 degrees
+ * at the -0.5 the chart draws to: too small to see, and there is nothing to be exact about
+ * under a horizon neither formula was fitted below.
  */
 export function unrefract(apparentAlt: number): number {
   if (apparentAlt > 89.9) return apparentAlt
@@ -214,7 +226,9 @@ export function rotate(m: Mat3, v: Vec3): Vec3 {
  * Precession from J2000 to the mean equator and equinox of a date (IAU 1976 angles, Meeus
  * 21.2). The pane itself takes the matrix from astronomy-engine, which adds nutation; this
  * one is here so the arithmetic can be tested against a second source, and so a chart still
- * has the 0.36 degrees of a quarter century if the ephemeris has not loaded yet.
+ * precesses if the ephemeris has not loaded yet. General precession is 50 arcseconds a year,
+ * which is 0.36 degrees over a quarter of a century; how far it carries one star depends on
+ * where the star is (Sirius moves 0.29 degrees from J2000 to 2026).
  */
 export function precessionMatrix(jd: number): Mat3 {
   const t = (jd - 2451545.0) / 36525

@@ -60,6 +60,15 @@ export function frameOf(view: SkyView): Frame {
   return { cx, cy, r, scale }
 }
 
+/**
+ * How far past the edge of the canvas a point still counts as on it. A line with one end just
+ * outside still has to be drawn, and clipped, rather than dropped.
+ */
+const MARGIN = 80
+
+const outside = (view: SkyView, x: number, y: number): boolean =>
+  x < -MARGIN || x > view.width + MARGIN || y < -MARGIN || y > view.height + MARGIN
+
 /** A direction over the observer, onto the canvas, or null when this view does not show it. */
 export function project(view: SkyView, alt: number, az: number): Projected | null {
   const frame = frameOf(view)
@@ -83,9 +92,7 @@ export function project(view: SkyView, alt: number, az: number): Projected | nul
   const k = 2 / (1 + y2)
   const sx = frame.cx + x * k * frame.scale
   const sy = frame.cy - z2 * k * frame.scale
-  const margin = 80
-  if (sx < -margin || sx > view.width + margin) return null
-  if (sy < -margin || sy > view.height + margin) return null
+  if (outside(view, sx, sy)) return null
   return { x: sx, y: sy, k }
 }
 
@@ -96,12 +103,15 @@ export function unproject(view: SkyView, x: number, y: number): { alt: number; a
     const dx = x - frame.cx
     const dy = y - frame.cy
     const r = Math.hypot(dx, dy)
-    if (r > frame.r) return null
+    // As far down as `project` draws, and no further: a band that is drawn but cannot be read
+    // back is a band where stars appear and clicks on them miss.
+    if (r > (frame.r * (90 - HORIZON_FLOOR)) / 90) return null
     return {
       alt: 90 - (r / frame.r) * 90,
       az: (((Math.atan2(-dx, -dy) * DEG) % 360) + 360) % 360,
     }
   }
+  if (outside(view, x, y)) return null
   const sx = (x - frame.cx) / frame.scale
   const sy = (frame.cy - y) / frame.scale
   const rho = Math.hypot(sx, sy)

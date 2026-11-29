@@ -102,3 +102,26 @@ describe('VIEW', () => {
     expect(down.alt0).toBeGreaterThanOrEqual(-89)
   })
 })
+
+describe('the horizon, drawn and read the same way', () => {
+  it('reads back the band just under the horizon that it draws', () => {
+    // A band that is drawn but not read is a band where stars appear and clicks on them miss.
+    for (const alt of [-0.4, -0.1, 0]) {
+      const point = project(allSky, alt, 120)
+      expect(point, `${alt}`).not.toBeNull()
+      const back = unproject(allSky, point?.x ?? 0, point?.y ?? 0)
+      expect(back?.alt, `${alt}`).toBeCloseTo(alt, 6)
+      expect(back?.az, `${alt}`).toBeCloseTo(120, 6)
+    }
+    // And nothing below what it draws.
+    expect(project(allSky, -0.6, 120)).toBeNull()
+    const frame = frameOf(allSky)
+    expect(unproject(allSky, frame.cx, frame.cy - frame.r * 1.02)).toBeNull()
+  })
+
+  it('reads nothing off the canvas in VIEW either', () => {
+    expect(unproject(view, -400, 350)).toBeNull()
+    expect(unproject(view, 450, -400)).toBeNull()
+    expect(unproject(view, 450, 350)).not.toBeNull()
+  })
+})

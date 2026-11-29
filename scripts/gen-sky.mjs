@@ -12,7 +12,10 @@
  *       The constellation figures, as runs of J2000 degrees, and each
  *       constellation's name and label position.
  *   src/renderer/widgets/sky/data/mw.json
- *       The Milky Way's five isophotes, as rings of J2000 degrees.
+ *       The Milky Way's five isophotes, as rings of J2000 degrees. Each level is one list of
+ *       rings, outer rings and holes together and not marked apart, so the drawing must fill
+ *       a level as a single path with the even-odd rule - otherwise the holes (9, 112, 45, 26
+ *       and 5 of them) are painted over.
  *   src/renderer/widgets/sky/data/dsos.json
  *       The Messier objects and a few bright non-Messier ones.
  *   src/renderer/widgets/sky/data/LICENSE-HYG.txt, LICENSE-D3-CELESTIAL.txt
@@ -102,13 +105,17 @@ const writeJson = (rel, value) => {
   wrote(rel)
 }
 
-/** d3-celestial writes right ascension as a longitude in -180..180; the pane wants 0..360. */
-const raOf = (lon) => (lon < 0 ? lon + 360 : lon)
-
 const round = (value, places) => {
   const f = 10 ** places
   return Math.round(value * f) / f
 }
+
+/**
+ * d3-celestial writes right ascension as a longitude in -180..180; the pane wants 0..360,
+ * rounded, and never 360 itself - a longitude of -0.04 would otherwise round up to it and
+ * leave one point of the sky outside the range everything else is checked against.
+ */
+const raOf = (lon, places) => round((lon < 0 ? lon + 360 : lon) % 360, places) % 360
 
 // --- the stars ---------------------------------------------------------------
 {
@@ -166,14 +173,23 @@ const round = (value, places) => {
     if (f[col.id] === '0') continue
     const mag = Number(f[col.mag])
     if (!Number.isFinite(mag) || mag > LIMIT_MAG) continue
+    const ra = Number(f[col.rarad])
+    const dec = Number(f[col.decrad])
+    const ci = f[col.ci] === '' ? 0.65 : Number(f[col.ci])
+    // A blank or unreadable field would otherwise become zero - a star at 0h 0 degrees, or a
+    // blue one. No such row is in v4.4, and the checksum pins the file, so this is here for
+    // the day the version is bumped.
+    if (!Number.isFinite(ra) || !Number.isFinite(dec) || !Number.isFinite(ci)) {
+      throw new Error(`HYG row ${i}: ra, dec or ci is not a number`)
+    }
     stars.push({
       hip: Number(f[col.hip]) || 0,
-      ra: Number(f[col.rarad]),
-      dec: Number(f[col.decrad]),
+      ra,
+      dec,
       mag,
       // An empty colour index becomes the Sun's: a star with no measurement is then drawn
       // yellow-white rather than the blue an unfilled zero would make it.
-      bv: f[col.ci] === '' ? 0.65 : Number(f[col.ci]),
+      bv: ci,
       pmra: Math.round(Number(f[col.pmra]) || 0),
       pmdec: Math.round(Number(f[col.pmdec]) || 0),
       proper: (f[col.proper] ?? '').trim(),
@@ -242,13 +258,13 @@ const round = (value, places) => {
     // Each run is a flat list of degrees - half the characters of nested pairs, and the
     // drawing walks it in twos anyway.
     figures[f.id] = f.geometry.coordinates.map((run) =>
-      run.flatMap(([lon, lat]) => [round(raOf(lon), 3), round(lat, 3)]),
+      run.flatMap(([lon, lat]) => [raOf(lon, 3), round(lat, 3)]),
     )
   }
   const names = json('constellations.json').features.map((f) => [
     f.id,
     f.properties.en || f.properties.name,
-    round(raOf(f.geometry.coordinates[0]), 2),
+    raOf(f.geometry.coordinates[0], 2),
     round(f.geometry.coordinates[1], 2),
     Number(f.properties.rank) || 3,
   ])
@@ -282,10 +298,12 @@ const round = (value, places) => {
       let at = -1
       for (let i = a + 1; i < b; i++) {
         const [x, y] = points[i]
-        // A ring's two ends are the same point, so the segment can have no direction: then the
-        // distance from that point is what counts.
-        const d =
-          len === 0 ? Math.hypot(x - x1, y - y1) : Math.abs((x - x1) * dy - (y - y1) * dx) / len
+        // The distance to the SEGMENT, not to the line through it: on a ring the two ends can
+        // be the same point or nearly so, and the line's distance then understates how far a
+        // dropped point really is (measured: 0.29 degrees where 0.1 was asked for).
+        const t =
+          len === 0 ? 0 : Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / (len * len)))
+        const d = Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy))
         if (d > worst) {
           worst = d
           at = i
@@ -317,14 +335,15 @@ const round = (value, places) => {
         let lastRa = Number.NaN
         let lastDec = Number.NaN
         for (const [lon, lat] of points) {
-          const ra = round(raOf(lon), 1)
+          const ra = raOf(lon, 1)
           const dec = round(lat, 1)
           if (ra === lastRa && dec === lastDec) continue
           flat.push(ra, dec)
           lastRa = ra
           lastDec = dec
         }
-        if (flat.length >= 6) rings.push(flat)
+        // Four distinct points at least: three would be a line drawn out and back.
+        if (flat.length >= 8) rings.push(flat)
       }
     }
     levels.push(rings)
@@ -352,13 +371,15 @@ const round = (value, places) => {
   const rows = []
   const seen = new Set()
   const add = (f, name, common) => {
-    const key = name.trim()
+    // Matched without spaces or case: messier.json writes "M45" and dsos.bright.json "M 45",
+    // and ten of the Messier objects are in both - each would be drawn and labelled twice.
+    const key = name.trim().replace(/\s+/g, '').toUpperCase()
     if (key === '' || seen.has(key)) return
     seen.add(key)
     const [major, minor] = dimension(f.properties.dim)
     const mag = Number(f.properties.mag)
     rows.push([
-      round(raOf(f.geometry.coordinates[0]), 4),
+      raOf(f.geometry.coordinates[0], 4),
       round(f.geometry.coordinates[1], 4),
       Number.isFinite(mag) && mag < 99 ? Math.round(mag * 10) : 999,
       f.properties.type ?? '',
@@ -371,7 +392,13 @@ const round = (value, places) => {
   for (const f of json('messier.json').features) {
     add(f, f.properties.name || f.id, (f.properties.alt || '').trim())
   }
-  for (const f of json('dsos.bright.json').features) add(f, f.properties.desig || f.id, '')
+  for (const f of json('dsos.bright.json').features) {
+    // "GalCtr" is a marker for the galactic centre, not an object to draw: it is type "pos"
+    // with magnitude 1.0, which would make it the fourth-brightest thing in the list. The
+    // Messier entries of that type (M24, M40, M73) are real entries and stay.
+    if (f.properties.type === 'pos') continue
+    add(f, f.properties.desig || f.id, '')
+  }
   rows.sort((a, b) => a[2] - b[2])
   writeJson('dsos.json', rows)
   console.log(`  ${rows.length} deep-sky objects`)
