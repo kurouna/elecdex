@@ -306,3 +306,46 @@ export function withAberration(star: Vec3, velocity: Vec3): Vec3 {
     star[2] + velocity[2] / C_AU_PER_DAY,
   ]
 }
+
+/** Two rotations as one: `b` after `a`. */
+export function compose(b: Mat3, a: Mat3): Mat3 {
+  const row = (i: 0 | 1 | 2): Vec3 => [
+    b[i][0] * a[0][0] + b[i][1] * a[1][0] + b[i][2] * a[2][0],
+    b[i][0] * a[0][1] + b[i][1] * a[1][1] + b[i][2] * a[2][1],
+    b[i][0] * a[0][2] + b[i][1] * a[1][2] + b[i][2] * a[2][2],
+  ]
+  return [row(0), row(1), row(2)]
+}
+
+/**
+ * The rotation from the equator of date to the observer's own frame: east, north, zenith.
+ *
+ * `altAzOf` does the same thing for one direction with its own trigonometry; this is for the
+ * nine thousand stars of a frame, where the sines and cosines of the latitude and the
+ * sidereal time should be taken once rather than nine thousand times. A vector through it
+ * comes out as [east, north, up], so the altitude is asin(up) and the azimuth atan2(east,
+ * north) - and the same matrix, composed with the one to the equinox of date, carries a
+ * catalogue position to the horizon in one multiplication.
+ */
+export function horizonMatrix(lst: number, latDeg: number): Mat3 {
+  const s = Math.sin(lst * RAD)
+  const c = Math.cos(lst * RAD)
+  const sp = Math.sin(latDeg * RAD)
+  const cp = Math.cos(latDeg * RAD)
+  // Turn by the sidereal time (so x lies on the meridian), then tip by the latitude.
+  return [
+    [-s, c, 0],
+    [-c * sp, -s * sp, cp],
+    [c * cp, s * cp, sp],
+  ]
+}
+
+/** A vector already in the observer's frame, as an altitude and an azimuth. */
+export function altAzOfVector(v: Vec3): AltAz {
+  const [east, north, up] = v
+  const r = Math.hypot(east, north, up) || 1
+  return {
+    alt: Math.asin(clamp(up / r, -1, 1)) * DEG,
+    az: norm360(Math.atan2(east, north) * DEG),
+  }
+}

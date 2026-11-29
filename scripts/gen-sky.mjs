@@ -263,7 +263,9 @@ const raOf = (lon, places) => round((lon < 0 ? lon + 360 : lon) % 360, places) %
   }
   const names = json('constellations.json').features.map((f) => [
     f.id,
-    f.properties.en || f.properties.name,
+    // The IAU name, not the source's English one: a chart says Cancer and Ursa Major, not
+    // Crab and Big Dipper.
+    f.properties.name || f.properties.en,
     raOf(f.geometry.coordinates[0], 2),
     round(f.geometry.coordinates[1], 2),
     Number(f.properties.rank) || 3,

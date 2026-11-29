@@ -40,6 +40,8 @@ elecdex 是一款桌面应用，用分屏和标签页把 43 种内置窗格排�
 - **窗格**：43 种内置窗格加上网页窗格（Browser、YouTube、X），排列在一棵会被保存的分屏与标签页树中；11 个布局预设、已保存的布局、操作面板。
 - **系统与网络**：CPU、内存、GPU、磁盘、进程、按程序分组的每个 TCP 套接字、Wi-Fi 与以太网诊断；在 Windows 上读取时不会每次启动新进程。
 - **外部世界**：天气（日本气象厅、NWS、MET Norway）、市场行情、RSS、地震与海啸、在本地计算的卫星位置（SGP4）、用内置 GeoIP 数据库定位的连接地球视图。
+| 星表（SKY） | [HYG 星表数据库](https://codeberg.org/astronexus/hyg) v4.4，作者 David Nash | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。内置的 `stars.bin` 与 `names.json`（由 `npm run gen:sky` 生成）同样采用 CC BY-SA 4.0；在面板中标注出处，并随附 `data/LICENSE-HYG.txt` |
+| 星座连线、银河与深空天体（SKY） | [d3-celestial](https://github.com/ofrohn/d3-celestial) 的数据，作者 Olaf Frohn | BSD-3-Clause；以 `lines.json`、`mw.json`、`dsos.json` 内置，在面板中标注出处 |
 - **工作与 AI**：Git（读取以及 FETCH/PULL/PUSH）、Docker、Log Watch、Claude Code 会话；通过各自的 CLI 读取的 AWS 账户和 GitHub；可连接任何 OpenAI 兼容或 Anthropic 端点的 AI 聊天，密钥由操作系统加密保存；在本机运行 PLaMo 3 Translate 的翻译。
 - **桌面与媒体**：笔记、任务、计时器、剪贴板、日历和计算器；声音频谱、混音器和正在播放（Now Playing）。
 - **自有的机器**：CHIP-8 模拟器，以及原创的 16 位袖珍电脑 ELEC-16（BASIC、游戏机型号、科学计算器）。

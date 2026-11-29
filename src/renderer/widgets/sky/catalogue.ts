@@ -150,3 +150,33 @@ export function designation(bf: string): string {
   const parts = [flamsteed, `${greek}${superscript}`, con].filter((part) => part !== '')
   return parts.join(' ')
 }
+
+/**
+ * The catalogue as unit vectors in J2000, with each star's proper motion run on to `years`
+ * after 2000. Three numbers a star, in one array: the drawing turns them with one matrix
+ * (frame.ts), so this is the shape the hot loop wants.
+ *
+ * Proper motion is slow - the fastest star in this catalogue moves three arcminutes in a
+ * quarter of a century - so these are made once when the pane opens and again only when the
+ * date moves by a year or more, never in a frame.
+ */
+export function starVectors(catalogue: Catalogue, years: number): Float64Array {
+  const out = new Float64Array(catalogue.count * 3)
+  const mas = (Math.PI / 180 / 3_600_000) * years
+  for (let i = 0; i < catalogue.count; i++) {
+    const ra = catalogue.ra[i] ?? 0
+    const dec = catalogue.dec[i] ?? 0
+    const sa = Math.sin(ra)
+    const ca = Math.cos(ra)
+    const sd = Math.sin(dec)
+    const cd = Math.cos(dec)
+    // East and north on the sky at that place: the two directions the motion is given along
+    // (astro.ts, withProperMotion - the same arithmetic, over the whole catalogue at once).
+    const east = (catalogue.pmRa[i] ?? 0) * mas
+    const north = (catalogue.pmDec[i] ?? 0) * mas
+    out[i * 3] = cd * ca - sa * east - sd * ca * north
+    out[i * 3 + 1] = cd * sa + ca * east - sd * sa * north
+    out[i * 3 + 2] = sd + cd * north
+  }
+  return out
+}

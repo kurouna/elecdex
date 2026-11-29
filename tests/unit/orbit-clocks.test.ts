@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { clockFace, hourMinute, readObserver } from '../../src/renderer/widgets/orbit/clocks.js'
+import { clockFace, hourMinute, readObserver } from '../../src/renderer/widgets/common/observer.js'
 import { rgbOf } from '../../src/renderer/widgets/orbit/colour.js'
 
 /**
- * The ORBIT pane's clocks and the observer it reads back from pane state, and
+ * The clocks and the observer ORBIT and SKY share (widgets/common/observer.ts), and
  * the colour it reads back from the theme for the day side's glow.
  */
 

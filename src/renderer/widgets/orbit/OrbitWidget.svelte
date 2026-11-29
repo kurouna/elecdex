@@ -13,6 +13,15 @@ import { paneMeta } from '../../stores/pane-meta.svelte.ts'
 import { widgetState } from '../../stores/widget-state.svelte.ts'
 import { seen } from '../../stores/window-state.svelte.ts'
 import HoverCard from '../common/HoverCard.svelte'
+import {
+  clockFace,
+  defaultObserver,
+  findCities,
+  hourMinute,
+  type Observer,
+  observerOf,
+  readObserver,
+} from '../common/observer.ts'
 import type { WidgetProps } from '../registry.ts'
 import {
   compass,
@@ -26,16 +35,7 @@ import {
   sunAltitude,
   sunLines,
 } from './astro.ts'
-import {
-  CLOCK_CITIES,
-  clockFace,
-  defaultObserver,
-  findCities,
-  hourMinute,
-  type Observer,
-  observerOf,
-  readObserver,
-} from './clocks.ts'
+import { CLOCK_CITIES } from './clocks.ts'
 import { rgbOf } from './colour.ts'
 import {
   drawGround,

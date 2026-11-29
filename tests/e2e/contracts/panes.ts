@@ -247,6 +247,8 @@ export const PANES: PaneRow[] = [
     zoom: 'full',
   },
   { widget: 'orbit', seen: { modules: ['orbits'] }, popup: true, zoom: 'full' },
+  // The sky is the page's alone: main does nothing for it, and the catalogue is bundled.
+  { widget: 'sky', popup: true, zoom: 'full' },
   {
     widget: 'rss',
     state: { feeds: [FEED] },

@@ -1,0 +1,570 @@
+import type { SkyData } from './assets.js'
+import { airmass, refraction } from './astro.js'
+import { countTo } from './catalogue.js'
+import { extinction, skyLimit, starRadius } from './extinction.js'
+import type { SkyFrame } from './frame.js'
+import {
+  ecliptic,
+  equatorialGrid,
+  type GridKind,
+  galacticEquator,
+  horizonGrid,
+  marks,
+  meridian,
+  type Path,
+} from './grids.js'
+import { LabelRoom } from './labels.js'
+import { markInk, type Palette, skyPaint } from './palette.js'
+import { frameOf, project, type SkyView } from './projection.js'
+import { type StarSprites, spriteReach } from './sprites.js'
+
+/**
+ * One frame of the chart, drawn in CSS pixels on a canvas that is `ratio` times larger.
+ *
+ * The order is docs/sky.md section 5: the sky, the Milky Way, the grids, the figures, the
+ * deep sky, the stars, the horizon, the names. Everything that is on the sky goes through
+ * `frame` (frame.ts), which is the one door; nothing here works out a position of its own.
+ */
+
+export interface Shown {
+  lines: boolean
+  names: boolean
+  mw: boolean
+  grid: GridKind
+  ecl: boolean
+  dso: boolean
+}
+
+export interface Scene {
+  view: SkyView
+  frame: SkyFrame
+  data: SkyData
+  /** The catalogue as J2000 unit vectors, carried by proper motion (catalogue.ts). */
+  vectors: Float64Array
+  palette: Palette
+  sprites: StarSprites
+  show: Shown
+  /** The magnitude the slider is at. */
+  limit: number
+  /** Device pixels to a CSS pixel. */
+  ratio: number
+  /** A rough pass, while the view is being dragged: fewer stars, no names, no Milky Way. */
+  rough: boolean
+}
+
+const DEG = 180 / Math.PI
+
+/** Draws the whole chart. */
+export function drawSky(ctx: CanvasRenderingContext2D, scene: Scene): void {
+  const { view, palette, ratio } = scene
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+  ctx.clearRect(0, 0, view.width, view.height)
+  const sun = scene.frame.body('Sun')
+  const paint = skyPaint(palette, sun.alt)
+  scene.sprites.keep(palette, paint.fill)
+
+  ctx.fillStyle = palette.surround
+  ctx.fillRect(0, 0, view.width, view.height)
+  ctx.save()
+  clip(ctx, scene)
+  ctx.fillStyle = paint.fill
+  ctx.fillRect(0, 0, view.width, view.height)
+  dusk(ctx, scene, sun.alt, sun.az)
+  if (scene.show.mw && !scene.rough) milkyWay(ctx, scene, paint.night)
+  grids(ctx, scene)
+  if (scene.show.lines) figures(ctx, scene)
+  if (scene.show.dso) deepSky(ctx, scene)
+  stars(ctx, scene, paint)
+  ctx.restore()
+  horizon(ctx, scene)
+  if (scene.show.names && !scene.rough) names(ctx, scene)
+}
+
+function clip(ctx: CanvasRenderingContext2D, scene: Scene): void {
+  const frame = frameOf(scene.view)
+  ctx.beginPath()
+  if (scene.view.mode === 'all') ctx.arc(frame.cx, frame.cy, frame.r, 0, Math.PI * 2)
+  else ctx.rect(0, 0, scene.view.width, scene.view.height)
+  ctx.clip()
+}
+
+/**
+ * The light the Sun leaves along the horizon while it is just below it. The one place the
+ * chart leaves the theme on purpose (docs/sky.md section 5.2): this is the Sun's own light
+ * in the air, not the pane's ink, and a dusk drawn in the accent looks like a fault.
+ */
+function dusk(ctx: CanvasRenderingContext2D, scene: Scene, alt: number, az: number): void {
+  if (alt > 2 || alt < -22) return
+  const near = project(scene.view, Math.max(alt, -6), az)
+  if (near === null) return
+  const { palette, view } = scene
+  const strength = (1 - Math.min(1, Math.abs(alt + 6) / 16)) * (palette.light ? 0.5 : 0.85)
+  const reach = Math.min(view.width, view.height) * 0.7
+  const glow = ctx.createRadialGradient(near.x, near.y, 0, near.x, near.y, reach)
+  glow.addColorStop(
+    0,
+    `hsl(28 ${palette.light ? 70 : 75}% ${palette.light ? 72 : 30}% / ${0.5 * strength})`,
+  )
+  glow.addColorStop(
+    0.45,
+    `hsl(${palette.hue} ${palette.light ? 40 : 55}% ${palette.light ? 82 : 14}% / ${0.28 * strength})`,
+  )
+  glow.addColorStop(1, 'transparent')
+  ctx.fillStyle = glow
+  ctx.fillRect(0, 0, view.width, view.height)
+}
+
+/**
+ * The Milky Way, as the five isophotes it is given as. Each level is filled as ONE path with
+ * the even-odd rule: the rings are outlines and holes together and not marked apart, so
+ * filling them one at a time paints the holes over (scripts/gen-sky.mjs says so too).
+ */
+function milkyWay(ctx: CanvasRenderingContext2D, scene: Scene, night: number): void {
+  if (night < 0.05) return
+  const { palette } = scene
+  for (const [level, rings] of scene.data.milkyWay.entries()) {
+    ctx.beginPath()
+    let drew = false
+    for (const ring of rings) drew = ringPath(ctx, scene, ring) || drew
+    if (!drew) continue
+    // The outermost isophote is the faintest; each one inside it adds a little more light.
+    const weight = (level + 1) / scene.data.milkyWay.length
+    // Five layers over each other: the innermost reaches about a fifth of full strength,
+    // which is as much as the sky can take before the stars in it stop reading as stars.
+    const alpha = night * weight * 0.055
+    ctx.fillStyle = palette.light
+      ? `hsl(${palette.hue} ${palette.coloured ? 14 : 0}% 55% / ${alpha * 1.6})`
+      : `hsl(${palette.hue} ${palette.coloured ? 24 : 0}% 86% / ${alpha * 3.4})`
+    ctx.fill('evenodd')
+  }
+}
+
+/** One ring of an isophote onto the current path; true when any of it was on the canvas. */
+function ringPath(ctx: CanvasRenderingContext2D, scene: Scene, ring: number[]): boolean {
+  const { frame, view } = scene
+  let started = false
+  let drew = false
+  for (let i = 0; i < ring.length; i += 2) {
+    const sky = frame.fromJ2000(ring[i] ?? 0, ring[i + 1] ?? 0)
+    const point = sky.alt < -2 ? null : project(view, sky.alt, sky.az)
+    if (point === null) {
+      started = false
+      continue
+    }
+    if (started) ctx.lineTo(point.x, point.y)
+    else ctx.moveTo(point.x, point.y)
+    started = true
+    drew = true
+  }
+  ctx.closePath()
+  return drew
+}
+
+const stroke = (ctx: CanvasRenderingContext2D, paths: Path[]): void => {
+  ctx.beginPath()
+  for (const path of paths) {
+    for (const [i, point] of path.entries()) {
+      if (i === 0) ctx.moveTo(point.x, point.y)
+      else ctx.lineTo(point.x, point.y)
+    }
+  }
+  ctx.stroke()
+}
+
+type GridLabel = { text: string; at: { x: number; y: number } }
+
+function grids(ctx: CanvasRenderingContext2D, scene: Scene): void {
+  const { view, palette, show } = scene
+  ctx.lineWidth = 1
+  const labels: GridLabel[] = [...gridLines(ctx, scene)]
+
+  // The meridian is always there: south is where everything transits, and a chart that does
+  // not show it cannot be read for a transit.
+  ctx.strokeStyle = markInk(palette, 0, 16, 48, 0.4)
+  ctx.setLineDash([3, 4])
+  stroke(ctx, meridian(view))
+  ctx.setLineDash([])
+
+  if (show.ecl) labels.push(...greatCircles(ctx, scene))
+  if (labels.length === 0) return
+  ctx.font = `${palette.legendPx}px ${palette.mono}`
+  ctx.fillStyle = markInk(palette, 0, 20, palette.light ? 40 : 58, 0.75)
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  for (const label of labels) ctx.fillText(label.text, label.at.x + 4, label.at.y)
+}
+
+/** Whichever coordinate grid is on, with its numbers. */
+function gridLines(ctx: CanvasRenderingContext2D, scene: Scene): GridLabel[] {
+  const { view, frame, palette, show } = scene
+  if (show.grid === 'off') return []
+  ctx.strokeStyle = markInk(palette, 0, 18, palette.light ? 55 : 42, 0.35)
+  ctx.setLineDash([])
+  if (show.grid === 'horizon') {
+    const grid = horizonGrid(view)
+    stroke(ctx, grid.lines)
+    return grid.labels
+  }
+  const grid = equatorialGrid(view, frame)
+  stroke(ctx, grid.lines)
+  // The equator itself is the line of the grid that means something: it is drawn heavier.
+  ctx.strokeStyle = markInk(palette, 0, 24, palette.light ? 42 : 58, 0.55)
+  ctx.lineWidth = 1.4
+  stroke(ctx, grid.equator)
+  ctx.lineWidth = 1
+  return grid.labels
+}
+
+/**
+ * The ecliptic and the galactic equator, and the four points worth a mark. The two circles
+ * must stay apart on a theme with no colour of its own, where a turned hue would invent one:
+ * the dashes do that work there (docs/sky.md section 5.2).
+ */
+function greatCircles(ctx: CanvasRenderingContext2D, scene: Scene): GridLabel[] {
+  const { view, frame, palette } = scene
+  ctx.strokeStyle = markInk(palette, 40, 60, palette.light ? 45 : 62, 0.6)
+  ctx.setLineDash([5, 4])
+  stroke(ctx, ecliptic(view, frame))
+  ctx.strokeStyle = markInk(palette, -45, 45, palette.light ? 58 : 50, 0.5)
+  ctx.setLineDash([])
+  stroke(ctx, galacticEquator(view, frame))
+  ctx.fillStyle = markInk(palette, 40, 50, palette.light ? 40 : 66, 0.8)
+  const labels: GridLabel[] = []
+  for (const mark of marks(view, frame)) {
+    ctx.beginPath()
+    ctx.arc(mark.at.x, mark.at.y, 2.5, 0, Math.PI * 2)
+    ctx.fill()
+    labels.push({ text: mark.text, at: mark.at })
+  }
+  return labels
+}
+
+/**
+ * The constellation figures, each line stopped short of the star at its end by that star's
+ * own radius. Drawing to the centre lays the line over the star and muddies its colour; the
+ * gap is most of what makes the chart look drawn rather than plotted.
+ */
+function figures(ctx: CanvasRenderingContext2D, scene: Scene): void {
+  const { palette } = scene
+  ctx.strokeStyle = markInk(palette, 0, 22, 52, palette.light ? 0.5 : 0.45)
+  ctx.lineWidth = 1
+  ctx.setLineDash([])
+  ctx.beginPath()
+  const zoom = zoomOf(scene)
+  for (const figure of scene.data.figures) {
+    for (const [r, run] of figure.runs.entries()) {
+      drawRun(ctx, scene, run, figure.magnitudes[r] ?? [], zoom)
+    }
+  }
+  ctx.stroke()
+}
+
+/** One run of a figure onto the current path, each end held off its own star. */
+function drawRun(
+  ctx: CanvasRenderingContext2D,
+  scene: Scene,
+  run: number[],
+  mags: number[],
+  zoom: number,
+): void {
+  let last: { x: number; y: number; gap: number } | null = null
+  for (let i = 0; i < run.length; i += 2) {
+    const sky = scene.frame.fromJ2000(run[i] ?? 0, run[i + 1] ?? 0)
+    const point = project(scene.view, sky.alt, sky.az)
+    if (point === null) {
+      last = null
+      continue
+    }
+    const here = {
+      x: point.x,
+      y: point.y,
+      gap: starRadius(mags[i / 2] ?? 6.5, scene.limit, zoom) + 3,
+    }
+    if (last !== null) segment(ctx, last, here)
+    last = here
+  }
+}
+
+function segment(
+  ctx: CanvasRenderingContext2D,
+  a: { x: number; y: number; gap: number },
+  b: { x: number; y: number; gap: number },
+): void {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const length = Math.hypot(dx, dy)
+  if (length <= a.gap + b.gap + 1) return
+  const ux = dx / length
+  const uy = dy / length
+  ctx.moveTo(a.x + ux * a.gap, a.y + uy * a.gap)
+  ctx.lineTo(b.x - ux * b.gap, b.y - uy * b.gap)
+}
+
+/** How much bigger everything is drawn when the view is zoomed in. */
+const zoomOf = (scene: Scene): number =>
+  scene.view.mode === 'all' ? 1 : Math.min(2.6, Math.max(0.9, 60 / scene.view.fov))
+
+const CLUSTER = new Set(['oc'])
+const GLOBULAR = new Set(['gc'])
+const GALAXY = new Set(['g', 's', 's0', 'sd', 'i', 'e', 'gg'])
+const PLANETARY = new Set(['pn'])
+
+/** The deep sky, by the symbols a chart has used since paper: a kind each. */
+function deepSky(ctx: CanvasRenderingContext2D, scene: Scene): void {
+  const { frame, view, palette } = scene
+  const ink = markInk(palette, 70, 45, palette.light ? 40 : 66, 0.75)
+  ctx.strokeStyle = ink
+  ctx.fillStyle = ink
+  ctx.lineWidth = 1
+  const zoom = zoomOf(scene)
+  for (const dso of scene.data.dsos) {
+    const sky = frame.fromJ2000(dso.ra, dso.dec)
+    const point = project(view, sky.alt, sky.az)
+    if (point === null) continue
+    // Zoomed in, the size is the real one: M31 is four degrees of sky, not a dot.
+    const degrees = Math.max(dso.major, 1) / 60
+    const spread = view.mode === 'all' ? 0 : (degrees / view.fov) * view.width * (point.k ?? 1)
+    const r = Math.max(3 * zoom, Math.min(60, spread / 2))
+    symbol(ctx, dso.type, point.x, point.y, r, Math.max(0.25, dso.minor / Math.max(dso.major, 1)))
+  }
+}
+
+/** The symbol for a kind of object: the shapes a printed chart has always used. */
+function symbol(
+  ctx: CanvasRenderingContext2D,
+  type: string,
+  x: number,
+  y: number,
+  r: number,
+  flatness: number,
+): void {
+  ctx.beginPath()
+  if (GLOBULAR.has(type)) {
+    ctx.arc(x, y, r, 0, Math.PI * 2)
+    ctx.moveTo(x - r, y)
+    ctx.lineTo(x + r, y)
+    ctx.moveTo(x, y - r)
+    ctx.lineTo(x, y + r)
+    ctx.stroke()
+    return
+  }
+  if (CLUSTER.has(type)) {
+    ctx.setLineDash([2, 2])
+    ctx.arc(x, y, r, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.setLineDash([])
+    return
+  }
+  if (GALAXY.has(type)) {
+    ctx.ellipse(x, y, r, Math.max(1.5, r * flatness), 0, 0, Math.PI * 2)
+    ctx.stroke()
+    return
+  }
+  if (PLANETARY.has(type)) {
+    ctx.arc(x, y, Math.max(2, r * 0.7), 0, Math.PI * 2)
+    ctx.fill()
+    return
+  }
+  ctx.rect(x - r, y - r, r * 2, r * 2)
+  ctx.stroke()
+}
+
+/**
+ * The stars. The hot loop of the pane: the whole turn from the catalogue to the horizon is
+ * one matrix (frame.ts) applied here without allocating, and each star is stamped from a
+ * sprite rather than drawn.
+ */
+function stars(
+  ctx: CanvasRenderingContext2D,
+  scene: Scene,
+  paint: { fill: string; night: number },
+): void {
+  const { frame, data, vectors } = scene
+  const m = frame.matrix
+  const [ab0, ab1, ab2] = frame.aberration
+  const sunAlt = frame.body('Sun').alt
+  // In daylight only what the eye would still find is drawn, and in twilight the limit
+  // climbs back to the slider's.
+  const limit = Math.min(scene.limit, skyLimit(sunAlt, scene.limit))
+  const rough = scene.rough ? Math.min(limit, 5) : limit
+  const count = countTo(data.stars, rough)
+  const zoom = zoomOf(scene)
+  const m0 = m[0]
+  const m1 = m[1]
+  const m2 = m[2]
+  for (let i = 0; i < count; i++) {
+    const x = vectors[i * 3] ?? 0
+    const y = vectors[i * 3 + 1] ?? 0
+    const z = vectors[i * 3 + 2] ?? 0
+    const up = m2[0] * x + m2[1] * y + m2[2] * z + ab2
+    // Half the sky is under the horizon: reject it before the expensive part.
+    if (up < -0.02) continue
+    const east = m0[0] * x + m0[1] * y + m0[2] * z + ab0
+    const north = m1[0] * x + m1[1] * y + m1[2] * z + ab1
+    const length = Math.hypot(east, north, up)
+    let alt = Math.asin(Math.min(1, Math.max(-1, up / length))) * DEG
+    if (frame.refract) alt += refraction(alt)
+    if (alt < -0.5) continue
+    // What the air has left of it: the limit climbs as a star nears the horizon.
+    const seen = (data.stars.mag[i] ?? 9) + extinction(airmass(alt))
+    if (seen > limit) continue
+    stamp(ctx, scene, paint.fill, i, alt, Math.atan2(east, north) * DEG, seen, limit, zoom)
+  }
+}
+
+/** One star onto the canvas, from the sprite for its colour and size. */
+function stamp(
+  ctx: CanvasRenderingContext2D,
+  scene: Scene,
+  skyFill: string,
+  index: number,
+  alt: number,
+  az: number,
+  seen: number,
+  limit: number,
+  zoom: number,
+): void {
+  const point = project(scene.view, alt, az)
+  if (point === null) return
+  const radius = starRadius(seen, limit, zoom)
+  const bv = scene.data.stars.bv[index] ?? 0.65
+  const sprite = scene.sprites.get(scene.palette, skyFill, bv, radius, scene.ratio)
+  const reach = spriteReach(radius)
+  ctx.drawImage(sprite, point.x - reach, point.y - reach, reach * 2, reach * 2)
+}
+
+const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
+
+/** The horizon, and the eight points of the compass round it. */
+function horizon(ctx: CanvasRenderingContext2D, scene: Scene): void {
+  const { view, palette } = scene
+  const frame = frameOf(view)
+  ctx.lineWidth = 1.2
+  ctx.strokeStyle = palette.accent
+  ctx.setLineDash([])
+  if (view.mode === 'all') {
+    ctx.beginPath()
+    ctx.arc(frame.cx, frame.cy, frame.r, 0, Math.PI * 2)
+    ctx.stroke()
+  } else {
+    const run: { x: number; y: number; k: number }[] = []
+    for (let az = 0; az <= 360; az += 2) {
+      const point = project(view, 0, az)
+      if (point !== null) run.push(point)
+    }
+    if (run.length > 1) stroke(ctx, [run])
+  }
+  compass(ctx, scene)
+}
+
+/** The eight points, outside the circle on the whole sky and along the skyline in a view. */
+function compass(ctx: CanvasRenderingContext2D, scene: Scene): void {
+  const { view, palette } = scene
+  const frame = frameOf(view)
+  ctx.font = `${palette.legendPx}px ${palette.display}`
+  ctx.fillStyle = palette.text
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  for (const [i, name] of COMPASS.entries()) {
+    const az = (i * 45 * Math.PI) / 180
+    if (view.mode === 'all') {
+      const r = frame.r + 8
+      ctx.fillText(name, frame.cx - r * Math.sin(az), frame.cy - r * Math.cos(az))
+      continue
+    }
+    const point = project(view, 0, i * 45)
+    if (point !== null) ctx.fillText(name, point.x, point.y + 10)
+  }
+}
+
+/**
+ * The names, in the order docs/sky.md section 5.3 gives: the brightest stars first, then the
+ * deep sky, then the constellations. The first to ask for a piece of the canvas keeps it.
+ */
+type Placer = (
+  text: string,
+  x: number,
+  y: number,
+  away: number,
+  colour: string,
+  font: string,
+) => void
+
+function names(ctx: CanvasRenderingContext2D, scene: Scene): void {
+  const room = new LabelRoom(scene.view.width, scene.view.height)
+  const place: Placer = (text, x, y, away, colour, font) => {
+    const at = room.place(ctx, { text, x, y, away, font, colour })
+    if (at === null) return
+    ctx.font = font
+    ctx.fillStyle = colour
+    ctx.textAlign = at.align
+    ctx.textBaseline = at.baseline
+    ctx.fillText(text, at.x, at.y)
+  }
+  starNames(ctx, scene, place)
+  if (scene.show.dso) dsoNames(scene, place)
+  if (scene.show.lines) constellationNames(scene, place)
+}
+
+/** The stars with a name of their own, brightest first, which is the order of the room. */
+function starNames(ctx: CanvasRenderingContext2D, scene: Scene, place: Placer): void {
+  const { frame, view, palette, data } = scene
+  const zoom = zoomOf(scene)
+  // Close in, fainter stars are worth naming; on the whole sky only the bright ones are.
+  const named = view.mode === 'all' || view.fov > 75 ? 1.9 : 2.9
+  const font = `${palette.labelPx}px ${palette.ui}`
+  ctx.font = font
+  for (const name of data.names) {
+    if (name.proper === '') continue
+    const mag = data.stars.mag[name.index] ?? 9
+    if (mag > named) continue
+    const i = name.index
+    const sky = frame.fromVector([
+      scene.vectors[i * 3] ?? 0,
+      scene.vectors[i * 3 + 1] ?? 0,
+      scene.vectors[i * 3 + 2] ?? 0,
+    ])
+    const point = project(view, sky.alt, sky.az)
+    if (point === null) continue
+    place(name.proper, point.x, point.y, starRadius(mag, scene.limit, zoom) + 5, palette.text, font)
+  }
+}
+
+/** The deep-sky objects bright enough to be worth a name. */
+function dsoNames(scene: Scene, place: Placer): void {
+  const { frame, view, palette, data } = scene
+  const font = `${palette.legendPx}px ${palette.ui}`
+  const ink = markInk(palette, 70, 45, palette.light ? 35 : 70, 0.9)
+  for (const dso of data.dsos) {
+    if ((dso.mag ?? 99) > 7) continue
+    const sky = frame.fromJ2000(dso.ra, dso.dec)
+    const point = project(view, sky.alt, sky.az)
+    if (point === null) continue
+    place(dso.name, point.x, point.y, 7, ink, font)
+  }
+}
+
+/** The constellations, over the middle of their own figure. */
+function constellationNames(scene: Scene, place: Placer): void {
+  const { frame, view, palette, data } = scene
+  const font = `${palette.legendPx}px ${palette.display}`
+  const ink = markInk(palette, 0, 25, palette.light ? 45 : 60, 0.8)
+  for (const constellation of data.constellations) {
+    // On the whole sky only the large ones: the small ones have no room for a name.
+    if (constellation.rank > 2 && view.mode === 'all') continue
+    const sky = frame.fromJ2000(constellation.ra, constellation.dec)
+    const point = project(view, sky.alt, sky.az)
+    if (point === null) continue
+    place(constellation.name.toUpperCase(), point.x, point.y, 0, ink, font)
+  }
+}
+
+/** For the pane's credit line, which the chart draws into its own corner. */
+export function credit(ctx: CanvasRenderingContext2D, scene: Scene, text: string): void {
+  const { palette, view } = scene
+  ctx.font = `${palette.legendPx}px ${palette.mono}`
+  ctx.fillStyle = palette.muted
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'bottom'
+  ctx.fillText(text, 6, view.height - 4)
+}

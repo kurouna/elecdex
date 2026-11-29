@@ -37,6 +37,7 @@ import OrbitWidget from './orbit/OrbitWidget.svelte'
 import QuakesWidget from './quakes/QuakesWidget.svelte'
 import { registerBuiltin } from './registry.ts'
 import RssWidget from './rss/RssWidget.svelte'
+import SkyWidget from './sky/SkyWidget.svelte'
 import TerminalWidget from './terminal/TerminalWidget.svelte'
 import TimerWidget from './timer/TimerWidget.svelte'
 import TodoWidget from './todo/TodoWidget.svelte'
@@ -439,6 +440,18 @@ registerBuiltin({
     'The ISS and Tiangong over a world map with the night side, time zones and world clocks; Starlink on request. Orbital elements from CelesTrak.',
   component: OrbitWidget,
   minSize: { w: 320, h: 200 },
+  multiple: true,
+  zoom: 'full',
+  popup: true,
+})
+
+registerBuiltin({
+  id: 'sky',
+  title: 'sky',
+  description:
+    'The sky over a place you choose, as a chart: every naked-eye star where it stands now, the constellations, the Milky Way and the deep sky. Worked out in the page from a bundled catalogue (HYG).',
+  component: SkyWidget,
+  minSize: { w: 320, h: 260 },
   multiple: true,
   zoom: 'full',
   popup: true,

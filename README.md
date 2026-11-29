@@ -52,6 +52,8 @@ is built on Electron 45, Svelte 5 and TypeScript 7, and is released under the GP
   and Ethernet diagnostics - read without a process per reading on Windows.
 - **The world**: weather (JMA, NWS, MET Norway), markets, RSS, earthquakes and tsunamis, satellites
   computed locally (SGP4), a globe of connections placed with a bundled GeoIP database.
+| Star catalogue (SKY) | [HYG database](https://codeberg.org/astronexus/hyg) v4.4 by David Nash | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The bundled `stars.bin` and `names.json` (made by `npm run gen:sky`) are under CC BY-SA 4.0 too; credited in the pane, with `data/LICENSE-HYG.txt` beside them |
+| Constellations, Milky Way and deep sky (SKY) | [d3-celestial](https://github.com/ofrohn/d3-celestial) data by Olaf Frohn | BSD-3-Clause; bundled as `lines.json`, `mw.json` and `dsos.json`, credited in the pane |
 - **Work and AI**: Git (read, FETCH/PULL/PUSH), Docker, Log Watch, Claude Code sessions, an AWS
   account and GitHub read through their own CLIs, AI chat over
   any OpenAI-compatible or Anthropic endpoint with keys kept encrypted by the OS; translation with

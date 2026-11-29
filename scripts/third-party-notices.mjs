@@ -157,6 +157,19 @@ export const DATA_SOURCES = [
     credit: '© OpenStreetMap contributors. https://github.com/evansiroky/timezone-boundary-builder',
   },
   {
+    name: 'HYG database',
+    use: "the SKY pane's star catalogue: every star to magnitude 6.5, with its proper motion and colour (src/renderer/widgets/sky/data/stars.bin and names.json, made from HYG v4.4; data/LICENSE-HYG.txt beside them)",
+    licence:
+      'Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/. The two files derived from it are under the CC BY-SA 4.0 too.',
+    credit: 'HYG database by David Nash, https://codeberg.org/astronexus/hyg',
+  },
+  {
+    name: 'd3-celestial',
+    use: "the SKY pane's constellation figures, Milky Way isophotes and deep-sky objects (src/renderer/widgets/sky/data/lines.json, mw.json, dsos.json; its licence is in data/LICENSE-D3-CELESTIAL.txt)",
+    licence: 'BSD 3-Clause',
+    credit: 'Copyright (c) 2015, Olaf Frohn. https://github.com/ofrohn/d3-celestial',
+  },
+  {
     name: 'NRO delegated statistics (IP geolocation)',
     use: 'placing connections by country, from @ip-location-db/geo-whois-asn-country-mmdb (its NRO_LICENSE is below)',
     licence:

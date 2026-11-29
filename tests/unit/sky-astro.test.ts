@@ -3,10 +3,13 @@ import { describe, expect, it } from 'vitest'
 import {
   airmass,
   altAzOf,
+  altAzOfVector,
+  compose,
   eqToGal,
   fromVector,
   galToEq,
   gmstDegrees,
+  horizonMatrix,
   hourAngle,
   julianDay,
   lstDegrees,
@@ -226,5 +229,39 @@ describe('the catalogue carried to now', () => {
     // Along the line of sight it moves nothing: only the across part counts.
     const along = withAberration(star, [0, 0, 0.0172])
     expect(separation(fromVector(star), fromVector(along)) * 3600).toBeCloseTo(0, 5)
+  })
+})
+
+describe('the whole turn to the horizon as one matrix', () => {
+  it('says what the trigonometry says, for any star and any latitude', () => {
+    // The chart turns nine thousand stars a frame: the sines of the latitude and the sidereal
+    // time are taken once, not nine thousand times. It must give the same answer.
+    for (const lat of [-80, -33.87, 0, 35.69, 78.2]) {
+      for (const lst of [0, 77.5, 190, 359]) {
+        const m = horizonMatrix(lst, lat)
+        for (const ra of [0, 45, 190, 300]) {
+          for (const dec of [-85, -20, 0, 35, 88]) {
+            const one = altAzOf(ra, dec, lst, lat)
+            const many = altAzOfVector(rotate(m, toVector(ra, dec)))
+            expect(many.alt).toBeCloseTo(one.alt, 9)
+            // At the zenith the azimuth is undefined and the two may disagree; everywhere
+            // else they must not.
+            if (Math.abs(one.alt) < 89.9) expect(many.az).toBeCloseTo(one.az, 7)
+          }
+        }
+      }
+    }
+  })
+
+  it('composes with the rotation to the equinox of date', () => {
+    const lst = 123.4
+    const lat = 35.69
+    const toDate = precessionMatrix(julianDay(new Date('2026-11-29T00:00:00Z')))
+    const whole = compose(horizonMatrix(lst, lat), toDate)
+    const star = toVector(101.287155, -16.716116)
+    const stepByStep = altAzOfVector(rotate(horizonMatrix(lst, lat), rotate(toDate, star)))
+    const inOne = altAzOfVector(rotate(whole, star))
+    expect(inOne.alt).toBeCloseTo(stepByStep.alt, 9)
+    expect(inOne.az).toBeCloseTo(stepByStep.az, 9)
   })
 })

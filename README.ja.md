@@ -41,6 +41,8 @@ elecdex は、組み込みの 43 種のペインを分割とタブで 1 つの�
 - **ペイン**: 組み込みのペイン 43 種と Web ペイン（Browser、YouTube、X）を、状態が保存される分割とタブのツリー構造で並べます。レイアウトのプリセット 11 個、保存したレイアウト、アクションパレット。
 - **システムとネットワーク**: CPU、メモリ、GPU、ディスク、プロセス、プログラムごとの TCP ソケット、Wi-Fi とイーサネットの診断。Windows では読み取りのたびにプロセスを起動しません（常駐する 1 つのサンプラーが読みます）。
 - **外の世界**: 天気（気象庁、NWS、MET Norway）、マーケット、RSS、地震と津波、手元で計算する衛星（SGP4）、通信先の国を同梱の GeoIP データベースで調べて示す地球儀。
+| 星表（SKY） | [HYG データベース](https://codeberg.org/astronexus/hyg) v4.4、David Nash 氏による | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。同梱の `stars.bin` と `names.json`（`npm run gen:sky` で生成）も CC BY-SA 4.0 です。ペイン内に出典を表示し、`data/LICENSE-HYG.txt` を同じ場所に置いています |
+| 星座線・天の川・星雲星団（SKY） | [d3-celestial](https://github.com/ofrohn/d3-celestial) のデータ、Olaf Frohn 氏による | BSD-3-Clause。`lines.json`・`mw.json`・`dsos.json` として同梱し、ペイン内に出典を表示 |
 - **仕事と AI**: Git（読み取りと FETCH/PULL/PUSH）、Docker、Log Watch、Claude Code のセッション、それぞれの CLI を通して読む AWS のアカウントと GitHub、OpenAI 互換または Anthropic の API への AI チャット（鍵は OS で暗号化して保存）、この PC で動かす PLaMo 3 Translate での翻訳。
 - **デスクとメディア**: メモ、タスク、タイマー、クリップボード、カレンダー、電卓。音のスペクトラム、ミキサー、再生中の曲（Now Playing）。
 - **独自の機械**: CHIP-8 のエミュレータと、オリジナルの 16 ビットのポケコン ELEC-16（BASIC、ゲーム機のモデル、関数電卓）。

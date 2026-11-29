@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { fromVector, separation, withProperMotion } from '../../src/renderer/widgets/sky/astro.js'
 import {
   type Catalogue,
   countTo,
   designation,
   readCatalogue,
   readNames,
+  starVectors,
 } from '../../src/renderer/widgets/sky/catalogue.js'
 
 /**
@@ -137,6 +139,48 @@ describe('the magnitude limit on a float', () => {
       expect(countTo(stars, limit), `limit ${limit}`).toBe(plain)
       const last = stars.mag[countTo(stars, limit) - 1] ?? 0
       expect(last).toBeLessThan(limit + 0.005)
+    }
+  })
+})
+
+describe('the catalogue as vectors', () => {
+  it('carries every star by its own proper motion', () => {
+    const vectors = starVectors(stars, 26)
+    expect(vectors).toHaveLength(stars.count * 3)
+    // Sirius, which moves 1.34 arcseconds a year: 35 arcseconds in 26 years.
+    const moved = fromVector([vectors[0] ?? 0, vectors[1] ?? 0, vectors[2] ?? 0])
+    const still = {
+      ra: ((stars.ra[0] ?? 0) * 180) / Math.PI,
+      dec: ((stars.dec[0] ?? 0) * 180) / Math.PI,
+    }
+    expect(separation(still, moved) * 3600).toBeCloseTo(35, 0)
+    // And every one of them is still a direction.
+    for (let i = 0; i < stars.count; i++) {
+      const length = Math.hypot(
+        vectors[i * 3] ?? 0,
+        vectors[i * 3 + 1] ?? 0,
+        vectors[i * 3 + 2] ?? 0,
+      )
+      expect(Math.abs(length - 1)).toBeLessThan(0.001)
+    }
+  })
+
+  it('agrees with the one-star arithmetic, at the pole too', () => {
+    const vectors = starVectors(stars, 26)
+    for (const index of [0, 47, 2070, 8103, stars.count - 1]) {
+      const one = withProperMotion(
+        ((stars.ra[index] ?? 0) * 180) / Math.PI,
+        ((stars.dec[index] ?? 0) * 180) / Math.PI,
+        stars.pmRa[index] ?? 0,
+        stars.pmDec[index] ?? 0,
+        26,
+      )
+      const many: [number, number, number] = [
+        vectors[index * 3] ?? 0,
+        vectors[index * 3 + 1] ?? 0,
+        vectors[index * 3 + 2] ?? 0,
+      ]
+      expect(separation(fromVector(one), fromVector(many)) * 3600).toBeLessThan(0.01)
     }
   })
 })
