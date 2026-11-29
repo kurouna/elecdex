@@ -136,7 +136,8 @@ button, input, select { font: inherit; color: inherit; }
 .body { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--panel-rule); }
 .chart { position: relative; flex: 1; min-width: 0; overflow: hidden; }
 .chart canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
-.chart .credits { position: absolute; left: 0.4rem; bottom: 0.3rem; font-size: var(--step--2); letter-spacing: 0.04em; color: var(--text-muted); opacity: 0.75; pointer-events: none; }
+/* The attribution must stay readable over a daylight sky, so it keeps its own ground. */
+.chart .credits { position: absolute; left: 0.4rem; bottom: 0.3rem; font-size: var(--step--2); letter-spacing: 0.04em; color: var(--text-muted); background: color-mix(in srgb, var(--surface-1) 72%, transparent); padding: 0 0.25rem; pointer-events: none; }
 .chart .fov { position: absolute; right: 0.4rem; bottom: 0.3rem; font-family: var(--font-mono); font-size: var(--step--2); color: var(--text-muted); pointer-events: none; }
 .chart .daymark { position: absolute; right: 0.4rem; top: 0.4rem; font-size: var(--step--2); letter-spacing: var(--tracking-wide); text-transform: uppercase; border: 1px solid var(--warn); color: var(--warn); padding: 0 0.35rem; pointer-events: none; }
 .chart .daymark.none { display: none; }
@@ -149,6 +150,7 @@ button, input, select { font: inherit; color: inherit; }
 .card::after { right: -1px; bottom: -1px; border-width: 0 1px 1px 0; }
 .card h4 { margin: 0 0 0.1rem; font-family: var(--font-display); font-weight: 500; font-size: var(--step-0); letter-spacing: 0.03em; color: var(--accent-strong); }
 .card .kind { font-size: var(--step--2); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.25rem; }
+.card .sep { font-size: var(--step--2); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--accent-strong); border-top: 1px solid var(--panel-rule); border-bottom: 1px solid var(--panel-rule); padding: 0.15rem 0; margin-bottom: 0.25rem; }
 .card dl { display: grid; grid-template-columns: auto 1fr; gap: 0.05rem 0.6rem; margin: 0; font-size: var(--step--2); }
 .card dt { letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--text-muted); }
 .card dd { margin: 0; font-family: var(--font-mono); text-align: right; }
@@ -192,7 +194,11 @@ button, input, select { font: inherit; color: inherit; }
 .foot button:hover { color: var(--accent); border-color: var(--accent); }
 .foot button.on { background: var(--accent); color: var(--text-inverse); border-color: var(--accent); }
 .foot input[type="range"] { flex: 1; min-width: 4rem; accent-color: var(--accent); }
-.foot .read { font-family: var(--font-mono); letter-spacing: 0; text-transform: none; color: var(--text); }
+.foot .read { font-family: var(--font-mono); letter-spacing: 0; text-transform: none; color: var(--text); white-space: nowrap; }
+/* The pointer's reading keeps its own width, so the slider does not move under the cursor. */
+.foot #ptr { width: 17.5rem; flex: none; color: var(--accent-strong); overflow: hidden; }
+.pane.narrow .foot #ptr, .pane.medium .foot #ptr { display: none; }
+.pane.narrow .foot .read { font-size: var(--step--2); }
 
 /* ---------- narrow: the side panel becomes a strip under the chart ---------- */
 .pane.narrow .body { flex-direction: column; }
@@ -245,12 +251,12 @@ button, input, select { font: inherit; color: inherit; }
       <button class="tg" data-tg="lines" aria-pressed="true">LINES</button>
       <button class="tg" data-tg="names" aria-pressed="true">NAMES</button>
       <button class="tg" data-tg="mw" aria-pressed="true">MILKY WAY</button>
-      <button class="tg" data-tg="grid" aria-pressed="true">GRID</button>
+      <button class="tg" id="gridbtn" aria-pressed="true">GRID · ALT-AZ</button>
       <button class="tg wide" data-tg="ecl">ECLIPTIC</button>
       <button class="tg wide" data-tg="dso" aria-pressed="true">DEEP SKY</button>
     </div>
     <div class="spacer"></div>
-    <div class="magbox"><span>mag</span><input id="mag" type="range" min="3.5" max="6.5" step="0.5" value="6"><b id="magv">6.0</b></div>
+    <div class="magbox"><span>mag</span><input id="mag" type="range" min="3.5" max="6.5" step="0.5" value="6.5"><b id="magv">6.5</b></div>
     <button class="settings-toggle" title="settings" aria-label="settings">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2">
         <path d="M1 4h14M1 8h14M1 12h14"/><circle cx="5.5" cy="4" r="1.6" fill="var(--surface-1)"/><circle cx="10.5" cy="8" r="1.6" fill="var(--surface-1)"/><circle cx="6.5" cy="12" r="1.6" fill="var(--surface-1)"/>
@@ -297,6 +303,7 @@ button, input, select { font: inherit; color: inherit; }
     <button data-step="600">+10m</button>
     <button data-step="3600">+1h</button>
     <input id="tslide" type="range" min="-720" max="720" step="5" value="0" aria-label="time offset in minutes">
+    <span class="read" id="ptr"></span>
     <span class="read" id="footread"></span>
   </div>
 </div>
@@ -304,9 +311,18 @@ button, input, select { font: inherit; color: inherit; }
 <p class="note">
   <b>SKY ペインのモック。</b>elecdex のコードは使わず、ライブラリも使わず、このファイルだけで動く。太陽・月・惑星は
   平均軌道要素から、恒星はこのファイルに書いた表から、いまの時刻・観測地で計算して描いている（本物のペインは HYG
-  カタログ全体を積む。<code>docs/sky.md</code>）。<b>恒星は約 330 個</b>（6 等までの明るい星と、主な星座の星）＋
-  天の川の星雲状の星粒は手続き的な作り物。星座線は 40 星座ぶん。<b>ドラッグで視野を動かし、ホイールで拡大</b>、
-  星をクリックすると詳細カード。下の帯で時刻を動かせる。ライトテーマでは白地・黒星の反転星図になる。
+  カタログ全体を積む。<code>docs/sky.md</code>）。<b>恒星は約 330 個</b>（6.5 等までの明るい星と、主な星座の星）＋
+  天の川の星雲状の星粒は手続き的な作り物。星座線は 50 星座ぶん。
+  <br>
+  <b>厳密さ:</b> 恒星は J2000 から<b>歳差</b>で元期に引き直し（2026 年で 0.36°）、月は地心ではなく<b>地上の観測者から
+  見た位置</b>（地平視差は最大 1.0°＝満月 2 個ぶん）、すべての天体に<b>大気差</b>（地平線で 0.57°）を足している。
+  カードには<b>南中時刻・高度・airmass</b>と、<b>どの座標系の数字か</b>（of date / J2000）を出す。
+  章動・年周光行差（20.5″）・固有運動はモックでは省いた（本物のペインは astronomy-engine で全部入れる。
+  <code>docs/sky.md</code> §4）。
+  <br>
+  <b>操作:</b> VIEW でドラッグ／ホイール、クリックで詳細カード、<b>Shift+クリックで 2 つめを選ぶと離角</b>、
+  ポインタを動かすと足元に高度・方位・赤経赤緯、GRID ボタンで地平座標 ↔ 赤道座標 ↔ なし、下の帯で時刻（±12 時間）。
+  ライトテーマでは白地・黒星の反転星図になる。
 </p>
 
 <script>
@@ -466,6 +482,91 @@ function planetAt(name, jd) {
   const i = Math.acos(Math.max(-1, Math.min(1, cosPhase))) * DEG;
   const mag = PLANET_ELEMENTS[name][12] + 5 * Math.log10(Math.max(p.r * dist, 1e-6)) + phaseTerm(name, i);
   return { ...eq, dist, r: p.r, mag, phase: (1 + cosPhase) / 2 };
+}
+
+/**
+ * Precession from J2000 to the equator and equinox of date (IAU 1976 angles, Meeus 21.2).
+ * Built once a frame as a matrix and applied to every catalogue position: 26 years is
+ * 0.36 degrees, half a Moon's width, so a chart that skips this is simply wrong.
+ * The pane does the same through astronomy-engine's Rotation_EQJ_EQD, which adds nutation.
+ */
+function precessionMatrix(jd) {
+  const t = (jd - 2451545.0) / 36525;
+  const sec = 1 / 3600;
+  const zeta = (2306.2181 * t + 0.30188 * t * t + 0.017998 * t * t * t) * sec;
+  const z = (2306.2181 * t + 1.09468 * t * t + 0.018203 * t * t * t) * sec;
+  const theta = (2004.3109 * t - 0.42665 * t * t - 0.041833 * t * t * t) * sec;
+  const cz = cos(zeta), sz = sin(zeta), cZ = cos(z), sZ = sin(z), ct = cos(theta), st = sin(theta);
+  return [
+    [cz * ct * cZ - sz * sZ, -sz * ct * cZ - cz * sZ, -st * cZ],
+    [cz * ct * sZ + sz * cZ, -sz * ct * sZ + cz * cZ, -st * sZ],
+    [cz * st, -sz * st, ct],
+  ];
+}
+
+/** A J2000 right ascension and declination through that matrix. */
+function precess(matrix, raH, dec) {
+  const ra = raH * 15;
+  const v = [cos(dec) * cos(ra), cos(dec) * sin(ra), sin(dec)];
+  const x = matrix[0][0] * v[0] + matrix[0][1] * v[1] + matrix[0][2] * v[2];
+  const y = matrix[1][0] * v[0] + matrix[1][1] * v[1] + matrix[1][2] * v[2];
+  const zz = matrix[2][0] * v[0] + matrix[2][1] * v[1] + matrix[2][2] * v[2];
+  return { ra: norm360(Math.atan2(y, x) * DEG) / 15, dec: Math.asin(Math.max(-1, Math.min(1, zz))) * DEG };
+}
+
+/**
+ * The Moon seen from the ground rather than from the centre of the Earth. The horizontal
+ * parallax reaches 1.0 degrees - two Moons - so this is the difference between a chart that
+ * puts the Moon where it is and one that does not.
+ */
+function topocentric(raH, dec, distKm, lst, lat, heightM) {
+  const phi = lat * RAD;
+  const u = Math.atan(0.99664719 * Math.tan(phi));
+  const rhoSin = 0.99664719 * Math.sin(u) + (heightM / 6378140) * Math.sin(phi);
+  const rhoCos = Math.cos(u) + (heightM / 6378140) * Math.cos(phi);
+  const re = 6378.14;
+  const ra = raH * 15;
+  const g = [distKm * cos(dec) * cos(ra), distKm * cos(dec) * sin(ra), distKm * sin(dec)];
+  const o = [re * rhoCos * cos(lst), re * rhoCos * sin(lst), re * rhoSin];
+  const d = [g[0] - o[0], g[1] - o[1], g[2] - o[2]];
+  const dist = Math.hypot(d[0], d[1], d[2]);
+  return {
+    ra: norm360(Math.atan2(d[1], d[0]) * DEG) / 15,
+    dec: Math.asin(d[2] / dist) * DEG,
+    distKm: dist,
+  };
+}
+
+/**
+ * Atmospheric refraction in degrees, by Saemundsson's formula, which takes the TRUE altitude
+ * and gives what the air adds - the direction this chart needs. (Bennett's better-known
+ * formula goes the other way, from the apparent altitude, and using it here would put the
+ * Sun 5.5 arcminutes wrong at the horizon, a fifth of its own width.) Below the horizon the
+ * curve is continued rather than cut, so nothing jumps as it rises. 10 C, 1010 hPa.
+ */
+function refraction(alt) {
+  if (alt > 89.9) return 0;
+  const h = Math.max(alt, -1.9);
+  return 1.02 / Math.tan((h + 10.3 / (h + 5.11)) * RAD) / 60;
+}
+
+/** How much air the light came through (Kasten-Young), for the planning figures. */
+function airmass(altApparent) {
+  if (altApparent <= 0) return Number.POSITIVE_INFINITY;
+  return 1 / (sin(altApparent) + 0.50572 * (altApparent + 6.07995) ** -1.6364);
+}
+
+/** Alt-az back to right ascension and declination: the pointer's readout uses it. */
+function raDecFromAltAz(alt, az, lst, lat) {
+  const dec = Math.asin(sin(alt) * sin(lat) + cos(alt) * cos(lat) * cos(az)) * DEG;
+  const h = Math.atan2(-sin(az) * cos(alt), sin(alt) * cos(lat) - cos(alt) * sin(lat) * cos(az)) * DEG;
+  return { ra: norm360(lst - h) / 15, dec };
+}
+
+/** The angle between two points on the sky, by the spherical law of cosines. */
+function separation(a, b) {
+  const d = sin(a.dec) * sin(b.dec) + cos(a.dec) * cos(b.dec) * cos((a.ra - b.ra) * 15);
+  return Math.acos(Math.max(-1, Math.min(1, d))) * DEG;
 }
 
 /** Galactic to equatorial (J2000): the Milky Way is drawn around the galactic equator. */
@@ -1024,11 +1125,13 @@ const state = {
   alt0: 30,
   az0: 180,
   fov: 100,
-  limit: 6,
+  limit: 6.5,
   offsetMin: 0,
   live: true,
-  show: { lines: true, names: true, mw: true, grid: true, ecl: false, dso: true },
+  grid: 'horizon',
+  show: { lines: true, names: true, mw: true, ecl: false, dso: true },
   picked: null,
+  picked2: null,
 };
 
 const el = (id) => document.getElementById(id);
@@ -1058,12 +1161,31 @@ function readTheme() {
     ui: cs.getPropertyValue('--font-ui').trim() || 'sans-serif',
     display: cs.getPropertyValue('--font-display').trim() || 'sans-serif',
     mono: cs.getPropertyValue('--font-mono').trim() || 'monospace',
+    // Type on the canvas comes from the same steps as the rest of the pane, in CSS pixels:
+    // labels at --step--2, names at --step--1. Nothing on screen may be smaller than those.
+    stepSmall: remPx(cs, '--step--2', 10),
+    stepText: remPx(cs, '--step--1', 12),
   };
+}
+/** A step token in CSS pixels (the tokens are in rem, and the root size follows the window). */
+function remPx(cs, name, fallback) {
+  const rem = Number.parseFloat(cs.getPropertyValue(name));
+  const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  return Number.isFinite(rem) ? rem * root : fallback;
 }
 let TH = readTheme();
 
 /** The moment the chart is drawn for. */
 const momentNow = () => new Date(Date.now() + state.offsetMin * 60000);
+
+/**
+ * Where a position of date stands over the observer, as the eye sees it: the air lifts
+ * everything near the horizon by up to 0.57 degrees, so the chart lifts it too.
+ */
+function appAltAz(raH, dec, lst, lat) {
+  const aa = altAz(raH, dec, lst, lat);
+  return { alt: aa.alt + refraction(aa.alt), az: aa.az, geometric: aa.alt };
+}
 
 /* ---------- the projection ---------- */
 let proj = { cx: 0, cy: 0, r: 0, scale: 0 };
@@ -1074,6 +1196,29 @@ function layout() {
   proj.cy = H / 2;
   proj.r = Math.min(W, H) / 2 - pad - (state.mode === 'all' ? 12 : 0);
   proj.scale = Math.max(W, H) / 2 / (2 * Math.tan((state.fov / 4) * RAD));
+}
+
+/** The canvas back to alt-az: the pointer's readout and the picking use it. */
+function unproject(x, y) {
+  if (state.mode === 'all') {
+    const dx = x - proj.cx, dy = y - proj.cy;
+    const r = Math.hypot(dx, dy);
+    if (r > proj.r) return null;
+    return { alt: 90 - (r / proj.r) * 90, az: norm360(Math.atan2(-dx, -dy) * DEG) };
+  }
+  const sx = (x - proj.cx) / proj.scale;
+  const sy = (proj.cy - y) / proj.scale;
+  const rho = Math.hypot(sx, sy);
+  const c = 2 * Math.atan(rho / 2);
+  const y1 = rho === 0 ? 1 : Math.cos(c);
+  const x1 = rho === 0 ? 0 : Math.sin(c) * (sx / rho);
+  const z1 = rho === 0 ? 0 : Math.sin(c) * (sy / rho);
+  const yy = y1 * cos(state.alt0) - z1 * sin(state.alt0);
+  const zz = y1 * sin(state.alt0) + z1 * cos(state.alt0);
+  return {
+    alt: Math.asin(Math.max(-1, Math.min(1, zz))) * DEG,
+    az: norm360(state.az0 + Math.atan2(x1, yy) * DEG),
+  };
 }
 
 /** Alt-az to the canvas, or null when it is not on this screen. */
@@ -1109,6 +1254,20 @@ function bvRgb(bv) {
   const t = Math.max(0, Math.min(1, (bv - a[0]) / (b[0] - a[0] || 1)));
   return [0, 1, 2].map((i) => Math.round(a[1][i] + (b[1][i] - a[1][i]) * t));
 }
+/**
+ * A colour for one of the chart's own marks (the frames, the deep-sky symbols). On a themed
+ * sky it is a turn off the accent; on a monochrome theme (PAPER, and BLACK's near-black
+ * accent) turning the hue would invent colour the theme does not have, so those are told
+ * apart by lightness and by their dashes instead.
+ */
+function markInk(turn, sat, lightness, alpha) {
+  if (TH.s <= 8) {
+    const l = TH.light ? Math.min(72, 20 + lightness * 0.5) : Math.max(42, lightness);
+    return `hsl(${TH.h} 0% ${l}% / ${alpha})`;
+  }
+  return `hsl(${TH.h + turn} ${sat}% ${lightness}% / ${alpha})`;
+}
+
 /** A star's ink: its own colour on a dark sky, a dark version of it on a light one. */
 function starInk(bv, alpha) {
   const [r, g, b] = bvRgb(bv);
@@ -1122,9 +1281,11 @@ function skyPaint(sunAlt) {
   const night = Math.max(0, Math.min(1, (-sunAlt - 6) / 12)); // 1 when fully dark
   const day = Math.max(0, Math.min(1, (sunAlt + 2) / 8)); // 1 when the Sun is well up
   if (TH.light) {
-    // A printed chart: paper at night, a wash of daylight blue when the Sun is up.
+    // A printed chart: paper at night, a wash of daylight when the Sun is up. A monochrome
+    // theme stays monochrome - PAPER's sky greys instead of turning blue.
     const l = 100 - 7 * night - 3 * day;
-    return { fill: `hsl(${TH.h + (TH.s > 5 ? 0 : 205)} ${6 + 28 * day}% ${Math.min(100, l)}%)`, night, day };
+    const s = TH.s <= 8 ? 0 : 6 + 28 * day;
+    return { fill: `hsl(${TH.h} ${s}% ${Math.min(100, TH.s <= 8 ? l - 2 * day : l)}%)`, night, day };
   }
   const l = 2 + 26 * day + 2 * (1 - night) * (1 - day);
   const s = 10 + 34 * day;
@@ -1141,12 +1302,25 @@ function altitudeOf(kind, date, place) {
 }
 
 /**
+ * Midnight of the OBSERVER's day, not of the machine's. Reading London's sunrise off a day
+ * that began in Tokyo gives the wrong day's answer, which is a trap the pane must avoid too.
+ */
+function localMidnight(date, place) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: place.zone, hour12: false,
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(date);
+  const get = (type) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const secondsIntoDay = (get('hour') % 24) * 3600 + get('minute') * 60 + get('second');
+  return new Date(date.getTime() - secondsIntoDay * 1000);
+}
+
+/**
  * When a body crosses a height, searched by walking the day in four-minute steps and
  * closing in. The pane asks astronomy-engine for the same thing in one call.
  */
 function crossings(kind, date, place, h) {
-  const start = new Date(date);
-  start.setHours(0, 0, 0, 0);
+  const start = localMidnight(date, place);
   const out = { rise: null, set: null };
   let prev = altitudeOf(kind, start, place) - h;
   for (let m = 4; m <= 1440 + 240; m += 4) {
@@ -1170,6 +1344,23 @@ function refine(kind, at, place, h, m, start) {
   return new Date(start.getTime() + ((lo + hi) / 2) * 60000);
 }
 
+/**
+ * When a position next crosses the meridian, and how high it gets there - the two figures an
+ * observing plan is built from. Sidereal time runs 1.0027 times the clock.
+ */
+function transitOf(raH, dec, date, place) {
+  const lst = gmst(julian(date)) + place.lon;
+  // The NEXT crossing, never one already past, so the figure can be acted on.
+  const delta = norm360(raH * 15 - lst);
+  const hours = (delta / 360.98564736629) * 24;
+  const alt = 90 - Math.abs(place.lat - dec);
+  return {
+    at: new Date(date.getTime() + hours * 3600000),
+    // Apparent, like every other altitude on the card.
+    alt: alt + refraction(alt),
+  };
+}
+
 const PLACE = () => PLACES[state.place];
 const hhmm = (date) => date === null ? '--:--'
   : new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: PLACE().zone }).format(date);
@@ -1181,7 +1372,27 @@ function moonPhase(jd) {
   const moon = moonAt(jd);
   const elong = norm360(moon.lon - sun.lon);
   const lit = (1 - cos(elong)) / 2;
-  return { elong, lit, age: (elong / 360) * 29.530589, waxing: elong < 180 };
+  return { elong, lit, age: moonAge(jd, elong), waxing: elong < 180 };
+}
+
+/**
+ * The Moon's age is the time since the new Moon, not the elongation turned into days: the
+ * Moon runs fast at perigee and slow at apogee, so the two differ by up to half a day.
+ * Found by walking back to the last conjunction and closing in on it.
+ */
+function moonAge(jd, elong) {
+  let lo = jd - (elong / 360) * 29.530589 - 1.5;
+  let hi = jd;
+  const diff = (at) => {
+    const d = norm360(moonAt(at).lon - sunAt(at).lon);
+    return d > 180 ? d - 360 : d;
+  };
+  if (diff(lo) > 0) lo -= 1.5;
+  for (let i = 0; i < 24 && hi - lo > 1e-4; i++) {
+    const mid = (lo + hi) / 2;
+    if (diff(mid) < 0) lo = mid; else hi = mid;
+  }
+  return jd - (lo + hi) / 2;
 }
 
 /* ====================================================================================
@@ -1197,8 +1408,11 @@ function labelFits(x, y, w, h) {
 }
 function drawLabel(text, x, y, font, colour, align) {
   ctx.font = font;
-  const w = ctx.measureText(text).width;
-  const h = 11;
+  const measured = ctx.measureText(text);
+  const w = measured.width;
+  // The room a label takes is measured, not assumed: the fonts come from the type steps and
+  // the steps follow the window.
+  const h = (measured.actualBoundingBoxAscent || TH.stepText) + 2;
   const lx = align === 'center' ? x - w / 2 : x;
   // A label that would be cut by the chart's edge is left out rather than shown in halves.
   if (state.mode === 'all') {
@@ -1223,11 +1437,13 @@ function drawAllLabels(groups) {
   clipToSky();
   const ink = {
     star: TH.light ? '#1c1f26' : TH.text,
-    dso: `hsl(${TH.h + 40} 45% ${TH.light ? 35 : 62}%)`,
+    dso: markInk(40, 45, TH.light ? 35 : 62, 1),
     con: TH.accent,
     body: null,
   };
-  const font = { star: `500 10.5px ${TH.ui}`, dso: `400 10px ${TH.ui}`, con: `500 11px ${TH.display}`, body: `500 10.5px ${TH.ui}` };
+  const small = `${TH.stepSmall.toFixed(1)}px`;
+  const text = `${TH.stepText.toFixed(1)}px`;
+  const font = { star: `500 ${text} ${TH.ui}`, dso: `400 ${small} ${TH.ui}`, con: `500 ${text} ${TH.display}`, body: `500 ${text} ${TH.ui}` };
   for (const group of groups) {
     for (const l of group) {
       ctx.save();
@@ -1239,6 +1455,8 @@ function drawAllLabels(groups) {
   ctx.restore();
 }
 
+/** The frame every drawn position is carried into, set once a frame by render(). */
+let PRECM = null;
 let skyPaintFill = '#05080d';
 function drawSky(sun) {
   const paint = skyPaint(sun.altAz.alt);
@@ -1281,7 +1499,7 @@ function drawMilkyWay(ctx2, lst, lat, night) {
   const strength = night * (TH.light ? 0.5 : 1);
   ctx.globalCompositeOperation = TH.light ? 'multiply' : 'lighter';
   for (const g of FIELD.glow) {
-    const aa = altAz(g.ra, g.dec, lst, lat);
+    const aa = appAltAz(g._raD ?? g.ra, g._decD ?? g.dec, lst, lat);
     if (aa.alt < -5) continue;
     const p = project(aa.alt, aa.az);
     if (!p) continue;
@@ -1297,7 +1515,7 @@ function drawMilkyWay(ctx2, lst, lat, night) {
   }
   ctx.globalCompositeOperation = 'source-over';
   for (const c of FIELD.cloud) {
-    const aa = altAz(c.ra, c.dec, lst, lat);
+    const aa = appAltAz(c._raD ?? c.ra, c._decD ?? c.dec, lst, lat);
     if (aa.alt < 0) continue;
     const p = project(aa.alt, aa.az);
     if (!p) continue;
@@ -1312,8 +1530,11 @@ function drawGrid(lst, lat) {
   ctx.save();
   clipToSky();
   ctx.lineWidth = 1;
-  if (state.show.grid) {
-    ctx.strokeStyle = `hsl(${TH.h} ${TH.s}% ${TH.l}% / ${TH.light ? 0.22 : 0.14})`;
+  // The great circles are fixed in space, so they are carried into the frame of date too.
+  const toDate = (e) => (PRECM ? precess(PRECM, e.ra, e.dec) : e);
+  const faint = `hsl(${TH.h} ${TH.s}% ${TH.l}% / ${TH.light ? 0.22 : 0.14})`;
+  if (state.grid === 'horizon') {
+    ctx.strokeStyle = faint;
     // Rings of equal height, and lines of equal bearing.
     for (const alt of [0, 15, 30, 45, 60, 75]) {
       ctx.beginPath();
@@ -1335,22 +1556,61 @@ function drawGrid(lst, lat) {
       }
       ctx.stroke();
     }
+  } else if (state.grid === 'equatorial') {
+    // Circles of equal declination and hour circles: the frame the catalogue is in.
+    const trace = (points) => {
+      ctx.beginPath();
+      let on = false;
+      for (const [ra, dec] of points) {
+        const aa = appAltAz(ra, dec, lst, lat);
+        const p = aa.alt < -0.5 ? null : project(aa.alt, aa.az);
+        if (!p) { on = false; continue; }
+        if (on) ctx.lineTo(p.x, p.y); else { ctx.moveTo(p.x, p.y); on = true; }
+      }
+      ctx.stroke();
+    };
+    for (const dec of [-75, -60, -45, -30, -15, 0, 15, 30, 45, 60, 75]) {
+      ctx.strokeStyle = dec === 0 ? `hsl(${TH.h} ${TH.s + 20}% ${TH.light ? 40 : 62}% / 0.4)` : faint;
+      ctx.lineWidth = dec === 0 ? 1.2 : 1;
+      const row = [];
+      for (let ra = 0; ra <= 24.001; ra += 0.1) row.push([ra, dec]);
+      trace(row);
+    }
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = faint;
+    for (let ra = 0; ra < 24; ra += 2) {
+      const col = [];
+      for (let dec = -88; dec <= 88; dec += 2) col.push([ra, dec]);
+      trace(col);
+    }
   }
   // The ecliptic: where the Sun, the Moon and the planets are always found.
   if (state.show.ecl) {
-    ctx.strokeStyle = `hsl(${TH.h + 30} 60% ${TH.light ? 45 : 60}% / 0.55)`;
+    ctx.strokeStyle = markInk(30, 60, TH.light ? 45 : 60, 0.55);
     ctx.setLineDash([5, 4]);
     ctx.beginPath();
     let on = false;
     for (let lon = 0; lon <= 360.001; lon += 2) {
-      const eq = eclToEq(lon, 0);
-      const aa = altAz(eq.ra, eq.dec, lst, lat);
+      const eq = toDate(eclToEq(lon, 0));
+      const aa = appAltAz(eq.ra, eq.dec, lst, lat);
       const p = aa.alt < -1 ? null : project(aa.alt, aa.az);
       if (!p) { on = false; continue; }
       if (on) ctx.lineTo(p.x, p.y); else { ctx.moveTo(p.x, p.y); on = true; }
     }
     ctx.stroke();
     ctx.setLineDash([]);
+    // The galactic equator with it: the third frame a chart is read in.
+    ctx.strokeStyle = markInk(-40, 45, TH.light ? 52 : 50, 0.45);
+    ctx.beginPath();
+    on = false;
+    for (let l = 0; l <= 360.001; l += 2) {
+      const eq = toDate(galToEq(l, 0));
+      const aa = appAltAz(eq.ra, eq.dec, lst, lat);
+      const p = aa.alt < -1 ? null : project(aa.alt, aa.az);
+      if (!p) { on = false; continue; }
+      if (on) ctx.lineTo(p.x, p.y); else { ctx.moveTo(p.x, p.y); on = true; }
+    }
+    ctx.stroke();
   }
   ctx.restore();
 }
@@ -1360,25 +1620,48 @@ function drawFigures(lst, lat) {
   ctx.save();
   clipToSky();
   ctx.lineWidth = 1;
-  ctx.strokeStyle = `hsl(${TH.h} ${Math.max(20, TH.s)}% ${TH.light ? 38 : 62}% / ${TH.light ? 0.4 : 0.34})`;
+  ctx.strokeStyle = `hsl(${TH.h} ${TH.s}% ${TH.light ? 38 : 66}% / ${TH.light ? 0.45 : 0.4})`;
   const centroids = {};
+  // A line with one end under the horizon is cut at the horizon, not thrown away: a figure
+  // half risen should be drawn half risen.
+  const toHorizon = (inside, outside) => {
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 12; i++) {
+      const mid = (lo + hi) / 2;
+      const alt = inside.alt + (outside.alt - inside.alt) * mid;
+      if (alt > 0) lo = mid; else hi = mid;
+    }
+    const t = (lo + hi) / 2;
+    let delta = outside.az - inside.az;
+    if (delta > 180) delta -= 360;
+    if (delta < -180) delta += 360;
+    return project(Math.max(0, inside.alt + (outside.alt - inside.alt) * t), norm360(inside.az + delta * t));
+  };
   for (const con of Object.keys(LINE_CHAINS)) {
     let sx = 0, sy = 0, n = 0;
     for (const chain of LINE_CHAINS[con]) {
-      let prev = null;
+      let prevPoint = null, prevAa = null;
       for (const key of chain) {
         const star = STAR_BY_KEY.get(key);
-        if (!star) { prev = null; continue; }
-        const aa = altAz(star.ra, star.dec, lst, lat);
+        if (!star) { prevPoint = null; prevAa = null; continue; }
+        const aa = appAltAz(star._raD, star._decD, lst, lat);
         const p = aa.alt < 0 ? null : project(aa.alt, aa.az);
         if (p) { sx += p.x; sy += p.y; n++; }
-        if (p && prev) {
+        const from = p ?? (prevAa && prevAa.alt > 0 ? toHorizon(prevAa, aa) : null);
+        const to = prevPoint ?? (p && prevAa ? toHorizon(aa, prevAa) : null);
+        if (p && prevPoint) {
           ctx.beginPath();
-          ctx.moveTo(prev.x, prev.y);
+          ctx.moveTo(prevPoint.x, prevPoint.y);
           ctx.lineTo(p.x, p.y);
           ctx.stroke();
+        } else if (from && to) {
+          ctx.beginPath();
+          ctx.moveTo(to.x, to.y);
+          ctx.lineTo(from.x, from.y);
+          ctx.stroke();
         }
-        prev = p;
+        prevPoint = p;
+        prevAa = aa;
       }
     }
     if (n >= 3) centroids[con] = { x: sx / n, y: sy / n, n };
@@ -1398,13 +1681,14 @@ function drawDsos(lst, lat) {
   clipToSky();
   for (const d of DSOS) {
     if (d.mag > state.limit + 2.4) continue;
-    const aa = altAz(d.ra, d.dec, lst, lat);
+    const aa = appAltAz(d._raD, d._decD, lst, lat);
     if (aa.alt < 0) continue;
     const p = project(aa.alt, aa.az);
     if (!p) continue;
+    d._x = p.x; d._y = p.y; d._alt = aa.alt; d._az = aa.az;
     const size = (d.kind === 'gal' || d.kind === 'neb' ? 4.6 : 3.6) * (state.mode === 'all' ? 1 : Math.min(2.4, 70 / state.fov));
-    ctx.strokeStyle = `hsl(${TH.h + 40} 50% ${TH.light ? 40 : 66}% / 0.75)`;
-    ctx.fillStyle = `hsl(${TH.h + 40} 50% ${TH.light ? 40 : 66}% / 0.2)`;
+    ctx.strokeStyle = markInk(40, 50, TH.light ? 40 : 66, 0.75);
+    ctx.fillStyle = markInk(40, 50, TH.light ? 40 : 66, 0.2);
     ctx.lineWidth = 1;
     ctx.beginPath();
     if (d.kind === 'oc') {
@@ -1441,11 +1725,13 @@ function drawStars(lst, lat, night) {
   ctx.save();
   clipToSky();
   const zoom = state.mode === 'all' ? Math.min(1.25, proj.r / 300) : Math.min(2.6, 85 / state.fov);
-  const dayFade = 0.06 + 0.94 * night;
+  // In full daylight the naked eye keeps nothing fainter than about magnitude -4: the Sun,
+  // the Moon, and Venus at its best. The chart fades accordingly instead of leaving Vega up.
+  const dayFade = 0.02 + 0.98 * night;
   const named = [];
   for (const star of ALL_STARS) {
     if (star.mag > state.limit) continue;
-    const aa = altAz(star.ra, star.dec, lst, lat);
+    const aa = appAltAz(star._raD, star._decD, lst, lat);
     if (aa.alt < 0) continue;
     const p = project(aa.alt, aa.az);
     if (!p) continue;
@@ -1454,7 +1740,7 @@ function drawStars(lst, lat, night) {
     const seen = star.mag + extinction - 0.2;
     let vis = Math.max(0, Math.min(1, (state.limit + 0.4 - seen) / 1.6));
     // In daylight only the few that really can be seen are left, and faintly.
-    vis *= dayFade + (star.mag < 0 ? 0.3 * (1 - night) : 0);
+    vis *= dayFade + (star.mag < -0.5 ? 0.1 * (1 - night) : 0);
     if (vis <= 0.03) continue;
     const r = Math.max(0.45, (state.limit + 0.5 - seen) * 0.52 * zoom * (TH.light ? 1.08 : 1));
     // A halo is how a dark sky shows a bright star; a printed chart gives it a bigger dot.
@@ -1514,8 +1800,13 @@ function drawBodies(bodies) {
     if (!p) continue;
     b._x = p.x; b._y = p.y;
     const zoom = state.mode === 'all' ? 1 : Math.min(2.4, 80 / state.fov);
+    // Zoomed in, the Sun and the Moon are drawn at the size they really are - half a degree.
+    // A chart at a 12-degree field with a token-sized Moon reads as wrong to anyone who looks
+    // up. Zoomed out they keep a legible minimum instead of becoming a dot.
+    const trueDisc = (diameterDeg) =>
+      state.mode === 'view' ? (diameterDeg / state.fov) * (Math.max(W, H) / 2) : 0;
     if (b.kind === 'sun') {
-      const r = 7 * zoom;
+      const r = Math.max(7 * zoom, trueDisc(0.533));
       const gr = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 6);
       gr.addColorStop(0, `hsl(44 92% ${TH.light ? 58 : 72}% / 0.75)`);
       gr.addColorStop(1, 'transparent');
@@ -1527,7 +1818,7 @@ function drawBodies(bodies) {
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.arc(p.x, p.y, r + 3 * zoom, 0, Math.PI * 2); ctx.stroke();
     } else if (b.kind === 'moon') {
-      const r = 8 * zoom;
+      const r = Math.max(8 * zoom, trueDisc((b.semiDiameter * 2) / 60));
       const gr = ctx.createRadialGradient(p.x, p.y, r, p.x, p.y, r * 4.5);
       gr.addColorStop(0, `hsl(${TH.h} 25% ${TH.light ? 70 : 80}% / 0.28)`);
       gr.addColorStop(1, 'transparent');
@@ -1590,7 +1881,7 @@ function drawMoonDisc(c, x, y, r, phase, light) {
 
 /** The horizon, the ground and the bearings. */
 function drawHorizon() {
-  const ring = `hsl(${TH.h} ${Math.max(25, TH.s)}% ${TH.light ? 35 : 66}%)`;
+  const ring = `hsl(${TH.h} ${TH.s}% ${TH.light ? 30 : 70}%)`;
   ctx.lineWidth = 1;
   if (state.mode === 'all') {
     // Outside the circle is not sky: keep it the pane's own ground.
@@ -1612,7 +1903,7 @@ function drawHorizon() {
     ctx.moveTo(proj.cx, proj.cy - 4); ctx.lineTo(proj.cx, proj.cy + 4);
     ctx.stroke();
     const marks = [[0, 'N'], [45, 'NE'], [90, 'E'], [135, 'SE'], [180, 'S'], [225, 'SW'], [270, 'W'], [315, 'NW']];
-    ctx.font = `500 11px ${TH.display}`;
+    ctx.font = `500 ${TH.stepText.toFixed(1)}px ${TH.display}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const [az, name] of marks) {
@@ -1658,7 +1949,7 @@ function drawHorizon() {
   }
   ctx.restore();
   // The bearings along the horizon.
-  ctx.font = `500 11px ${TH.display}`;
+  ctx.font = `500 ${TH.stepText.toFixed(1)}px ${TH.display}`;
   ctx.textAlign = 'center';
   for (let az = 0; az < 360; az += 15) {
     const p = project(0, az);
@@ -1688,14 +1979,48 @@ function render() {
   layout();
   placedLabels.length = 0;
 
+  // Every catalogue position is carried from J2000 to the equinox of date, once a frame.
+  const matrix = precessionMatrix(jd);
+  PRECM = matrix;
+  for (const star of ALL_STARS) {
+    const q = precess(matrix, star.ra, star.dec);
+    star._raD = q.ra; star._decD = q.dec;
+  }
+  for (const d of DSOS) {
+    const q = precess(matrix, d.ra, d.dec);
+    d._raD = q.ra; d._decD = q.dec;
+  }
+  // The Milky Way is built from galactic coordinates referred to J2000, so it is carried
+  // forward with everything else: one frame for every mark on the chart.
+  for (const list of [FIELD.cloud, FIELD.glow]) {
+    for (const point of list) {
+      const q = precess(matrix, point.ra, point.dec);
+      point._raD = q.ra; point._decD = q.dec;
+    }
+  }
+
   const sun = sunAt(jd);
-  const sunBody = { kind: 'sun', name: 'Sun', label: 'SUN', ra: sun.ra, dec: sun.dec, mag: -26.7, altAz: altAz(sun.ra, sun.dec, lst, place.lat) };
-  const moon = moonAt(jd);
+  const sunBody = { kind: 'sun', name: 'Sun', label: 'SUN', ra: sun.ra, dec: sun.dec, mag: -26.7, altAz: appAltAz(sun.ra, sun.dec, lst, place.lat) };
+  const moonGeo = moonAt(jd);
   const phase = moonPhase(jd);
-  const moonBody = { kind: 'moon', name: 'Moon', label: 'MOON', ra: moon.ra, dec: moon.dec, mag: -12.7 + 1.5, phase, distKm: moon.distKm, altAz: altAz(moon.ra, moon.dec, lst, place.lat) };
+  // The Moon from the ground, not from the centre of the Earth: up to a degree apart.
+  const moon = topocentric(moonGeo.ra, moonGeo.dec, moonGeo.distKm, lst, place.lat, place.heightM ?? 0);
+  const moonBody = {
+    kind: 'moon', name: 'Moon', label: 'MOON', ra: moon.ra, dec: moon.dec, mag: -12.7 + 1.5,
+    phase, distKm: moon.distKm, geocentricKm: moonGeo.distKm,
+    semiDiameter: (Math.atan(1737.4 / moon.distKm) * DEG) * 60,
+    altAz: appAltAz(moon.ra, moon.dec, lst, place.lat),
+  };
   const planets = PLANET_NAMES.map((name) => {
     const p = planetAt(name, jd);
-    return { kind: 'planet', name, label: name.toUpperCase(), ra: p.ra, dec: p.dec, mag: p.mag, dist: p.dist, altAz: altAz(p.ra, p.dec, lst, place.lat) };
+    // JPL's elements are referred to the equinox of J2000, so the planets are precessed too.
+    // Without this they sit 22.6 arcminutes - a full Moon - off the constellations around them.
+    const q = precess(matrix, p.ra, p.dec);
+    return {
+      kind: 'planet', name, label: name.toUpperCase(), ra: p.ra, dec: p.dec,
+      _raD: q.ra, _decD: q.dec, mag: p.mag, dist: p.dist, phase: p.phase,
+      altAz: appAltAz(q.ra, q.dec, lst, place.lat),
+    };
   });
   const bodies = [sunBody, moonBody, ...planets];
   LAST = { bodies, lst, date, place, phase, sunBody, moonBody, planets };
@@ -1722,6 +2047,27 @@ function render() {
 
 /** The ring around whatever the pointer chose, and the card beside it. */
 function drawPicked() {
+  const second = state.picked2;
+  if (second && second._x !== undefined) {
+    ctx.save();
+    clipToSky();
+    ctx.strokeStyle = TH.accent;
+    ctx.setLineDash([3, 3]);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(second._x, second._y, 9, 0, Math.PI * 2);
+    ctx.stroke();
+    // The arc between the two picks, drawn where the angle is read.
+    if (state.picked && state.picked._x !== undefined) {
+      ctx.setLineDash([2, 4]);
+      ctx.beginPath();
+      ctx.moveTo(state.picked._x, state.picked._y);
+      ctx.lineTo(second._x, second._y);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
   const pick = state.picked;
   if (!pick) { el('card').classList.remove('show'); return; }
   const x = pick._x, y = pick._y;
@@ -1744,6 +2090,11 @@ function drawPicked() {
 }
 
 const fmt = (n, d) => Number(n).toFixed(d);
+/** Hours as an astronomer writes them: 6h 45.1m. */
+function hourString(h) {
+  const hh = Math.floor(h);
+  return `${hh}h ${((h - hh) * 60).toFixed(1)}m`;
+}
 function showCard(pick, x, y) {
   const card = el('card');
   const place = PLACE();
@@ -1754,34 +2105,61 @@ function showCard(pick, x, y) {
     title = pick.name.toUpperCase();
     kind = pick.kind === 'planet' ? 'PLANET' : pick.kind === 'moon' ? 'SATELLITE OF THE EARTH' : 'STAR, G2V';
     rows.push(['MAG', fmt(pick.mag, 1)]);
-    if (pick.kind === 'planet') rows.push(['DISTANCE', `${fmt(pick.dist, 2)} AU`]);
+    if (pick.kind === 'planet') {
+      rows.push(['DISTANCE', `${fmt(pick.dist, 2)} AU`]);
+      rows.push(['ILLUM', `${Math.round(pick.phase * 100)}%`]);
+    }
     if (pick.kind === 'moon') {
       rows.push(['PHASE', `${Math.round(pick.phase.lit * 100)}%`]);
       rows.push(['AGE', `${fmt(pick.phase.age, 1)} d`]);
       rows.push(['DISTANCE', `${Math.round(pick.distKm).toLocaleString('en-GB')} km`]);
+      rows.push(['DIAMETER', `${fmt(pick.semiDiameter * 2, 1)}'`]);
     }
+  } else if (pick.bv === undefined) {
+    const kinds = { oc: 'OPEN CLUSTER', gc: 'GLOBULAR CLUSTER', neb: 'NEBULA', gal: 'GALAXY', pn: 'PLANETARY NEBULA' };
+    title = (pick.name || pick.desig).toUpperCase();
+    kind = `${kinds[pick.kind] ?? 'DEEP SKY'} · ${pick.desig}`;
+    rows.push(['MAG', fmt(pick.mag, 1)]);
   } else {
     title = (pick.name || pick.label).toUpperCase();
     kind = `${pick.label} · ${CON_NAMES[pick.con] ?? pick.con}`;
     rows.push(['MAG', fmt(pick.mag, 2)]);
     rows.push(['B-V', fmt(pick.bv, 2)]);
   }
-  rows.push(['ALT', `${fmt(aa.alt, 1)}°`]);
-  rows.push(['AZ', `${fmt(aa.az, 1)}°`]);
-  rows.push(['RA', `${fmt(pick.ra, 3)} h`]);
-  rows.push(['DEC', `${fmt(pick.dec, 2)}°`]);
+  // Which frame each number is in, said out loud: a figure without its frame is not usable.
+  rows.push(['ALT APP', `${fmt(aa.alt, 2)}°`]);
+  rows.push(['AZ', `${fmt(aa.az, 2)}°`]);
+  rows.push(['AIRMASS', aa.alt > 0 ? fmt(airmass(aa.alt), 2) : '—']);
+  const raNow = pick._raD ?? pick.ra, decNow = pick._decD ?? pick.dec;
+  rows.push(['RA (DATE)', hourString(raNow)]);
+  rows.push(['DEC (DATE)', `${fmt(decNow, 2)}°`]);
+  if (pick._raD !== undefined) {
+    rows.push(['RA (J2000)', hourString(pick.ra)]);
+    rows.push(['DEC (J2000)', `${fmt(pick.dec, 2)}°`]);
+  }
+  const transit = transitOf(raNow, decNow, LAST.date, place);
+  if (transit.alt > 0) rows.push(['TRANSIT', `${hhmm(transit.at)} · ${fmt(transit.alt, 0)}°`]);
+  else rows.push(['TRANSIT', 'never up']);
   if (pick.kind === 'sun' || pick.kind === 'moon') {
     const c = crossings(pick.kind, LAST.date, place, pick.kind === 'sun' ? -0.833 : 0.125);
     rows.push(['RISE', hhmm(c.rise)]);
     rows.push(['SET', hhmm(c.set)]);
   }
-  card.innerHTML = `<h4>${title}</h4><div class="kind">${kind}</div><dl>${
+  // Shift-click picks a second object: the angle between the two is what an observer wants.
+  let sep = '';
+  if (state.picked2 && state.picked2 !== pick) {
+    const other = state.picked2;
+    const a = { ra: other._raD ?? other.ra, dec: other._decD ?? other.dec };
+    const angle = separation({ ra: raNow, dec: decNow }, a);
+    sep = `<div class="sep">SEP ${fmt(angle, 2)}° → ${(other.name || other.label).toUpperCase()}</div>`;
+  }
+  card.innerHTML = `<h4>${title}</h4><div class="kind">${kind}</div>${sep}<dl>${
     rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
   card.classList.add('show');
   const box = el('chart').getBoundingClientRect();
   const cw = card.offsetWidth, chh = card.offsetHeight;
-  let cx = x / DPR + 14, cy = y / DPR - 8;
-  if (cx + cw > box.width - 4) cx = x / DPR - cw - 14;
+  let cx = x + 14, cy = y - 8;
+  if (cx + cw > box.width - 4) cx = x - cw - 14;
   if (cy + chh > box.height - 4) cy = box.height - chh - 4;
   if (cy < 2) cy = 2;
   card.style.left = `${Math.max(2, cx)}px`;
@@ -1846,7 +2224,12 @@ function drawMoonPanel(phase) {
   drawMoonDisc(g, size / 2, size / 2, size * 0.36, phase, TH.light);
 }
 
-/** The next few things worth looking up for: the Moon's quarters and the meteor showers. */
+/**
+ * The next few things worth looking up for: the Moon's quarters, eclipses and the meteor
+ * showers. The mock decides an eclipse by how far the Moon is from the ecliptic at the
+ * syzygy; the pane asks astronomy-engine, which gives the kind, the magnitude and - for the
+ * Sun - whether this observer sees it at all.
+ */
 function nextEvents(date) {
   const out = [];
   const jd0 = julian(date);
@@ -1854,13 +2237,31 @@ function nextEvents(date) {
   for (const [angle, what] of targets) {
     // Walk forward in six-hour steps until the elongation passes the target.
     let found = null;
+    let foundJd = 0;
     let prev = norm360(moonPhase(jd0).elong - angle);
     for (let h = 6; h <= 30 * 24; h += 6) {
       const cur = norm360(moonPhase(jd0 + h / 24).elong - angle);
-      if (prev > 300 && cur < 60) { found = new Date(date.getTime() + h * 3600000); break; }
+      if (prev > 300 && cur < 60) { found = new Date(date.getTime() + h * 3600000); foundJd = jd0 + h / 24; break; }
       prev = cur;
     }
-    if (found) out.push({ at: found, what, when: dayLabel(found) });
+    if (found) {
+      out.push({ at: found, what, when: dayLabel(found) });
+      // Near a node the syzygy is an eclipse. The limits are the usual ones: about 1.5
+      // degrees for a solar eclipse somewhere on Earth, about 1.55 for a lunar one counting
+      // the penumbra. The pane asks astronomy-engine, which gives the kind and the magnitude.
+      if (angle === 0 || angle === 180) {
+        const beta = Math.abs(moonAt(foundJd).lat);
+        const limit = angle === 0 ? 1.5 : 1.55;
+        if (beta < limit) {
+          // Which kind it is takes the real geometry: the mock only says that one happens.
+          out.push({
+            at: found,
+            what: angle === 0 ? 'Solar eclipse — somewhere on Earth' : 'Lunar eclipse',
+            when: dayLabel(found),
+          });
+        }
+      }
+    }
   }
   const year = date.getFullYear();
   for (const [name, month, day, zhr] of SHOWERS) {
@@ -1885,26 +2286,33 @@ function fillWhen() {
   el('when').innerHTML = `<b>${stamp}</b> ${place.tag}${state.offsetMin === 0 ? '' : ` · ${state.offsetMin > 0 ? '+' : ''}${state.offsetMin}m`}`;
   el('sub').textContent = `${place.name} · ${Math.abs(place.lat).toFixed(2)}°${place.lat < 0 ? 'S' : 'N'} ${Math.abs(place.lon).toFixed(2)}°${place.lon < 0 ? 'W' : 'E'}`;
   const lstH = norm360(LAST.lst) / 15;
-  el('footread').textContent = `LST ${String(Math.floor(lstH)).padStart(2, '0')}:${String(Math.floor((lstH % 1) * 60)).padStart(2, '0')} · JD ${julian(date).toFixed(3)}`;
+  // Named for what they are: mean sidereal time here (the pane shows apparent), and JD on UT.
+  el('footread').textContent =
+    `LST(M) ${String(Math.floor(lstH)).padStart(2, '0')}:${String(Math.floor((lstH % 1) * 60)).padStart(2, '0')} · JD(UT) ${julian(date).toFixed(5)}`;
 }
 
 /* ====================================================================================
  * The pointer, the keys and the pane's own controls.
  * ==================================================================================== */
+/**
+ * The canvas carries device pixels but everything is drawn in CSS pixels, so a label is the
+ * same size on a 2x screen as on a 1x one. Without this, text written as "11px" comes out at
+ * 5.5 CSS pixels on an ordinary Windows display.
+ */
 function resize() {
   const box = el('chart').getBoundingClientRect();
   DPR = Math.min(2, window.devicePixelRatio || 1);
-  W = Math.max(80, Math.round(box.width * DPR));
-  H = Math.max(80, Math.round(box.height * DPR));
-  canvas.width = W;
-  canvas.height = H;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  W = Math.max(80, Math.round(box.width));
+  H = Math.max(80, Math.round(box.height));
+  canvas.width = Math.round(W * DPR);
+  canvas.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   render();
 }
 
 /** What is nearest to a point on the canvas, within reach. */
 function pickAt(cx, cy) {
-  let best = null, bestD = 18 * DPR;
+  let best = null, bestD = 18;
   const consider = (obj, x, y) => {
     if (x === undefined || y === undefined) return;
     const d = Math.hypot(x - cx, y - cy);
@@ -1912,33 +2320,61 @@ function pickAt(cx, cy) {
   };
   for (const b of LAST.bodies) consider(b, b._x, b._y);
   for (const s of STARS) if (s.mag <= state.limit) consider(s, s._x, s._y);
+  if (state.show.dso) for (const d of DSOS) consider(d, d._x, d._y);
   return best;
 }
 
 let drag = null;
 canvas.addEventListener('pointerdown', (ev) => {
   canvas.setPointerCapture(ev.pointerId);
-  drag = { x: ev.offsetX, y: ev.offsetY, az: state.az0, alt: state.alt0, moved: false };
+  drag = {
+    x: ev.offsetX, y: ev.offsetY, az: state.az0, alt: state.alt0, moved: false,
+    grabbed: unproject(ev.offsetX, ev.offsetY),
+  };
 });
 canvas.addEventListener('pointermove', (ev) => {
-  if (!drag) return;
+  if (!drag) { showPointer(ev.offsetX, ev.offsetY); return; }
   const dx = ev.offsetX - drag.x, dy = ev.offsetY - drag.y;
   if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
   if (state.mode === 'view' && drag.moved) {
-    const perPx = state.fov / (el('chart').clientWidth || 600);
-    state.az0 = norm360(drag.az - dx * perPx);
-    state.alt0 = Math.max(-20, Math.min(89, drag.alt + dy * perPx));
-    render();
+    // The sky follows the cursor: the point under the pointer when it went down stays under
+    // it. A fixed degrees-per-pixel would slide away from the hand, more the wider the field.
+    const was = drag.grabbed;
+    const now = unproject(ev.offsetX, ev.offsetY);
+    if (was && now) {
+      state.az0 = norm360(state.az0 + (was.az - now.az));
+      state.alt0 = Math.max(-20, Math.min(89, state.alt0 + (was.alt - now.alt)));
+      render();
+    }
   }
 });
+canvas.addEventListener('pointerleave', () => { el('ptr').textContent = ''; });
 canvas.addEventListener('pointerup', (ev) => {
   if (drag && !drag.moved) {
-    const pick = pickAt(ev.offsetX * DPR, ev.offsetY * DPR);
-    state.picked = pick === state.picked ? null : pick;
+    const pick = pickAt(ev.offsetX, ev.offsetY);
+    if (ev.shiftKey) {
+      // The second pick: the card then carries the angle between the two.
+      state.picked2 = pick === state.picked2 ? null : pick;
+    } else {
+      state.picked = pick === state.picked ? null : pick;
+      if (state.picked === null) state.picked2 = null;
+    }
     render();
   }
   drag = null;
 });
+
+/** What the pointer is over, in both frames, in the foot of the pane. */
+function showPointer(cx, cy) {
+  const aa = unproject(cx, cy);
+  if (!aa || aa.alt < -1) { el('ptr').textContent = ''; return; }
+  // The chart is drawn in apparent altitude, so the air has to be taken back out before the
+  // reading is turned into coordinates - 0.57 degrees of declination at the horizon.
+  const trueAlt = aa.alt - refraction(aa.alt);
+  const eq = raDecFromAltAz(trueAlt, aa.az, LAST.lst, PLACE().lat);
+  el('ptr').textContent =
+    `ALT ${aa.alt.toFixed(1)}° AZ ${aa.az.toFixed(1)}° · RA ${hourString(eq.ra)} DEC ${eq.dec.toFixed(1)}°`;
+}
 canvas.addEventListener('wheel', (ev) => {
   if (state.mode !== 'view') return;
   ev.preventDefault();
@@ -1946,7 +2382,7 @@ canvas.addEventListener('wheel', (ev) => {
   render();
 }, { passive: false });
 window.addEventListener('keydown', (ev) => {
-  if (ev.key === 'Escape' && state.picked) { state.picked = null; render(); }
+  if (ev.key === 'Escape' && (state.picked || state.picked2)) { state.picked = null; state.picked2 = null; render(); }
 });
 
 el('views').addEventListener('click', (ev) => {
@@ -1962,6 +2398,15 @@ el('toggles').addEventListener('click', (ev) => {
   const key = button.dataset.tg;
   state.show[key] = !state.show[key];
   button.setAttribute('aria-pressed', String(state.show[key]));
+  render();
+});
+// GRID turns through the two frames and off, rather than hiding one of them behind a setting.
+el('gridbtn').addEventListener('click', () => {
+  const order = ['horizon', 'equatorial', 'off'];
+  state.grid = order[(order.indexOf(state.grid) + 1) % order.length];
+  const button = el('gridbtn');
+  button.textContent = state.grid === 'horizon' ? 'GRID · ALT-AZ' : state.grid === 'equatorial' ? 'GRID · RA-DEC' : 'GRID';
+  button.setAttribute('aria-pressed', String(state.grid !== 'off'));
   render();
 });
 el('mag').addEventListener('input', (ev) => {
@@ -2015,7 +2460,7 @@ for (const button of document.querySelectorAll('button[data-size]')) {
 for (const button of document.querySelectorAll('button[data-place]')) {
   button.addEventListener('click', () => {
     state.place = Number(button.dataset.place);
-    state.picked = null;
+    state.picked = null; state.picked2 = null;
     for (const b of document.querySelectorAll('button[data-place]')) {
       b.setAttribute('aria-pressed', String(b === button));
     }
