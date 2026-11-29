@@ -4,6 +4,7 @@ import type { CityRow } from '@shared/weather-places'
 import { untrack } from 'svelte'
 import { afterBlink } from '../../lib/blink.ts'
 import { crtPower } from '../../lib/crt-transitions.ts'
+import { composing } from '../../lib/ime.ts'
 import { findCities, type Observer, observerOf } from '../common/observer.ts'
 import { clampCoordinate, OBSERVATORIES } from './observatories.ts'
 
@@ -77,7 +78,20 @@ function setCoordinates(el: EventTarget | null): void {
 }
 </script>
 
-<div class="picker crt-on" transition:crtPower data-testid="sky-picker">
+<!-- Escape closes it, and says so while it is open (lib/escape-owner.ts). -->
+<div
+  class="picker crt-on"
+  data-owns-escape
+  transition:crtPower
+  data-testid="sky-picker"
+  onkeydowncapture={(event) => {
+    // A conversion's Escape is the IME's.
+    if (composing(event) || event.key !== 'Escape') return
+    onclose()
+    event.stopPropagation()
+    event.preventDefault()
+  }}
+>
   <input
     type="text"
     placeholder="city or observatory"

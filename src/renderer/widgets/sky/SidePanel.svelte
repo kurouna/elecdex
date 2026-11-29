@@ -122,7 +122,7 @@ const DARK_NOTE: Record<string, string> = {
   <section>
     <h3>EVENTS</h3>
     {#each facts.events as event (event.at.getTime() + event.what)}
-      <p class="event">
+      <p class="event" class:soon={event.at.getTime() - Date.now() < 3 * 86_400_000}>
         <span class="when">{event.at.toLocaleDateString(undefined, { timeZone: zone, month: 'short', day: 'numeric' })}</span>
         {event.what}
         {#if event.note !== ''}<em>{event.note}</em>{/if}
@@ -130,17 +130,28 @@ const DARK_NOTE: Record<string, string> = {
     {/each}
     <!-- An eclipse can be years away, so it keeps a line of its own: among the quarters and
          the showers it would never come up (docs/sky.md 9). -->
+    <!-- Half of the world's eclipses happen while the thing eclipsed is below the horizon
+         here: the panel says which, rather than promising a sight (docs/sky.md 9.1). -->
     {#if facts.lunarEclipse !== null}
       <p class="event" data-testid="sky-lunar-eclipse">
         <span class="when">{facts.lunarEclipse.at.toLocaleDateString(undefined, { timeZone: zone, year: 'numeric', month: 'short', day: 'numeric' })}</span>
         {facts.lunarEclipse.kind} lunar eclipse
+        {#if (facts.lunarEclipse.altitude ?? 1) <= 0}
+          <em data-testid="sky-eclipse-unseen">Moon below the horizon here</em>
+        {:else}
+          <em>Moon {Math.round(facts.lunarEclipse.altitude ?? 0)}° up</em>
+        {/if}
       </p>
     {/if}
     {#if facts.solarEclipse !== null}
       <p class="event" data-testid="sky-solar-eclipse">
         <span class="when">{facts.solarEclipse.at.toLocaleDateString(undefined, { timeZone: zone, year: 'numeric', month: 'short', day: 'numeric' })}</span>
         {facts.solarEclipse.kind} solar eclipse
-        <em>{Math.round(facts.solarEclipse.obscuration * 100)}% here</em>
+        {#if (facts.solarEclipse.altitude ?? 1) <= 0}
+          <em>Sun below the horizon here</em>
+        {:else}
+          <em>{Math.round(facts.solarEclipse.obscuration * 100)}% here</em>
+        {/if}
       </p>
     {/if}
   </section>
@@ -243,5 +254,10 @@ em {
   display: inline-block;
   min-width: 4rem;
   color: var(--text-muted);
+}
+
+/* Within three days: worth noticing before it has gone (docs/sky.md section 9). */
+.soon {
+  color: var(--accent);
 }
 </style>

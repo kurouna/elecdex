@@ -2,6 +2,7 @@
 import cities from '@shared/geo/cities.json'
 import type { CityRow } from '@shared/weather-places'
 import { untrack } from 'svelte'
+import { afterBlink } from '../../lib/blink.ts'
 import { type CanvasSize, observeCanvas } from '../../lib/canvas.ts'
 import { nextFrame, onBoundary, onFrame } from '../../lib/frame-loop.ts'
 import { HoverRest, POINTER_OFFSET } from '../../lib/hover-card.ts'
@@ -23,7 +24,7 @@ import { credit, drawSky, type Shown } from './draw.ts'
 import { type BodyName, type Ephemeris, ephemeris, type Place } from './ephemeris.ts'
 import { makeFrame } from './frame.ts'
 import type { GridKind } from './grids.ts'
-import { eclipses, localDay, type PanelFacts, panelFacts } from './night.ts'
+import { eclipses, localDay, moonName, type PanelFacts, panelFacts } from './night.ts'
 import ObserverPicker from './ObserverPicker.svelte'
 import { type Palette, readPalette } from './palette.ts'
 import { type Picked, pickAt, samePick } from './pick.ts'
@@ -83,9 +84,10 @@ const show = $derived<Shown>({
 })
 const refract = $derived(paneState?.refract !== false)
 /**
- * A moment to draw instead of now. Nothing writes it yet - moving the time is phase 3 of
- * docs/sky.md, and the key is settled here so a layout saved later still opens - but a
- * layout, and the e2e tests, can set it to put the pane on a known sky.
+ * A moment to draw instead of now. The pane never writes it - moving the time is the
+ * offset below, which is not kept on disk - but the key is settled (docs/sky.md section 7)
+ * so a layout saved by a later version still opens, and a layout or a test can set it to
+ * put the pane on a known sky.
  */
 const fixed = $derived(typeof paneState?.at === 'number' ? paneState.at : null)
 
@@ -311,6 +313,9 @@ let second = $state.raw<Picked | null>(null)
 let card = $state.raw<CardContent | null>(null)
 let secondCard = $state.raw<CardContent | null>(null)
 let curve = $state.raw<CurveSample[] | null>(null)
+/** When the curve was sampled, and what for: it is not redrawn for every minute. */
+let curveAt = 0
+let curveFor = ''
 let curveCanvas = $state<HTMLCanvasElement | null>(null)
 
 const rest = new HoverRest<string>(() => {
@@ -601,7 +606,17 @@ $effect(() => {
     card = cardFor(picked, frame, library, loaded, observer.timeZone, carried)
     secondCard =
       other === null ? null : cardFor(other, frame, library, loaded, observer.timeZone, carried)
-    curve = card === null ? null : sampleDay(frame, library, card.track, place)
+    // The curve is a day of the ephemeris (4 to 9 ms). Its window shifts by a hundredth of
+    // itself in fifteen minutes, so it is drawn again when the moment has really moved -
+    // not ten times a second while time is running.
+    const moved = curve === null || Math.abs(moment() - curveAt) > 15 * 60_000
+    if (card !== null && (moved || curveFor !== keyOf(picked))) {
+      curve = sampleDay(frame, library, card.track, place)
+      curveAt = moment()
+      curveFor = keyOf(picked)
+    } else if (card === null) {
+      curve = null
+    }
   })
 })
 
@@ -649,6 +664,8 @@ const anchor = $derived.by(() => {
 // ---------------------------------------------------------------------------
 
 let facts = $state.raw<PanelFacts | null>(null)
+/** The local day the panel was worked out for: what the eclipse lookup keys on. */
+let factsDay = $state('')
 let choosing = $state(false)
 let reading = $state.raw<{ alt: number; az: number; ra: number; dec: number } | null>(null)
 
@@ -663,22 +680,36 @@ $effect(() => {
   void minute
   void fixed
   void offset
+  void refract
   if (!visible || library === null) return
   const day = localDay(new Date(moment()), observer.timeZone)
   const key = `${day}|${place.lat}|${place.lon}|${observer.timeZone}`
   untrack(() => {
     if (factsFor !== key || facts === null) {
       factsFor = key
-      facts = panelFacts(library, new Date(moment()), place, observer.timeZone)
+      facts = panelFacts(library, new Date(moment()), place, observer.timeZone, refract)
+      factsDay = day
       return
     }
-    // The hour has moved but the day has not: only the few figures that follow the minute.
+    // The hour has moved but the day has not: only the figures that follow the minute.
+    // The Moon's among them - half a day on the slider is half a day of age and five
+    // points of lit fraction, and the little disc is drawn from them.
+    const lit = library.illumination('Moon', new Date(moment()))
+    const phaseAngle = library.moonPhaseAngle(new Date(moment()))
+    const age = (moment() - library.lastNewMoon(new Date(moment())).getTime()) / 86_400_000
     facts = {
       ...facts,
-      sun: { ...facts.sun, alt: library.place('Sun', new Date(moment()), place, true).alt },
-      moon: { ...facts.moon, alt: library.place('Moon', new Date(moment()), place, true).alt },
+      sun: { ...facts.sun, alt: library.place('Sun', new Date(moment()), place, refract).alt },
+      moon: {
+        ...facts.moon,
+        alt: library.place('Moon', new Date(moment()), place, refract).alt,
+        lit: lit.fraction,
+        age,
+        phaseAngle,
+        called: moonName(phaseAngle, age),
+      },
       planets: facts.planets.map((planet) => {
-        const where = library.place(planet.name as BodyName, new Date(moment()), place, true)
+        const where = library.place(planet.name as BodyName, new Date(moment()), place, refract)
         return { ...planet, alt: where.alt, az: where.az }
       }),
     }
@@ -692,15 +723,21 @@ $effect(() => {
 let eclipsesFor = ''
 $effect(() => {
   const library = eph
-  const now = facts
-  if (!visible || library === null || now === null) return
-  const key = `${now.day}|${place.lat}|${place.lon}`
+  const day = factsDay
+  if (!visible || library === null || day === '') return
+  const key = `${day}|${place.lat}|${place.lon}`
+  // Keyed on the day and the place only - never on `facts`, which this writes into. Reading
+  // it meant that any other change inside the 400 ms (ten a second while time is running)
+  // re-ran the effect, which cleared the timer and then took the early return: the two
+  // eclipse lines then never arrived until the day or the place changed.
   if (eclipsesFor === key) return
   eclipsesFor = key
   const handle = setTimeout(() => {
     const found = eclipses(library, new Date(moment()), place)
-    facts =
-      facts === null ? null : { ...facts, lunarEclipse: found.lunar, solarEclipse: found.solar }
+    untrack(() => {
+      facts =
+        facts === null ? null : { ...facts, lunarEclipse: found.lunar, solarEclipse: found.solar }
+    })
   }, 400)
   return () => clearTimeout(handle)
 })
@@ -708,8 +745,26 @@ $effect(() => {
 /** Read by the badge: daylight and twilight are worth saying, since the chart still draws. */
 let sunAlt = $state(-90)
 
-/** Too narrow for the side panel beside the chart: it goes under it instead (section 2.2). */
-const narrow = $derived((size?.width ?? 0) < 620)
+/**
+ * Too narrow for the side panel beside the chart: it goes under it instead (section 2.2).
+ *
+ * Measured on the PANE, not on the canvas. Taking it from the canvas made the two states
+ * imply each other for any pane between about 630 and 890 px - with the panel beside it the
+ * canvas is narrow, and the moment the panel moves under it the canvas is wide again - and
+ * the class would flip on every delivery of the observer, redrawing at frame rate for ever.
+ */
+let paneWidth = $state(0)
+const narrow = $derived(paneWidth > 0 && paneWidth < 620)
+
+/** Watches the pane itself, reading the size from the entry (panes-layout.md). */
+function watchPane(el: HTMLElement): () => void {
+  const observer = new ResizeObserver((entries) => {
+    const box = entries.at(-1)?.contentBoxSize?.[0]
+    paneWidth = box?.inlineSize ?? entries.at(-1)?.contentRect.width ?? el.clientWidth
+  })
+  observer.observe(el)
+  return () => observer.disconnect()
+}
 
 /**
  * Pressing a planet in the panel: it is chosen, and in VIEW the chart turns to it. Mercury
@@ -725,16 +780,29 @@ $effect(() => keepTyped(paneId, 'find', finding))
  * the dusk, Mercury is not findable by hand, and nor is M13 among nine thousand points
  * (docs/sky.md section 6).
  */
-function runFind(): void {
+function runFind(el?: HTMLElement | null): void {
   const loaded = data
   const frame = lastFrame
   if (loaded === null || frame === null) return
   const found = findObject(loaded, finding)
   if (found === null) {
     findMiss = true
+    findSaid = ''
     return
   }
   findMiss = false
+  // A choice that changes what is shown blinks three beats first, as the launcher's tiles
+  // and the observatory rows do (docs/sky.md section 5.7).
+  afterBlink(el ?? null, () => applyFind(found))
+}
+
+/** What FIND said it did: a chart that looks the same is no answer at all. */
+let findSaid = $state('')
+
+function applyFind(found: NonNullable<ReturnType<typeof findObject>>): void {
+  const loaded = data
+  const frame = lastFrame
+  if (loaded === null || frame === null) return
   pinned =
     found.kind === 'star'
       ? { kind: 'star', index: found.index }
@@ -751,6 +819,12 @@ function runFind(): void {
         ])
       : frame.fromJ2000(loaded.dsos[found.index]?.ra ?? 0, loaded.dsos[found.index]?.dec ?? 0)
   if (mode === 'view') aim(where.az, Math.max(-20, Math.min(85, where.alt)))
+  // Under the horizon it cannot be drawn, so the box says where it is and when it is up -
+  // otherwise finding something simply does nothing on the screen.
+  findSaid =
+    where.alt > 0
+      ? `${found.name} · ${where.alt.toFixed(0)}° up`
+      : `${found.name} · below the horizon`
 }
 
 function goToBody(name: BodyName): void {
@@ -775,7 +849,7 @@ const GRID_LABEL: Record<GridKind, string> = {
 }
 </script>
 
-<div class="sky" class:narrow>
+<div class="sky" class:narrow {@attach watchPane}>
   <header>
     <h2>SKY</h2>
     <span class="place">{observer.name.toUpperCase()} · {observer.lat.toFixed(2)}°{observer.lat < 0 ? 'S' : 'N'} {Math.abs(observer.lon).toFixed(2)}°{observer.lon < 0 ? 'W' : 'E'}</span>
@@ -806,7 +880,7 @@ const GRID_LABEL: Record<GridKind, string> = {
     <button type="button" class:on={show.dso} onclick={() => setState({ dso: !show.dso })}>
       DEEP SKY
     </button>
-    <label class="find">
+    <label class="find" data-owns-escape={finding !== '' ? '' : undefined}>
       <input
         type="text"
         placeholder="find"
@@ -815,14 +889,27 @@ const GRID_LABEL: Record<GridKind, string> = {
         bind:value={finding}
         class:miss={findMiss}
         data-testid="sky-find"
-        oninput={() => (findMiss = false)}
+        oninput={() => {
+          findMiss = false
+          findSaid = ''
+        }}
         onkeydown={(event) => {
           // While an IME is converting, Enter and Escape belong to the conversion.
           if (composing(event)) return
-          if (event.key === 'Enter') runFind()
-          if (event.key === 'Escape') finding = ''
+          if (event.key === 'Enter') runFind(event.currentTarget)
+          if (event.key === 'Escape') {
+            // Its own, while there is something in it to clear: otherwise the workspace's
+            // Escape would also put a forward pane back, or close a popped-up SKY.
+            if (finding === '') return
+            finding = ''
+            findSaid = ''
+            findMiss = false
+            event.stopPropagation()
+            event.preventDefault()
+          }
         }}
       />
+      {#if findSaid !== ''}<span class="said" data-testid="sky-find-said">{findSaid}</span>{/if}
     </label>
     <button
       type="button"
@@ -940,6 +1027,7 @@ const GRID_LABEL: Record<GridKind, string> = {
     zone={observer.timeZone}
     lst={lastFrame?.lst ?? 0}
     julian={moment() / 86_400_000 + 2440587.5}
+    now={fixed ?? minute}
     {reading}
   />
 </div>
@@ -1149,6 +1237,13 @@ canvas.grabbing {
 
 .find input.miss {
   border-color: var(--warn);
+}
+
+.said {
+  margin-left: 0.25rem;
+  color: var(--accent);
+  font-size: var(--step--2);
+  white-space: nowrap;
 }
 
 .observer {

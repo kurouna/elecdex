@@ -145,3 +145,36 @@ describe('the panel as a whole', () => {
     expect(facts.sun.dark.kind).toBe('dark')
   })
 })
+
+describe('the eclipses', () => {
+  const at = new Date('2026-11-30T00:00:00Z')
+
+  it('says when the Moon is under the horizon here, instead of promising a sight', () => {
+    // The next partial lunar eclipse after this date is 2028-01-12, and from Tokyo the
+    // Moon is 29 degrees below the horizon at its peak: a line that did not say so was
+    // naming an event nobody here can watch (docs/sky.md section 9.1).
+    const tokyo = sky.nextLunarEclipse(at, TOKYO)
+    expect(tokyo.kind).not.toBe('penumbral')
+    expect(tokyo.altitude).not.toBeNull()
+    expect(tokyo.altitude ?? 0).toBeLessThan(0)
+    // The same eclipse from New York, where it is up.
+    const newYork = sky.nextLunarEclipse(at, { lat: 40.71, lon: -74.01, heightM: 10 })
+    expect(newYork.at.getTime()).toBe(tokyo.at.getTime())
+    expect(newYork.altitude ?? 0).toBeGreaterThan(0)
+  })
+
+  it('skips the penumbral ones, which nothing can be seen of', () => {
+    // Three penumbral eclipses fall between this date and the next partial one.
+    const found = sky.nextLunarEclipse(at, TOKYO)
+    expect(found.at.getUTCFullYear()).toBe(2028)
+    expect(['partial', 'total']).toContain(found.kind)
+  })
+
+  it('finds a solar eclipse that reaches this place, with the Sun up', () => {
+    const solar = sky.nextSolarEclipse(at, TOKYO)
+    expect(solar.at.getTime()).toBeGreaterThan(at.getTime())
+    expect(solar.obscuration).toBeGreaterThan(0)
+    // A local eclipse is one seen from here, so the Sun is above the horizon at the peak.
+    expect(solar.altitude ?? -1).toBeGreaterThan(0)
+  })
+})

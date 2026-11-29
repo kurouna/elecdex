@@ -170,3 +170,39 @@ describe('finding something by name', () => {
     expect(findObject(data, 'the pub')).toBeNull()
   })
 })
+
+describe('a query for stars', () => {
+  it('answers with stars, rather than nothing at all', () => {
+    // `star` was offered as a kind, accepted by the clamp, and never passed to anything:
+    // "what stars can I see tonight" answered "nothing", with nothing in `ignored` to say
+    // why. That is the failure `ignored` exists to prevent (docs/sky.md section 10.5).
+    const { found } = planTargets(sky, data, AT, TOKYO, {
+      ...DEFAULT_QUERY,
+      kinds: ['star'],
+      minAlt: 20,
+    })
+    expect(found.length).toBeGreaterThan(0)
+    for (const one of found) {
+      expect(one.what.startsWith('star')).toBe(true)
+      expect(one.alt).toBeGreaterThanOrEqual(20)
+      expect(one.magnitude ?? 9).toBeLessThanOrEqual(4)
+    }
+    // Named stars, not catalogue numbers: Capella and Aldebaran are up over Tokyo tonight.
+    expect(found.some((one) => /^[A-Z]/.test(one.name))).toBe(true)
+  })
+
+  it('keeps the kinds apart', () => {
+    const stars = planTargets(sky, data, AT, TOKYO, {
+      ...DEFAULT_QUERY,
+      kinds: ['star'],
+      minAlt: 20,
+    })
+    const clusters = planTargets(sky, data, AT, TOKYO, {
+      ...DEFAULT_QUERY,
+      kinds: ['cluster'],
+      minAlt: 20,
+    })
+    expect(clusters.found.every((one) => !one.what.startsWith('star'))).toBe(true)
+    expect(stars.found.every((one) => one.what.startsWith('star'))).toBe(true)
+  })
+})

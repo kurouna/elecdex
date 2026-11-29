@@ -76,6 +76,9 @@ const KIND_OF: Record<string, TargetKind> = {
   gg: 'galaxy',
   oc: 'cluster',
   gc: 'cluster',
+  // The three Messier entries that are an asterism, a double star and a star cloud: not
+  // nebulae, and a nebula query should not turn them up.
+  pos: 'star',
   pn: 'nebula',
   dn: 'nebula',
   bn: 'nebula',
@@ -158,6 +161,24 @@ export function planTargets(
       dso.mag,
     )
   }
+  if (wants(query, 'star')) {
+    // The named stars, which is what anyone means by "what stars can I see": nine thousand
+    // points walked over a night would be minutes of work for an answer nobody asked for.
+    for (const named of data.names) {
+      if (named.proper === '') continue
+      const magnitude = data.stars.mag[named.index] ?? 9
+      if (magnitude > Math.min(query.maxMag, 4)) continue
+      const deg = 180 / Math.PI
+      consider(
+        named.proper,
+        named.con === '' ? 'star' : `star · ${named.con}`,
+        'star',
+        (data.stars.ra[named.index] ?? 0) * deg,
+        (data.stars.dec[named.index] ?? 0) * deg,
+        magnitude,
+      )
+    }
+  }
   if (wants(query, 'planet')) {
     for (const planet of [
       'Mercury',
@@ -186,7 +207,15 @@ export function planTargets(
 
 const RAD = Math.PI / 180
 
-/** How high a fixed position is at a moment, without building a whole frame for it. */
+/**
+ * How high a fixed position is at a moment, without building a whole frame for it.
+ *
+ * The catalogue's J2000 right ascension against apparent sidereal time: a third of a
+ * degree of hour angle in 2026, where the chart itself is careful to a few arcseconds.
+ * That is deliberate here - this walks a hundred objects over sixty steps to sort them by
+ * how high they get, and a third of a degree changes no answer. Anything that PRINTS one
+ * of these altitudes should put the chosen object through frame.ts instead.
+ */
 function altitudeAt(eph: Ephemeris, ra: number, dec: number, at: Date, place: Place): number {
   const lst = eph.siderealDegrees(at) + place.lon
   const h = (lst - ra) * RAD
@@ -211,8 +240,8 @@ export interface FoundObject {
 }
 
 /**
- * What FIND answers: a proper name, a Bayer or Flamsteed designation, a Messier or NGC
- * number, or a Hipparcos number. Low in the dusk, Mercury and a seventh-magnitude planet
+ * What FIND answers: a proper name, a Bayer or Flamsteed designation, a Messier number (or
+ * the few NGC and Collinder designations the bundled list carries), or a Hipparcos number. Low in the dusk, Mercury and a seventh-magnitude planet
  * are not findable by hand, and nor is M13 among nine thousand points.
  */
 export function findObject(data: SkyData, query: string): FoundObject | null {

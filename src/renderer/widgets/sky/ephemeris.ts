@@ -106,7 +106,15 @@ export interface Ephemeris {
    */
   geocentricAu(body: BodyName, at: Date): number
   /** When the Sun next passes an altitude, going down or up: the three twilights. */
-  sunAtAltitude(at: Date, place: Place, altitude: number, direction: 'down' | 'up'): Date | null
+  sunAtAltitude(
+    at: Date,
+    place: Place,
+    altitude: number,
+    direction: 'down' | 'up',
+    /** How far ahead to look. A day is enough everywhere but the poles, where the Sun can
+     * stay below the horizon for months. */
+    days?: number,
+  ): Date | null
   /** The lit fraction of a body's disc, its magnitude, and Saturn's ring. */
   illumination(body: BodyName, at: Date): Illumination
   /** The moment of the last new Moon at or before `at`: the age is counted from it. */
@@ -114,10 +122,12 @@ export interface Ephemeris {
   /** The next quarter of the Moon after `at`. */
   nextQuarter(at: Date): { at: Date; quarter: number }
   /**
-   * The next lunar eclipse after `at`, partial or total. Penumbral ones are left out: the
-   * eye sees nothing (docs/sky.md section 9.1).
+   * The next lunar eclipse after `at`, partial or total, with the Moon's altitude HERE at
+   * the peak - an eclipse with the Moon under the horizon is not an event at this place,
+   * and the panel says so rather than promising one (docs/sky.md section 9.1). Penumbral
+   * ones are left out: the eye sees nothing.
    */
-  nextLunarEclipse(at: Date): EclipseEvent
+  nextLunarEclipse(at: Date, place: Place): EclipseEvent
   /** The next solar eclipse visible FROM THIS PLACE, which is a far rarer thing. */
   nextSolarEclipse(at: Date, place: Place): EclipseEvent
   /** The Moon's apparent ecliptic longitude less the Sun's, 0 at new and 180 at full. */
@@ -214,13 +224,13 @@ export function wrap(A: typeof Astronomy): Ephemeris {
       return Math.hypot(v.x, v.y, v.z)
     },
 
-    sunAtAltitude(at, place, altitude, direction) {
+    sunAtAltitude(at, place, altitude, direction, days = 1) {
       const found = A.SearchAltitude(
         A.Body.Sun,
         observerOf(place),
         direction === 'down' ? -1 : 1,
         at,
-        1,
+        days,
         altitude,
       )
       return found === null ? null : found.date
@@ -260,17 +270,21 @@ export function wrap(A: typeof Astronomy): Ephemeris {
       return { at: quarter.time.date, quarter: quarter.quarter }
     },
 
-    nextLunarEclipse(at) {
+    nextLunarEclipse(at, place) {
       let found = A.SearchLunarEclipse(at)
       // Penumbral eclipses are not events: nothing is visible. Walk on to the next one.
       for (let i = 0; i < 12 && found.kind === A.EclipseKind.Penumbral; i++) {
         found = A.NextLunarEclipse(found.peak)
       }
+      // Where the Moon stands here at the peak: the search is of the whole Earth's
+      // eclipses, and half of them happen while the Moon is down at any one place.
+      const moon = A.Equator(A.Body.Moon, found.peak, observerOf(place), true, true)
+      const horizon = A.Horizon(found.peak, observerOf(place), moon.ra, moon.dec)
       return {
         at: found.peak.date,
         kind: String(found.kind),
         obscuration: found.obscuration,
-        altitude: null,
+        altitude: horizon.altitude,
       }
     },
 

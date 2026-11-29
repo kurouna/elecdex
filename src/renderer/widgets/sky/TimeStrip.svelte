@@ -2,6 +2,7 @@
 import { crtPower } from '../../lib/crt-transitions.ts'
 import { composing } from '../../lib/ime.ts'
 import { hourMinute } from '../common/observer.ts'
+import { instantForLocal, siderealClock } from './time.ts'
 
 /**
  * The strip along the bottom: where in time the chart is, and the pointer's reading.
@@ -24,37 +25,33 @@ interface Props {
   /** Apparent local sidereal time in degrees, and the Julian day. */
   lst: number
   julian: number
+  /**
+   * What the offset is measured from - the minute boundary the chart draws on, not
+   * `Date.now()`, or a date typed as 22:00 would be drawn up to a minute before it.
+   */
+  now: number
   /** What the pointer is over, or null. */
   reading: { alt: number; az: number; ra: number; dec: number } | null
 }
 
-const { offset, onoffset, speed, onspeed, at, zone, lst, julian, reading }: Props = $props()
+const { offset, onoffset, speed, onspeed, at, zone, lst, julian, now, reading }: Props = $props()
 
 const SPEEDS = ['', '×60', '×600', '1 d/s']
 
 let typing = $state(false)
 let typed = $state('')
 
-const hours = (value: number): string => {
-  const h = Math.floor(Math.abs(value) / 15)
-  const m = Math.round((Math.abs(value) / 15 - h) * 60)
-  return `${String(h).padStart(2, '0')}h${String(m).padStart(2, '0')}m`
-}
-
-/** The date typed in, read in the observer's own zone rather than this machine's. */
+/**
+ * The date typed in, read in the observer's own zone rather than this machine's
+ * (time.ts, which is where the zone arithmetic is tested).
+ */
 function goToTyped(): void {
-  const parsed = Date.parse(typed.trim().replace(' ', 'T'))
-  if (!Number.isFinite(parsed)) {
+  const instant = instantForLocal(typed, zone)
+  if (instant === null) {
     typing = false
     return
   }
-  // What was typed is a local time where the observer is: the offset between that zone and
-  // this one is taken out, so "2027-08-12 22:00" is ten at night there.
-  const asUtc = new Date(parsed)
-  const shown = new Date(asUtc.toLocaleString('en-US', { timeZone: zone }))
-  const here = new Date(asUtc.toLocaleString('en-US'))
-  const zoneShift = here.getTime() - shown.getTime()
-  onoffset(Math.round((asUtc.getTime() + zoneShift - Date.now()) / 60_000))
+  onoffset(Math.round((instant - now) / 60_000))
   typing = false
 }
 
@@ -99,7 +96,7 @@ const open = (): void => {
       DEC {reading.dec.toFixed(1)}°
     {/if}
   </span>
-  <span class="clocks">LST {hours(lst)} · JD {julian.toFixed(3)}</span>
+  <span class="clocks">LST {siderealClock(lst)} · JD {julian.toFixed(3)}</span>
 
   {#if typing}
     <!-- Any date at all: the observing night next month, or an eclipse years out. The field
@@ -171,13 +168,19 @@ input[type='range'] {
 }
 
 .read {
+  /* What the pointer is over is an answer, not chrome: read-sized (panes-layout.md). */
   flex: 1;
   min-width: 0;
   overflow: hidden;
   color: var(--text-muted);
   font-family: var(--font-mono);
+  font-size: var(--step--1);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.when {
+  font-size: var(--step--1);
 }
 
 .clocks {

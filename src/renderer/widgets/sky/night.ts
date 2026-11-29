@@ -18,20 +18,34 @@ const DAY = 86_400_000
  * half the world about yesterday.
  */
 export function localMidnight(at: Date, zone: string): Date {
+  // Subtracting the hours shown on the clock is only the elapsed time when no transition
+  // lies between: on the days the clocks go forward or back it is an hour out, and the
+  // Moon's rise and set - 24 h 50 m apart - then come from the wrong day. So the start of
+  // the day is searched for instead: guess, see what time that instant reads, and correct.
+  let guess = at.getTime() - minutesIntoDay(at, zone) * 60_000
+  for (let turn = 0; turn < 3; turn++) {
+    const into = minutesIntoDay(new Date(guess), zone)
+    if (into === 0) return new Date(guess)
+    // Past midnight: step back. Before it (the clock went back an hour): step forward.
+    const next = guess - (into > 720 ? into - 1440 : into) * 60_000
+    if (next === guess) break
+    guess = next
+  }
+  return new Date(guess)
+}
+
+/** Minutes from the local midnight to this instant, as the clock there reads it. */
+function minutesIntoDay(at: Date, zone: string): number {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: zone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
-    // Midnight is written 24:00 in some locales, which parses as the next day.
+    // Midnight is written 24:00 in some locales, which would parse as the next day.
     hourCycle: 'h23',
   }).formatToParts(at)
   const get = (type: string): number => Number(parts.find((p) => p.type === type)?.value ?? '0')
-  const since = get('hour') * 3_600_000 + get('minute') * 60_000 + get('second') * 1000
-  return new Date(at.getTime() - since)
+  return get('hour') * 60 + get('minute') + get('second') / 60
 }
 
 /** The local date, as the panel labels its day. */
@@ -59,8 +73,12 @@ export interface DarkWindow {
  */
 export function darkWindow(eph: Ephemeris, at: Date, place: Place): DarkWindow {
   const sunNow = eph.place('Sun', at, place, false).alt
+  // Where the Sun stays down for weeks - the poles, and the picker ships the South Pole -
+  // the search has to be allowed to run past one day, or a 41-day night is reported as six
+  // hours and everything that rises later is dropped from the plan.
   const end = (from: Date, altitude: number): Date =>
-    eph.sunAtAltitude(from, place, altitude, 'up') ?? new Date(from.getTime() + 6 * 3_600_000)
+    eph.sunAtAltitude(from, place, altitude, 'up', 200) ??
+    new Date(from.getTime() + 180 * 86_400_000)
   if (sunNow < -18) return { from: at, to: end(at, -18), kind: 'dark' }
   const dusk = eph.sunAtAltitude(at, place, -18, 'down')
   if (dusk !== null) return { from: dusk, to: end(dusk, -18), kind: 'dark' }
@@ -140,7 +158,13 @@ const PLANET_ORDER = ['Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus',
  * Everything the side panel shows, for a moment and a place. Call it once a day, not once a
  * frame: it runs a dozen searches through the ephemeris.
  */
-export function panelFacts(eph: Ephemeris, at: Date, place: Place, zone: string): PanelFacts {
+export function panelFacts(
+  eph: Ephemeris,
+  at: Date,
+  place: Place,
+  zone: string,
+  refract = true,
+): PanelFacts {
   const midnight = localMidnight(at, zone)
   const sunRise = eph.riseSet('Sun', midnight, place, 'rise')
   const sunSet = eph.riseSet('Sun', midnight, place, 'set')
@@ -152,22 +176,24 @@ export function panelFacts(eph: Ephemeris, at: Date, place: Place, zone: string)
     sun: {
       rise: sunRise,
       set: sunSet,
-      transit: eph.transit('Sun', midnight, place, true),
-      civilEnd: eph.sunAtAltitude(at, place, -6, 'down'),
+      transit: eph.transit('Sun', midnight, place, refract),
+      // From the start of the day, not from this moment: asked in the evening, the next
+      // downward crossing is tomorrow's, printed under today's rise and set.
+      civilEnd: eph.sunAtAltitude(midnight, place, -6, 'down'),
       dark: darkWindow(eph, at, place),
-      alt: eph.place('Sun', at, place, true).alt,
+      alt: eph.place('Sun', at, place, refract).alt,
     },
     moon: {
       rise: eph.riseSet('Moon', midnight, place, 'rise'),
       set: eph.riseSet('Moon', midnight, place, 'set'),
-      alt: eph.place('Moon', at, place, true).alt,
+      alt: eph.place('Moon', at, place, refract).alt,
       lit: lit.fraction,
       age,
       phaseAngle,
       called: moonName(phaseAngle, age),
     },
     planets: PLANET_ORDER.map((name) => {
-      const where = eph.place(name, at, place, true)
+      const where = eph.place(name, at, place, refract)
       return {
         name,
         alt: where.alt,
@@ -193,7 +219,9 @@ export function upcoming(eph: Ephemeris, at: Date, place: Place, count = 4): Sky
     })
     quarter = eph.nextQuarter(new Date(quarter.at.getTime() + 60_000))
   }
-  const showers: ShowerPeak[] = nextShowers(at, (when) => eph.solarLongitude(when), 6)
+  // Ten, so that dropping the ones whose radiant never rises here cannot leave the list
+  // short: the filter has to come before the cut, not after it.
+  const showers: ShowerPeak[] = nextShowers(at, (when) => eph.solarLongitude(when), 10)
   for (const shower of showers) {
     // A radiant that never rises here is not an event here, however famous it is elsewhere.
     if (!radiantRises(shower.radiantDec, place.lat)) continue
@@ -218,5 +246,5 @@ export function eclipses(
   at: Date,
   place: Place,
 ): { lunar: EclipseEvent; solar: EclipseEvent } {
-  return { lunar: eph.nextLunarEclipse(at), solar: eph.nextSolarEclipse(at, place) }
+  return { lunar: eph.nextLunarEclipse(at, place), solar: eph.nextSolarEclipse(at, place) }
 }

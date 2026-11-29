@@ -66,7 +66,7 @@ export const OBSERVATORIES: readonly Observer[] = [
     timeZone: 'Asia/Tokyo',
   },
   {
-    name: 'Siding Spring',
+    name: 'Siding Spring Observatory',
     country: 'AU',
     lat: -31.2733,
     lon: 149.0644,
@@ -84,7 +84,9 @@ export const OBSERVATORIES: readonly Observer[] = [
   {
     name: 'South Pole',
     country: 'AQ',
-    lat: -89.9975,
+    // Held to the same bound as a typed one: at the pole itself the azimuth has no meaning
+    // and the chart has nothing to turn on.
+    lat: -89.99,
     lon: -24.8,
     heightM: 2835,
     timeZone: 'Antarctica/South_Pole',

@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from '../support/shared.js'
-import { launch, single } from '../support.js'
+import { beside, launch, single } from '../support.js'
 
 /**
  * The SKY pane in the running app: that it reads the bundled catalogue over app://, draws a
@@ -341,6 +341,61 @@ test.describe('the panel beside the chart', () => {
       await expect(page.getByTestId('sky-when')).toContainText('1440m')
       await strip.getByTestId('sky-now').click()
       await expect(page.getByTestId('sky-when')).not.toContainText('1440m')
+    } finally {
+      await close()
+    }
+  })
+
+  test('runs time, and still has the eclipses when it stops', async () => {
+    const { page, close } = await openSky()
+    try {
+      const strip = page.getByTestId('sky-time')
+      await expect(page.getByTestId('sky-lunar-eclipse')).toContainText(/eclipse/, {
+        timeout: 20_000,
+      })
+      const when = async () => (await page.getByTestId('sky-when').textContent()) ?? ''
+      const before = await when()
+      // Play: x60, and the sky moves on its own.
+      await strip.getByTestId('sky-play').click()
+      await expect.poll(when, { timeout: 8000 }).not.toBe(before)
+      // wait: time running has no signal of its own - it is the 10 fps loop moving the
+      // clock, and the point is to let several frames of it go by.
+      await page.waitForTimeout(600)
+      await strip.getByTestId('sky-now').click()
+      // Stopped, and back to now.
+      const stopped = await when()
+      // wait: proving that nothing happens - the clock must not move once it is stopped.
+      await page.waitForTimeout(600)
+      expect(await when()).toBe(stopped)
+      // The eclipse lines are still there: their lookup used to be cancelled for good by
+      // anything that touched the panel inside its 400 ms (phase 3 review).
+      await expect(page.getByTestId('sky-lunar-eclipse')).toContainText(/eclipse/)
+      await expect(page.getByTestId('sky-solar-eclipse')).toContainText(/eclipse/)
+    } finally {
+      await close()
+    }
+  })
+
+  test('settles at a width where the panel has to choose a side', async () => {
+    // Deciding "narrow" from the canvas made the two layouts imply each other for any pane
+    // of about 630 to 890 px: the class flipped on every delivery of the observer and the
+    // chart redrew at frame rate for ever (phase 3 review). Half of this window is in that
+    // band.
+    const { page, close } = await launch(undefined, {
+      layout: beside('sky', { id: 'sky', state: { observer: TOKYO, at: AT } }),
+    })
+    try {
+      await expect.poll(() => inked(page), { timeout: 20_000 }).toBeGreaterThan(0.01)
+      const drawn = async () => await page.getByTestId('sky-canvas').getAttribute('data-draw-ms')
+      // wait: the layout has to come to rest first, and a flip-flop has no signal - the
+      // pane would simply keep redrawing.
+      await page.waitForTimeout(800)
+      const settled = await drawn()
+      // wait: proving that nothing happens - a chart that is still redrawing writes a new
+      // figure into the attribute, and a minute's boundary is further off than this.
+      await page.waitForTimeout(1200)
+      // A chart that is redrawing has a new figure in it; a settled one has the same.
+      expect(await drawn()).toBe(settled)
     } finally {
       await close()
     }
