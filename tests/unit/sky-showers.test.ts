@@ -1,5 +1,6 @@
-import { SunPosition } from 'astronomy-engine'
+import * as Astronomy from 'astronomy-engine'
 import { describe, expect, it } from 'vitest'
+import { wrap } from '../../src/renderer/widgets/sky/ephemeris.js'
 import {
   nextAtSolarLongitude,
   nextShowers,
@@ -12,7 +13,11 @@ import {
  * meets a stream at a place in its orbit, and the calendar slides against that place.
  */
 
-const solarLongitude = (at: Date): number => SunPosition(at).elon
+// The pane's own function, not SunPosition().elon: that is the longitude on the equinox of
+// date, which is 0.37 degrees - nine hours of the Earth's motion - from the J2000 ecliptic
+// the table's values are quoted on. With the of-date one every maximum here comes out nine
+// hours early, and in 2028 on the wrong day (section 17.21).
+const solarLongitude = (at: Date): number => wrap(Astronomy).solarLongitude(at)
 
 describe('the next maximum', () => {
   it('lands on the day the shower is known for, in any year', () => {
@@ -24,6 +29,29 @@ describe('the next maximum', () => {
       expect(at.getUTCMonth()).toBe(11)
       expect(at.getUTCDate()).toBeGreaterThanOrEqual(13)
       expect(at.getUTCDate()).toBeLessThanOrEqual(14)
+    }
+  })
+
+  it('lands on the maxima the IMO publishes, which pins the ecliptic it uses', () => {
+    // 2024, as the IMO's calendar gives them (UT). These hold the pane to the J2000
+    // ecliptic: read on the equinox of date every one of them comes out 8 to 9 hours
+    // early, and the Geminids on the 13th (section 17.21).
+    const known: [string, string][] = [
+      ['Quadrantids', '2024-01-04T09:07'],
+      ['Lyrids', '2024-04-22T07:23'],
+      ['Perseids', '2024-08-12T13:51'],
+      ['Geminids', '2024-12-14T01:34'],
+    ]
+    for (const [name, when] of known) {
+      const shower = SHOWERS.find((one) => one.name === name)
+      expect(shower, name).toBeDefined()
+      const at = nextAtSolarLongitude(
+        shower?.solarLongitude ?? 0,
+        new Date('2024-01-01T00:00:00Z'),
+        solarLongitude,
+      )
+      const minutes = Math.abs(at.getTime() - Date.parse(`${when}:00Z`)) / 60_000
+      expect(minutes, `${name} -> ${at.toISOString()}`).toBeLessThan(10)
     }
   })
 

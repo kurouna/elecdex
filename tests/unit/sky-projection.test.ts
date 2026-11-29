@@ -126,6 +126,46 @@ describe('the horizon, drawn and read the same way', () => {
   })
 })
 
+describe('a line that leaves the canvas', () => {
+  const north: SkyView = { mode: 'view', width: 1200, height: 700, az0: 0, alt0: 10, fov: 60 }
+
+  it('keeps its far end, so the skyline is not closed by a chord across the picture', () => {
+    // Facing north the visible azimuths straddle 0, and dropping what is off the canvas
+    // joined az 32 to az 328 with a straight 1,293 px line 16 px above the real horizon
+    // (measured in review, section 17.21).
+    const runs: { x: number; y: number }[][] = []
+    let run: { x: number; y: number }[] = []
+    for (let az = 0; az <= 360; az += 2) {
+      const point = project(north, 0, az, true)
+      if (point === null) {
+        if (run.length > 1) runs.push(run)
+        run = []
+        continue
+      }
+      run.push(point)
+    }
+    if (run.length > 1) runs.push(run)
+    expect(runs.length).toBeGreaterThan(0)
+    for (const one of runs) {
+      for (let i = 1; i < one.length; i++) {
+        const dx = (one[i]?.x ?? 0) - (one[i - 1]?.x ?? 0)
+        const dy = (one[i]?.y ?? 0) - (one[i - 1]?.y ?? 0)
+        // Two degrees of azimuth, nowhere near a chord across the canvas.
+        expect(Math.hypot(dx, dy)).toBeLessThan(north.width / 2)
+      }
+    }
+  })
+
+  it('is still dropped behind the viewer, where the projection turns inside out', () => {
+    expect(project(north, 0, 180, true)).toBeNull()
+    // And a point merely off the side comes back, where the clipped call gives up.
+    const off = project(north, 20, 60, true)
+    expect(project(north, 20, 60)).toBeNull()
+    expect(off).not.toBeNull()
+    expect(Number.isFinite(off?.x ?? Number.NaN)).toBe(true)
+  })
+})
+
 describe('the sky under the hand, in every view', () => {
   /** How far the grabbed sky ends up from the pointer, in CSS pixels. */
   const slip = (view: SkyView, from: { x: number; y: number }, to: { x: number; y: number }) => {

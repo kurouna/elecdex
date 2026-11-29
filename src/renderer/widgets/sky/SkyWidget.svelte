@@ -21,19 +21,13 @@ import { appearance } from '../../stores/appearance.svelte.ts'
 import { widgetState } from '../../stores/widget-state.svelte.ts'
 import { seen } from '../../stores/window-state.svelte.ts'
 import HoverCard from '../common/HoverCard.svelte'
-import {
-  clockFace,
-  defaultObserver,
-  hourMinute,
-  type Observer,
-  readObserver,
-} from '../common/observer.ts'
+import { clockFace, defaultObserver, type Observer, readObserver } from '../common/observer.ts'
 import SettingsButton from '../common/SettingsButton.svelte'
 import type { WidgetProps } from '../registry.ts'
 import AskBar from './AskBar.svelte'
 import { type CurveSample, drawAltitudeCurve, sampleDay } from './altitude-curve.ts'
 import { type SkyData, skyData } from './assets.ts'
-import { raDecOf } from './astro.ts'
+import { minutesToRise, raDecOf } from './astro.ts'
 import type { BodyOnChart } from './bodies.ts'
 import { apart, type CardContent, cardFor } from './card.ts'
 import { starVectors } from './catalogue.ts'
@@ -58,6 +52,7 @@ import SidePanel from './SidePanel.svelte'
 import SkySettings from './SkySettings.svelte'
 import { StarSprites } from './sprites.ts'
 import TimeStrip from './TimeStrip.svelte'
+import { clockOrDate } from './time.ts'
 
 /**
  * SKY: the sky over one place, drawn as a chart.
@@ -113,9 +108,11 @@ const refract = $derived(paneState?.refract !== false)
  *
  * NOT pane state, by the design's own decision (section 10): it is switched on and off in the
  * field, and a pane that opened red the next morning - or a saved layout that carried the red
- * with it - would be a surprise. It lives as long as this mount.
+ * with it - would be a surprise. It lives in the module's memory by pane id, as the time
+ * offset does, so moving the pane does not put the lights back on (section 17.21).
  */
-let nightVision = $state(false)
+let nightVision = $state(untrack(() => recallTyped(paneId, 'night')) === 'on')
+$effect(() => keepTyped(paneId, 'night', nightVision ? 'on' : ''))
 /**
  * The filter is the pane's own: two SKY panes on one page must not share an id. The pane id
  * comes from layout.json and may be any string, so it is reduced to letters and digits here:
@@ -174,6 +171,8 @@ $effect(() => {
  * is written when the slider is let go.
  */
 let dragging = $state<number | null>(null)
+/** Counts the slider's events, so a frame-deferred one that is overtaken is dropped. */
+let dragSeq = 0
 
 let palette = $state.raw<Palette | null>(null)
 /**
@@ -207,6 +206,8 @@ $effect(() => {
       if (gone) return
       eph = library
       data = loaded
+      // A retry that worked takes the fault away with it: it used to sit over a drawn chart.
+      failed = ''
     } catch (error) {
       if (!gone) failed = error instanceof Error ? error.message : String(error)
     }
@@ -224,10 +225,11 @@ $effect(() => {
   })
 })
 
-/** What the pane leaves behind when it goes: a card's timer, and a pending write. */
+/** What the pane leaves behind when it goes: its timers, and a pending write. */
 $effect(() => () => {
   rest.dispose()
   if (settle !== null) clearTimeout(settle)
+  stopEclipseSearch()
 })
 
 /** A minute is a quarter of a degree of the sky's turning: that is the pace of a star chart. */
@@ -331,7 +333,9 @@ function draw(): void {
     ratio: s.ratio,
     // A rough pass while the slider is moving: fewer stars, no names, no Milky Way, so the
     // chart keeps up with the hand (docs/sky.md section 5.4).
-    rough: dragging !== null || drag !== null || wheeling,
+    // A press alone is not a drag: until the pointer has moved, the chart keeps its names
+    // and its Milky Way (section 17.21).
+    rough: dragging !== null || (drag !== null && moved) || wheeling,
   }
   // How long the frame took, for the performance spec to read and for anyone looking at the
   // pane with the inspector open (docs/sky.md section 13). One pair of readings a frame.
@@ -339,7 +343,7 @@ function draw(): void {
   // The sources are drawn first, and the labels are told to keep off their corner: the
   // catalogue's licence asks for the credit to be visible.
   bodies = drawSky(ctx, scene)
-  credit(ctx, scene, 'HYG · d3-celestial · astronomy-engine')
+  credit(ctx, scene)
   el.dataset.drawMs = (performance.now() - started).toFixed(1)
   // Kept only now that the drawing has got through: set before it, a throw would leave the
   // next frame reading a cache that was never filled.
@@ -411,6 +415,7 @@ function pickFrom(point: { x: number; y: number }): Picked | null {
       vectors,
       limit: dragging ?? limit,
       sunAltitude: sunAlt,
+      dso: show.dso,
     },
     bodies,
     point.x,
@@ -484,14 +489,9 @@ function onClick(event: MouseEvent): void {
 /** Escape clears the selection, and only while there is one (lib/escape-owner.ts). */
 function onKey(event: KeyboardEvent): void {
   if (composing(event)) return
-  if (event.key === 'Escape') {
-    if (pinned === null && second === null) return
-    pinned = null
-    second = null
-    event.stopPropagation()
-    event.preventDefault()
-    return
-  }
+  // Escape is the pane's, at its root: it has to work with the keyboard anywhere in the
+  // pane, not only on the canvas (settingsPanelEscape, section 17.21).
+  if (event.key === 'Escape') return
   // A chord belongs to the workspace, not to the chart.
   if (event.ctrlKey || event.altKey || event.metaKey) return
   if (event.key === '/') {
@@ -727,6 +727,14 @@ let reading = $state.raw<{ alt: number; az: number; ra: number; dec: number } | 
  * a minute (docs/sky.md section 13).
  */
 let factsFor = ''
+/**
+ * What the panel's figures depend on. REFRACTION is in it because it moves rise, set and
+ * transit, and the height because it moves rise and set by a minute a kilometre - and the
+ * eclipse search keys on the SAME string, because it writes into these figures and a
+ * rebuild it did not notice wiped its two lines for good (docs/sky.md section 17.21).
+ */
+const factsKey = (day: string): string =>
+  `${day}|${place.lat}|${place.lon}|${place.heightM}|${observer.timeZone}|${refract}`
 $effect(() => {
   const library = eph
   void minute
@@ -735,9 +743,7 @@ $effect(() => {
   void refract
   if (!visible || library === null) return
   const day = localDay(new Date(moment()), observer.timeZone)
-  // REFRACTION is in the key: it moves rise, set and transit, and without it here the
-  // panel kept the refracted figures under a NO REFRACTION badge (docs/sky.md 17.20).
-  const key = `${day}|${place.lat}|${place.lon}|${observer.timeZone}|${refract}`
+  const key = factsKey(day)
   untrack(() => {
     if (factsFor !== key || facts === null) {
       factsFor = key
@@ -775,26 +781,47 @@ $effect(() => {
  * walking the whole Earth's track, and it is the slowest thing the pane asks for.
  */
 let eclipsesFor = ''
+/** The key a search is waiting on, and its timer: both plain, so reading them is not a dependency. */
+let eclipsePending = ''
+let eclipseTimer: ReturnType<typeof setTimeout> | null = null
 $effect(() => {
   const library = eph
   const day = factsDay
-  if (!visible || library === null || day === '') return
-  const key = `${day}|${place.lat}|${place.lon}`
-  // Keyed on the day and the place only - never on `facts`, which this writes into. Reading
-  // it meant that any other change inside the 400 ms (ten a second while time is running)
-  // re-ran the effect, which cleared the timer and then took the early return: the two
-  // eclipse lines then never arrived until the day or the place changed.
-  if (eclipsesFor === key) return
-  eclipsesFor = key
-  const handle = setTimeout(() => {
+  if (!visible || library === null || day === '') {
+    // Nothing is searched for behind a tab or in a minimised window: a search waiting on
+    // its 400 ms when the pane goes out of sight is dropped (CLAUDE.md's `seen` rule).
+    if (!visible) stopEclipseSearch()
+    return
+  }
+  // The SAME key as the panel's figures: `panelFacts` rebuilds with both eclipses null,
+  // so any rebuild this key did not notice - REFRACTION, the observer's height - wiped the
+  // two lines and the early return kept them away (section 17.21).
+  const key = factsKey(day)
+  // Never keyed on `facts`, which this writes into. And a re-run does not throw the
+  // waiting search away: `place` is a fresh object on every pane-state patch (a toggle, a
+  // view turned), so clearing the timer and then taking the early return lost the search
+  // for good, ten times a second while time was running (section 17.21). The key is
+  // marked done only once the search has landed, so a cancelled one is tried again.
+  if (eclipsesFor === key || eclipsePending === key) return
+  stopEclipseSearch()
+  eclipsePending = key
+  eclipseTimer = setTimeout(() => {
+    eclipseTimer = null
+    eclipsePending = ''
     const found = eclipses(library, new Date(moment()), place)
+    eclipsesFor = key
     untrack(() => {
       facts =
         facts === null ? null : { ...facts, lunarEclipse: found.lunar, solarEclipse: found.solar }
     })
   }, 400)
-  return () => clearTimeout(handle)
 })
+
+function stopEclipseSearch(): void {
+  if (eclipseTimer !== null) clearTimeout(eclipseTimer)
+  eclipseTimer = null
+  eclipsePending = ''
+}
 
 /** Read by the badge: daylight and twilight are worth saying, since the chart still draws. */
 let sunAlt = $state(-90)
@@ -883,11 +910,24 @@ function applyFind(found: FoundObject): string {
         ])
       : frame.fromJ2000(loaded.dsos[found.index]?.ra ?? 0, loaded.dsos[found.index]?.dec ?? 0)
   if (mode === 'view') aim(where.az, Math.max(-20, Math.min(85, where.alt)))
-  // Under the horizon it cannot be drawn, so the caller says where it is rather than
-  // leaving a chart that looks exactly as it did.
-  return where.alt > 0
-    ? `${found.name} · ${where.alt.toFixed(0)}° up`
-    : `${found.name} · below the horizon`
+  // Under the horizon it cannot be drawn, so the caller says where it is - and when it
+  // comes up, which is what section 6 promises and what the observer actually wants.
+  if (where.alt > 0) return `${found.name} · ${where.alt.toFixed(0)}° up`
+  // From the catalogue through the frame, NOT back from the altitude on the chart: below
+  // the horizon the refraction is not zero - it is continued, about 0.74° - so inverting
+  // the drawn altitude puts the object too far north and the pane promised a rise for a
+  // star that never rises from here (docs/sky.md section 17.21).
+  const j2000 =
+    found.kind === 'star'
+      ? {
+          ra: ((loaded.stars.ra[found.index] ?? 0) * 180) / Math.PI,
+          dec: ((loaded.stars.dec[found.index] ?? 0) * 180) / Math.PI,
+        }
+      : { ra: loaded.dsos[found.index]?.ra ?? 0, dec: loaded.dsos[found.index]?.dec ?? 0 }
+  const eq = frame.ofDate(j2000.ra, j2000.dec)
+  const wait = minutesToRise(eq.ra, eq.dec, frame.lst, place.lat)
+  if (wait === null) return `${found.name} · never rises here`
+  return `${found.name} · rises ${askClock(new Date(moment() + wait * 60_000))}`
 }
 
 function goToBody(name: BodyName): void {
@@ -998,7 +1038,8 @@ function frameNow(): ReturnType<typeof makeFrame> | null {
   return lastFrame !== null && frameFor === key ? lastFrame : makeFrame(library, at, place, refract)
 }
 
-const askClock = (at: Date): string => hourMinute(observer.timeZone).format(at)
+/** The clock, with the date when the moment is not the chart's own day (a polar night). */
+const askClock = (at: Date): string => clockOrDate(at, observer.timeZone, new Date(moment()))
 
 /**
  * One search, run here from the catalogue and the ephemeris - whether the fields were filled
@@ -1043,12 +1084,19 @@ function applyPlan(plan: AskPlan): void {
 /** Points the chart at something named in words; what was done, and the name it was done to. */
 function goTo(loaded: SkyData, wanted: string): { said: string; name: string } {
   const body = findBody(wanted)
+  // What is not on the chart cannot be found on it either: DEEP SKY off means the marks
+  // are not drawn, and pinning one aimed the view at nothing (section 17.21).
   if (body !== null) {
     goToBody(body)
     const where = frameNow()?.body(body)
-    const alt =
-      where === undefined ? '' : ` · ${where.alt.toFixed(0)}° ${where.alt > 0 ? 'up' : 'down'}`
-    return { said: `${body}${alt}`, name: body }
+    if (where === undefined) return { said: body, name: body }
+    if (where.alt > 0) return { said: `${body} · ${where.alt.toFixed(0)}° up`, name: body }
+    // The ephemeris's own search for a body, as the panel's RISE line uses (section 17.21).
+    const rises = eph?.riseSet(body, new Date(moment()), place, 'rise', refract) ?? null
+    return {
+      said: rises === null ? `${body} · does not rise today` : `${body} · rises ${askClock(rises)}`,
+      name: body,
+    }
   }
   const found = findObject(loaded, wanted)
   if (found === null) return { said: `${wanted}: not in the catalogue`, name: '' }
@@ -1151,8 +1199,15 @@ function pickRow(row: Candidate, el: HTMLElement | null): void {
  * handler inside the panel would never hear the key (docs/sky.md 17.20).
  */
 function settingsPanelEscape(event: KeyboardEvent): void {
-  if (!settingsOpen || event.key !== 'Escape' || composing(event)) return
-  settingsOpen = false
+  if (event.key !== 'Escape' || composing(event)) return
+  // The keyboard is wherever the last click left it - a toolbar button, the FIND box, a row
+  // of the panel - so the pane takes Escape for what the pointer opened and for what the
+  // pointer chose (docs/sky.md section 17.21). The picker and the date box hear their own.
+  if (settingsOpen) settingsOpen = false
+  else if (pinned !== null || second !== null) {
+    pinned = null
+    second = null
+  } else return
   event.stopPropagation()
   event.preventDefault()
 }
@@ -1266,7 +1321,10 @@ const GRID_LABEL: Record<GridKind, string> = {
       class="observer"
       class:on={choosing}
       data-testid="sky-observer"
-      onclick={() => (choosing = !choosing)}>⌖ {observer.name.toUpperCase()}</button
+      onclick={() => {
+        choosing = !choosing
+        if (choosing) settingsOpen = false
+      }}>⌖ {observer.name.toUpperCase()}</button
     >
     <button
       type="button"
@@ -1296,12 +1354,17 @@ const GRID_LABEL: Record<GridKind, string> = {
         value={limit}
         oninput={(event) => {
           const next = Number(event.currentTarget.value)
-          // One draw a frame, not one an event: the shared loop coalesces them.
+          // One draw a frame, not one an event: the shared loop coalesces them. Counted,
+          // because the callback runs on the NEXT frame and `change` can land before it -
+          // every time with the arrow keys - which left `dragging` set and the chart stuck
+          // in its rough pass: no names, no Milky Way (section 17.21).
+          const seq = ++dragSeq
           nextFrame(() => {
-            dragging = next
+            if (seq === dragSeq) dragging = next
           })
         }}
         onchange={(event) => {
+          dragSeq++
           dragging = null
           setState({ limit: Number(event.currentTarget.value) })
         }}
@@ -1315,7 +1378,11 @@ const GRID_LABEL: Record<GridKind, string> = {
         open={settingsOpen}
         label="sky settings"
         testid="sky-settings-toggle"
-        ontoggle={() => (settingsOpen = !settingsOpen)}
+        ontoggle={() => {
+          settingsOpen = !settingsOpen
+          // One at a time: both open in the same corner, over each other.
+          if (settingsOpen) choosing = false
+        }}
       />
     </span>
   </div>
@@ -1323,7 +1390,12 @@ const GRID_LABEL: Record<GridKind, string> = {
   <!-- The chart takes the pointer and the keyboard: Escape is its own only while something
        is chosen (lib/escape-owner.ts). -->
   <div class="body">
-    <div class="chart" data-owns-escape={pinned !== null || second !== null ? '' : undefined}>
+    <!-- "anywhere": the selection is usually made with the pointer, so the keyboard is
+         on a toolbar button or in FIND when Escape comes (section 17.21). -->
+    <div
+      class="chart"
+      data-owns-escape={pinned !== null || second !== null ? 'anywhere' : undefined}
+    >
     <canvas
       bind:this={canvas}
       data-testid="sky-canvas"
@@ -1396,7 +1468,14 @@ const GRID_LABEL: Record<GridKind, string> = {
     {/if}
     </div>
     {#if facts !== null}
-      <SidePanel {facts} zone={observer.timeZone} {palette} {room} onpick={goToBody}>
+      <SidePanel
+        {facts}
+        zone={observer.timeZone}
+        {palette}
+        {room}
+        now={new Date(moment())}
+        onpick={goToBody}
+      >
         <!-- ASK sits at the foot of the panel, inside its scroll (docs/sky.md section 2). -->
         <AskBar
           {query}
@@ -1411,6 +1490,7 @@ const GRID_LABEL: Record<GridKind, string> = {
           {answer}
           onpick={pickRow}
           zone={observer.timeZone}
+          now={new Date(moment())}
           providers={aiProviders}
           provider={askProvider}
           model={askModel}

@@ -35,6 +35,8 @@ export interface PickScene {
   limit: number
   /** The Sun's altitude, which in daylight is the real limit (extinction.ts). */
   sunAltitude: number
+  /** Whether the deep-sky marks are drawn: what is not on the chart cannot be picked. */
+  dso: boolean
 }
 
 export function pickAt(
@@ -98,7 +100,7 @@ export function pickAt(
     if (best === null || score > best.score) best = { picked: { kind: 'star', index: i }, score }
   }
 
-  for (const [index, dso] of scene.data.dsos.entries()) {
+  for (const [index, dso] of scene.dso ? scene.data.dsos.entries() : []) {
     const place = scene.frame.fromJ2000(dso.ra, dso.dec)
     if (place.alt < -0.5) continue
     const cos = Math.cos(place.alt * rad)

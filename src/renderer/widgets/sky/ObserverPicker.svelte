@@ -26,6 +26,8 @@ interface Props {
 }
 
 const { observer, onchoose, onclose }: Props = $props()
+/** This picker's own prefix for the ids its labels point at. */
+const uid = $props.id()
 
 const CITY_ROWS = cities as CityRow[]
 let query = $state('')
@@ -78,10 +80,15 @@ function setCoordinates(el: EventTarget | null): void {
 }
 </script>
 
-<!-- Escape closes it, and says so while it is open (lib/escape-owner.ts). -->
+<!--
+  Escape closes it, and says so while it is open (lib/escape-owner.ts). "anywhere", not the
+  plain mark: it is opened by a click on the OBSERVER button, so the keyboard can still be
+  outside it, and the workspace's Escape would then put a forward pane back - or close a
+  popped-up SKY - with the picker still open (docs/sky.md section 17.21).
+-->
 <div
   class="picker crt-on"
-  data-owns-escape
+  data-owns-escape="anywhere"
   transition:crtPower
   data-testid="sky-picker"
   onkeydowncapture={(event) => {
@@ -96,6 +103,7 @@ function setCoordinates(el: EventTarget | null): void {
     type="text"
     placeholder="city or observatory"
     spellcheck="false"
+    {@attach (node: HTMLInputElement) => node.focus()}
     bind:value={query}
     data-testid="sky-picker-input"
   />
@@ -138,12 +146,13 @@ function setCoordinates(el: EventTarget | null): void {
 
   <p class="head">COORDINATES</p>
   <div class="fields">
-    <label for="sky-lat">LAT</label>
-    <input id="sky-lat" bind:value={lat} inputmode="decimal" data-testid="sky-picker-lat" />
-    <label for="sky-lon">LON</label>
-    <input id="sky-lon" bind:value={lon} inputmode="decimal" data-testid="sky-picker-lon" />
-    <label for="sky-alt">ALT</label>
-    <input id="sky-alt" bind:value={height} inputmode="numeric" data-testid="sky-picker-alt" />
+    <!-- The ids are this picker's own: two SKY panes on one page would else share them. -->
+    <label for="{uid}-lat">LAT</label>
+    <input id="{uid}-lat" bind:value={lat} inputmode="decimal" data-testid="sky-picker-lat" />
+    <label for="{uid}-lon">LON</label>
+    <input id="{uid}-lon" bind:value={lon} inputmode="decimal" data-testid="sky-picker-lon" />
+    <label for="{uid}-alt">ALT</label>
+    <input id="{uid}-alt" bind:value={height} inputmode="numeric" data-testid="sky-picker-alt" />
     <button
       type="button"
       data-testid="sky-picker-set"

@@ -133,6 +133,28 @@ describe('what comes back', () => {
     expect(result.text.length).toBeLessThanOrEqual(ASK_LIMITS.answer + 100)
   })
 
+  it('stops a provider that hands back the whole body in one delta', async () => {
+    let aborted = false
+    const { deps } = harness(
+      (request, sink) =>
+        new Promise<StreamResult>((_resolve, reject) => {
+          request.signal.addEventListener('abort', () => {
+            aborted = true
+            reject(new Error('aborted'))
+          })
+          // Not a stream of deltas: one string, longer than the cap. Sliced and left at
+          // that, the page would read half an object as 'not a search' (section 17.21).
+          sink.text(`{"kinds":["galaxy"],"ignored":["${'x'.repeat(5000)}"]}`)
+        }),
+    )
+    const result = await askSky(deps, ASK)
+    expect(aborted).toBe(true)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.text.length).toBeLessThanOrEqual(ASK_LIMITS.answer)
+    expect(result.text.startsWith('{"kinds":["galaxy"]')).toBe(true)
+  })
+
   it('says so when the provider answers nothing at all', async () => {
     const { deps } = harness(async () => ({}))
     expect(await askSky(deps, ASK)).toEqual({ ok: false, problem: 'Local said nothing' })

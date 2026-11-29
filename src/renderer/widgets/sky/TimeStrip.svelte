@@ -41,6 +41,9 @@ const SPEEDS = ['', '×60', '×600', '1 d/s']
 let typing = $state(false)
 let typed = $state('')
 
+/** Marked while what is typed is not a date: the box stays open rather than shrugging. */
+let notADate = $state(false)
+
 /**
  * The date typed in, read in the observer's own zone rather than this machine's
  * (time.ts, which is where the zone arithmetic is tested).
@@ -48,15 +51,18 @@ let typed = $state('')
 function goToTyped(): void {
   const instant = instantForLocal(typed, zone)
   if (instant === null) {
-    typing = false
+    // It used to close and do nothing, which reads as "that date is not allowed".
+    notADate = true
     return
   }
+  notADate = false
   onoffset(Math.round((instant - now) / 60_000))
   typing = false
 }
 
 const open = (): void => {
   typed = `${at.toLocaleDateString('en-CA', { timeZone: zone })} ${hourMinute(zone).format(at)}`
+  notADate = false
   typing = true
 }
 </script>
@@ -87,7 +93,9 @@ const open = (): void => {
   <button type="button" class="when" data-testid="sky-when" onclick={open}>
     {at.toLocaleDateString(undefined, { timeZone: zone, month: 'short', day: 'numeric' })}
     {hourMinute(zone).format(at)}
-    {#if offset !== 0}<em>{offset > 0 ? '+' : ''}{offset}m</em>{/if}
+    <!-- Rounded: time running adds a fraction of a minute a frame, and the strip read
+         `+2.5133333m` (docs/sky.md section 17.21). -->
+    {#if Math.round(offset) !== 0}<em>{offset > 0 ? '+' : ''}{Math.round(offset)}m</em>{/if}
   </button>
 
   <span class="read" data-testid="sky-pointer">
@@ -101,17 +109,35 @@ const open = (): void => {
   {#if typing}
     <!-- Any date at all: the observing night next month, or an eclipse years out. The field
          takes the observer's own local time (docs/sky.md section 7.1). -->
-    <!-- Its own Escape closes it, so it says so while it is open (lib/escape-owner.ts). -->
-    <div class="when-box crt-on" data-owns-escape transition:crtPower data-testid="sky-when-box">
+    <!--
+      Its own Escape closes it, so it says so while it is open (lib/escape-owner.ts).
+      "anywhere", not the plain mark: the box is opened by a click on the clock, so the
+      keyboard can still be outside it - and then the workspace's Escape would put a forward
+      pane back, or close a popped-up SKY, with the box still open (section 17.21).
+    -->
+    <div
+      class="when-box crt-on"
+      data-owns-escape="anywhere"
+      transition:crtPower
+      data-testid="sky-when-box"
+      onkeydowncapture={(event) => {
+        if (composing(event) || event.key !== 'Escape') return
+        typing = false
+        event.stopPropagation()
+        event.preventDefault()
+      }}
+    >
       <input
+        {@attach (node: HTMLInputElement) => node.focus()}
+        class:miss={notADate}
         bind:value={typed}
         spellcheck="false"
         data-testid="sky-when-input"
+        oninput={() => (notADate = false)}
         onkeydown={(event) => {
-          // A conversion's Enter and Escape are the IME's, not the field's.
+          // A conversion's Enter is the IME's, not the field's; Escape is handled above.
           if (composing(event)) return
           if (event.key === 'Enter') goToTyped()
-          if (event.key === 'Escape') typing = false
         }}
       />
       <button type="button" onclick={goToTyped}>GO</button>
@@ -210,5 +236,11 @@ input[type='range'] {
   color: var(--text);
   font-family: var(--font-mono);
   font-size: var(--step--1);
+}
+
+/* What was typed is not a date: said, rather than closing the box in silence. */
+.when-box input.miss {
+  border-color: var(--warn);
+  color: var(--warn);
 }
 </style>

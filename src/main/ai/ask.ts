@@ -68,8 +68,13 @@ export async function askSky(deps: AskDeps, request: AiAskRequest): Promise<AiAs
         text: (piece) => {
           // The answer is read as data, so its size is held like any other input: a model
           // that streams a novel instead of an object is cut off here, not in the page.
-          if (text.length < ASK_LIMITS.answer) text += piece
+          const room = ASK_LIMITS.answer - text.length
+          if (piece.length <= room) text += piece
           else if (!abort.signal.aborted) {
+            // Sliced AND stopped: a provider that hands back the whole body in one delta
+            // would otherwise have it quietly truncated here and the page would report
+            // "not a search" for an answer that was only cut off (section 17.21).
+            text += piece.slice(0, Math.max(0, room))
             cut = true
             abort.abort()
           }

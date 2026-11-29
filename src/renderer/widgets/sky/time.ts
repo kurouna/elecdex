@@ -1,3 +1,6 @@
+import { hourMinute } from '../common/observer.js'
+import { localDay } from './night.js'
+
 /**
  * Reading and writing times for the strip along the bottom. Pure, so the two things that
  * are easy to get wrong - a date typed for somewhere else, and a clock that rounds to sixty
@@ -23,7 +26,14 @@ function shiftTo(zone: string, instant: number): number {
  * later, which is all anyone can do with it.
  */
 export function instantForLocal(typed: string, zone: string): number | null {
-  const parsed = Date.parse(typed.trim().replace(' ', 'T'))
+  const text = typed.trim()
+  // A date with no time is UTC by the language's own rule, while a date WITH one is local:
+  // typing just '2027-08-12' - or '2027-08', or '2027', which is what deleting characters
+  // from the box leaves - landed at this machine's offset (09:00 in Tokyo), which is the
+  // one thing this function exists to remove (section 17.21).
+  const bare = /^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/.exec(text)
+  const whole = bare === null ? text : `${bare[1]}-${bare[2] ?? '01'}-${bare[3] ?? '01'}T00:00`
+  const parsed = Date.parse(whole.replace(' ', 'T'))
   if (!Number.isFinite(parsed)) return null
   let instant = parsed + shiftTo(zone, parsed)
   instant = parsed + shiftTo(zone, instant)
@@ -39,4 +49,34 @@ export function siderealClock(degrees: number): string {
   const h = String(Math.floor(minutes / 60)).padStart(2, '0')
   const m = String(minutes % 60).padStart(2, '0')
   return `${h}h${m}m`
+}
+
+/**
+ * A moment on the strip or in an answer: the clock alone, or the date with it when it is
+ * not the same local day as the chart.
+ *
+ * Inside the polar circles the dark window can be weeks long and a target can peak a month
+ * out, and `21:00` for a moment thirty days away is not a time anybody can act on
+ * (docs/sky.md section 17.21).
+ */
+export function clockOrDate(at: Date, zone: string, reference: Date): string {
+  const clock = hourMinute(zone).format(at)
+  if (localDay(at, zone) === localDay(reference, zone)) return clock
+  return `${dayAndMonth(zone).format(at)} ${clock}`
+}
+
+/**
+ * One formatter per zone, kept: making an `Intl.DateTimeFormat` costs about 46 us here, and
+ * ASK formats six rows ten times a second while time is running (section 17.21). The clocks
+ * in `widgets/common/observer.ts` keep theirs for the same reason.
+ */
+const days = new Map<string, Intl.DateTimeFormat>()
+
+function dayAndMonth(zone: string): Intl.DateTimeFormat {
+  let made = days.get(zone)
+  if (made === undefined) {
+    made = new Intl.DateTimeFormat(undefined, { timeZone: zone, month: 'short', day: 'numeric' })
+    days.set(zone, made)
+  }
+  return made
 }

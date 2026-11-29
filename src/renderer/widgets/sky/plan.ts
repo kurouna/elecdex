@@ -78,10 +78,20 @@ export function planTargets(
   const window = darkWindow(eph, at, place)
   if (window.kind === 'none') return { window, found: [] }
 
-  const steps: Date[] = []
+  // Every step with its local sidereal time, worked out once: the altitude of a fixed
+  // position needs nothing else of the clock, and asking the ephemeris per (object, step)
+  // meant 3.4 million calls for 5,943 distinct instants at the South Pole (section 17.21).
   const span = window.to.getTime() - window.from.getTime()
-  for (let t = 0; t <= span; t += 10 * 60_000) steps.push(new Date(window.from.getTime() + t))
-  if (steps.length === 0) steps.push(window.from)
+  // Ten minutes, unless the window is so long that ten minutes would be thousands of steps.
+  // A dark window of weeks happens only inside the polar circles, where a fixed object's
+  // altitude hardly moves at all - at the pole itself it does not move - so a coarser walk
+  // costs nothing there and keeps the search inside a frame.
+  const stepMs = Math.max(10 * 60_000, Math.ceil(span / MAX_STEPS))
+  const steps: { at: Date; lst: number }[] = []
+  for (let t = 0; t <= span; t += stepMs) {
+    const at = new Date(window.from.getTime() + t)
+    steps.push({ at, lst: eph.siderealDegrees(at) + place.lon })
+  }
 
   const found: Candidate[] = []
   const consider = (
@@ -98,8 +108,8 @@ export function planTargets(
     for (const step of steps) {
       // A fixed object's altitude follows the sidereal time; the frame is built per step
       // only for the few bodies, so this is the catalogue's cheap path.
-      const alt = altitudeAt(eph, ra, dec, step, place)
-      if (best === null || alt > best.alt) best = { at: step, alt }
+      const alt = altitudeAt(step.lst, ra, dec, place)
+      if (best === null || alt > best.alt) best = { at: step.at, alt }
     }
     if (best === null || best.alt < query.minAlt) return
     const moonThen = eph.place('Moon', best.at, place, false)
@@ -185,7 +195,13 @@ export function planTargets(
 const RAD = Math.PI / 180
 
 /**
- * How high a fixed position is at a moment, without building a whole frame for it.
+ * The most instants one search walks. Only a polar night reaches it: at mid-latitudes the
+ * dark window is a few hours and the step stays at ten minutes.
+ */
+const MAX_STEPS = 600
+
+/**
+ * How high a fixed position is at a moment whose sidereal time is already known.
  *
  * The catalogue's J2000 right ascension against apparent sidereal time: a third of a
  * degree of hour angle in 2026, where the chart itself is careful to a few arcseconds.
@@ -193,8 +209,7 @@ const RAD = Math.PI / 180
  * how high they get, and a third of a degree changes no answer. Anything that PRINTS one
  * of these altitudes should put the chosen object through frame.ts instead.
  */
-function altitudeAt(eph: Ephemeris, ra: number, dec: number, at: Date, place: Place): number {
-  const lst = eph.siderealDegrees(at) + place.lon
+function altitudeAt(lst: number, ra: number, dec: number, place: Place): number {
   const h = (lst - ra) * RAD
   const d = dec * RAD
   const lat = place.lat * RAD

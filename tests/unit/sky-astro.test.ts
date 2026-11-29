@@ -13,6 +13,7 @@ import {
   hourAngle,
   julianDay,
   lstDegrees,
+  minutesToRise,
   precessionMatrix,
   raDecOf,
   refraction,
@@ -229,6 +230,39 @@ describe('the catalogue carried to now', () => {
     // Along the line of sight it moves nothing: only the across part counts.
     const along = withAberration(star, [0, 0, 0.0172])
     expect(separation(fromVector(star), fromVector(along)) * 3600).toBeCloseTo(0, 5)
+  })
+})
+
+describe('when something below the horizon comes up', () => {
+  // Tokyo, 2026-11-29 21:00 JST, apparent sidereal time of that moment plus the longitude.
+  const lst = 388.0826 % 360
+  const lat = 35.6895
+
+  it('answers the hour angle, which astronomy-engine agrees with to two minutes', () => {
+    // Antares, below the horizon then: the engine's own search says 601.0 minutes, and the
+    // difference is the refraction at the skyline that this geometric crossing leaves out
+    // (docs/sky.md section 4.6 admits a minute or two there).
+    const wait = minutesToRise(247.352, -26.432, lst, lat)
+    expect(wait).not.toBeNull()
+    expect(Math.abs((wait ?? 0) - 601)).toBeLessThan(3)
+  })
+
+  it('says nothing is waited for when it is already up, and never for what never rises', () => {
+    // Vega, high over Tokyo at that hour, and a star 80 degrees south, which never clears
+    // the horizon from there.
+    expect(minutesToRise(279.234, 38.784, lst, lat)).toBe(0)
+    expect(minutesToRise(0, -80, lst, lat)).toBeNull()
+    // Polaris never sets from Tokyo: it is up now and the answer is 0, not a day away.
+    expect(minutesToRise(37.95, 89.26, lst, lat)).toBe(0)
+  })
+
+  it('is inside one turn of the sky, whatever the hour angle', () => {
+    for (let hour = 0; hour < 24; hour++) {
+      const wait = minutesToRise(247.352, -26.432, (hour * 360) / 24, lat)
+      expect(wait).not.toBeNull()
+      expect(wait ?? 0).toBeGreaterThanOrEqual(0)
+      expect(wait ?? 0).toBeLessThan(1437)
+    }
   })
 })
 

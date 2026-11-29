@@ -66,7 +66,7 @@ const view: SkyView = { mode: 'all', width: 900, height: 900, az0: 0, alt0: 45, 
 
 describe('what is under the pointer', () => {
   const frame = makeFrame(sky, AT, TOKYO, true)
-  const scene = { view, frame, data: skyData, vectors, limit: 6.5, sunAltitude: -40 }
+  const scene = { view, frame, data: skyData, vectors, limit: 6.5, sunAltitude: -40, dso: true }
 
   /** Points at a star by its index, as the chart drew it. */
   const pointAt = (index: number) => {
@@ -83,6 +83,24 @@ describe('what is under the pointer', () => {
     const { at } = pointAt(0)
     expect(at).not.toBeNull()
     expect(pickAt(scene, [], at?.x ?? 0, at?.y ?? 0)).toEqual({ kind: 'star', index: 0 })
+  })
+
+  it('does not find a deep-sky object while DEEP SKY is off', () => {
+    // What is not drawn cannot be picked: the card and the ring used to open for a mark
+    // that was not on the chart (docs/sky.md section 17.21). A star within reach always
+    // wins the pick (pick.ts), so this sweeps the chart: 18 of its places answer with a
+    // deep-sky object when the marks are on, and none of them when they are off.
+    const sweep = (dso: boolean): number => {
+      let found = 0
+      for (let x = 0; x < 900; x += 6) {
+        for (let y = 0; y < 900; y += 6) {
+          if (pickAt({ ...scene, dso }, [], x, y)?.kind === 'dso') found++
+        }
+      }
+      return found
+    }
+    expect(sweep(true)).toBeGreaterThan(0)
+    expect(sweep(false)).toBe(0)
   })
 
   it('finds a star near the horizon where the chart draws it, not where the geometry puts it', () => {

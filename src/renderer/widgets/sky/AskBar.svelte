@@ -4,8 +4,8 @@ import { type Query, type TargetKind } from '@shared/sky/ask'
 import { crtPower } from '../../lib/crt-transitions.ts'
 import { composing } from '../../lib/ime.ts'
 import ModelField from '../aichat/ModelField.svelte'
-import { hourMinute } from '../common/observer.ts'
 import type { AskAnswer, Candidate } from './plan.ts'
+import { clockOrDate } from './time.ts'
 
 /**
  * ASK: the foot of the side panel, where a question in words and the same question in fields
@@ -30,6 +30,8 @@ interface Props {
   answer: AskAnswer | null
   onpick: (row: Candidate, el: HTMLElement | null) => void
   zone: string
+  /** The moment the chart is showing: a peak on another day carries its date. */
+  now: Date
   providers: readonly AiProvider[]
   /** The provider in use (the pane's, else the first); null when none is configured. */
   provider: AiProvider | null
@@ -49,6 +51,7 @@ const {
   answer,
   onpick,
   zone,
+  now,
   providers,
   provider,
   model,
@@ -121,7 +124,8 @@ $effect(() => {
   modelsProblem = null
 })
 
-const clock = (at: Date): string => hourMinute(zone).format(at)
+/** The clock, with the date when the peak is not tonight (a dark window of weeks). */
+const clock = (at: Date): string => clockOrDate(at, zone, now)
 
 /**
  * What leaves this computer when SEND is pressed, said under the composer. The catalogue and

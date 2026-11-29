@@ -43,7 +43,7 @@ export interface EclipseEvent {
   kind: string
   /** The fraction of the disc covered at the peak, 0 when the library gives none. */
   obscuration: number
-  /** For a solar eclipse: how high the Sun is here at the peak. Null for a lunar one. */
+  /** How high the body eclipsed is here at the peak - the Moon for a lunar eclipse, the Sun for a solar one. Negative when it is below the horizon, which is half of them (section 9.1). */
   altitude: number | null
 }
 

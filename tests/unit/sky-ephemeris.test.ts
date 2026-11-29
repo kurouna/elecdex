@@ -123,21 +123,22 @@ describe('the ephemeris against JPL Horizons', () => {
 
   it('loses the Moon by a degree if the observer is put at the centre of the Earth', () => {
     // The horizontal parallax, two Moon widths: this is the test that fails if the pane ever
-    // goes back to geocentric places.
+    // goes back to geocentric places. The geocentre is `GeoVector` turned to the equinox of
+    // date - `Equator` is topocentric whatever observer it is given, so an observer at
+    // (0, 0, 0) is the equator off Africa, not the centre (section 17.21).
     const at = new Date('2026-03-20T12:00:00Z')
     const ground = sky.place('Moon', at, TOKYO, false)
-    const centre = Astronomy.Equator(
-      Astronomy.Body.Moon,
-      at,
-      new Astronomy.Observer(0, 0, 0),
-      true,
-      true,
+    const geo = Astronomy.RotateVector(
+      Astronomy.Rotation_EQJ_EQD(at),
+      Astronomy.GeoVector(Astronomy.Body.Moon, at, true),
     )
+    const centre = Astronomy.EquatorFromVector(geo)
     const apart = separation(
       { ra: ground.ra, dec: ground.dec },
       { ra: centre.ra * 15, dec: centre.dec },
     )
-    expect(apart).toBeGreaterThan(0.4)
+    // Measured: 0.934 degrees from Tokyo at this instant.
+    expect(apart).toBeGreaterThan(0.6)
   })
 
   it('rises and sets within a couple of minutes of Horizons', () => {

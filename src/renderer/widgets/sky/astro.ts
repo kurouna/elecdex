@@ -349,3 +349,33 @@ export function altAzOfVector(v: Vec3): AltAz {
     az: norm360(Math.atan2(east, north) * DEG),
   }
 }
+
+/**
+ * When a fixed position next rises above the horizon, in minutes from now, or null when it
+ * never does from this latitude (and 0 when it is already up).
+ *
+ * Analytic, from the hour angle at altitude zero: a star's path is a circle about the pole
+ * and does not need a search. The answer is the geometric crossing - refraction and the
+ * sidereal day's 3m56s of drift are both smaller than the minute this is printed to over
+ * the day ahead (docs/sky.md section 6).
+ */
+export function minutesToRise(
+  raDeg: number,
+  decDeg: number,
+  lstDeg: number,
+  latDeg: number,
+): number | null {
+  const d = decDeg * RAD
+  const lat = latDeg * RAD
+  const cosH = -Math.tan(d) * Math.tan(lat)
+  // Always up, or never: the circle about the pole does not cross the horizon.
+  if (cosH < -1) return 0
+  if (cosH > 1) return null
+  const h = (Math.acos(cosH) * 180) / Math.PI
+  // The hour angle now, and the one it rises at (negative: east of the meridian).
+  const now = ((((lstDeg - raDeg) % 360) + 540) % 360) - 180
+  if (now >= -h && now <= h) return 0
+  const away = (((-h - now) % 360) + 360) % 360
+  // Degrees of hour angle into minutes of clock: the sky turns 360.9856 degrees a day.
+  return (away / 360.9856) * 1440
+}

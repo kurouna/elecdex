@@ -69,8 +69,16 @@ const MARGIN = 80
 const outside = (view: SkyView, x: number, y: number): boolean =>
   x < -MARGIN || x > view.width + MARGIN || y < -MARGIN || y > view.height + MARGIN
 
-/** A direction over the observer, onto the canvas, or null when this view does not show it. */
-export function project(view: SkyView, alt: number, az: number): Projected | null {
+/**
+ * A direction over the observer, onto the canvas, or null when this view does not show it.
+ *
+ * `whole` keeps a point that lands off the canvas. A LINE or a FILLED ring needs it: drop the
+ * part that is off-screen and a polyline is joined by a chord across the picture, and a ring
+ * is filled between its visible arc and that chord rather than inside itself. The canvas clips
+ * what it draws, so the geometry can go outside; only what is BEHIND the viewer is dropped,
+ * because there the projection turns inside out (docs/sky.md section 17.21).
+ */
+export function project(view: SkyView, alt: number, az: number, whole = false): Projected | null {
   const frame = frameOf(view)
   if (view.mode === 'all') {
     if (alt < HORIZON_FLOOR) return null
@@ -92,7 +100,7 @@ export function project(view: SkyView, alt: number, az: number): Projected | nul
   const k = 2 / (1 + y2)
   const sx = frame.cx + x * k * frame.scale
   const sy = frame.cy - z2 * k * frame.scale
-  if (outside(view, sx, sy)) return null
+  if (!whole && outside(view, sx, sy)) return null
   return { x: sx, y: sy, k }
 }
 

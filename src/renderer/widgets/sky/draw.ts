@@ -16,7 +16,7 @@ import {
 } from './grids.js'
 import { LabelRoom } from './labels.js'
 import { markInk, type Palette, skyPaint } from './palette.js'
-import { frameOf, project, type SkyView } from './projection.js'
+import { frameOf, HORIZON_FLOOR, project, type SkyView } from './projection.js'
 import type { StarSprites } from './sprites.js'
 
 /**
@@ -120,7 +120,10 @@ function clip(ctx: CanvasRenderingContext2D, scene: Scene): void {
  */
 function dusk(ctx: CanvasRenderingContext2D, scene: Scene, alt: number, az: number): void {
   if (alt > 2 || alt < -22) return
-  const near = project(scene.view, Math.max(alt, -6), az)
+  // Clamped at the chart's own floor, not at -6: in ALL SKY nothing below -0.5 projects
+  // at all, so the glow vanished for the whole of twilight - the one time it is for
+  // (docs/sky.md section 5.2, found in review 17.21).
+  const near = project(scene.view, Math.max(alt, HORIZON_FLOOR), az)
   if (near === null) return
   const { palette, view } = scene
   const strength = (1 - Math.min(1, Math.abs(alt + 6) / 16)) * (palette.light ? 0.5 : 0.85)
@@ -164,21 +167,42 @@ function milkyWay(ctx: CanvasRenderingContext2D, scene: Scene, night: number): v
   }
 }
 
-/** One ring of an isophote onto the current path; true when any of it was on the canvas. */
+/**
+ * One ring of an isophote onto the current path; true when any of it was on the canvas.
+ *
+ * Two things have to be right or the fill goes somewhere the band is not (section 17.21).
+ * A ring that runs off the canvas keeps its far points - `whole` - because the canvas clips
+ * what it draws, while a fragment ending at the edge is closed by `evenodd` with a chord
+ * straight across the picture. And a ring that goes under the horizon is closed ALONG the
+ * skyline, stepping in azimuth from where it left to where it comes back, rather than with
+ * a chord: that is where the band really ends.
+ */
 function ringPath(ctx: CanvasRenderingContext2D, scene: Scene, ring: number[]): boolean {
   const { frame, view } = scene
   let started = false
   let drew = false
-  for (let i = 0; i < ring.length; i += 2) {
-    const sky = frame.fromJ2000(ring[i] ?? 0, ring[i + 1] ?? 0)
-    const point = sky.alt < -2 ? null : project(view, sky.alt, sky.az)
-    if (point === null) {
-      started = false
-      continue
-    }
+  const put = (point: { x: number; y: number } | null): void => {
+    if (point === null) return
     if (started) ctx.lineTo(point.x, point.y)
     else ctx.moveTo(point.x, point.y)
     started = true
+  }
+  for (let i = 0; i < ring.length; i += 2) {
+    const sky = frame.fromJ2000(ring[i] ?? 0, ring[i + 1] ?? 0)
+    // A point under the horizon is laid ON the skyline at its own azimuth, so the polygon
+    // follows the real path of the band along the horizon. Walking the shorter way round
+    // between where it left and where it came back put the edge on the wrong 160 degrees
+    // of skyline for the outermost isophote (measured in review, section 17.21).
+    const point =
+      sky.alt < HORIZON_FLOOR
+        ? project(view, HORIZON_FLOOR, sky.az, true)
+        : project(view, sky.alt, sky.az, true)
+    if (point === null) {
+      // Behind the viewer: a real break.
+      started = false
+      continue
+    }
+    put(point)
     drew = true
   }
   ctx.closePath()
@@ -499,12 +523,22 @@ function horizon(ctx: CanvasRenderingContext2D, scene: Scene): void {
     ctx.arc(frame.cx, frame.cy, frame.r, 0, Math.PI * 2)
     ctx.stroke()
   } else {
-    const run: { x: number; y: number; k: number }[] = []
+    // Kept whole and broken into runs: the skyline is one circle round the observer, and
+    // dropping the part off the canvas joined its two ends with a chord straight across the
+    // picture whenever the view faced north (section 17.21).
+    const runs: { x: number; y: number; k: number }[][] = []
+    let run: { x: number; y: number; k: number }[] = []
     for (let az = 0; az <= 360; az += 2) {
-      const point = project(view, 0, az)
-      if (point !== null) run.push(point)
+      const point = project(view, 0, az, true)
+      if (point === null) {
+        if (run.length > 1) runs.push(run)
+        run = []
+        continue
+      }
+      run.push(point)
     }
-    if (run.length > 1) stroke(ctx, [run])
+    if (run.length > 1) runs.push(run)
+    if (runs.length > 0) stroke(ctx, runs)
   }
   compass(ctx, scene)
 }
@@ -551,7 +585,8 @@ function names(
   const room = new LabelRoom(scene.view.width, scene.view.height)
   // The credit keeps its corner: a name drawn over the sources would take away the one
   // thing the catalogue's licence asks for.
-  room.reserve(creditBox(scene))
+  room.reserve(creditBox(ctx, scene))
+  room.reserve(fovBox(ctx, scene))
   const place: Placer = (text, x, y, away, colour, font) => {
     const at = room.place(ctx, { text, x, y, away, font, colour })
     if (at === null) return
@@ -635,19 +670,65 @@ function constellationNames(scene: Scene, place: Placer): void {
  * asks for the credit, so the names are drawn first and the label placer is told to keep
  * off the box they are in (CLAUDE.md, Attribution).
  */
-export function credit(ctx: CanvasRenderingContext2D, scene: Scene, text: string): void {
+/** What the licences ask to be visible, in the canvas itself (CC BY-SA 4.0, BSD-3-Clause, MIT). */
+export const CREDIT = 'HYG · d3-celestial · astronomy-engine'
+
+export function credit(ctx: CanvasRenderingContext2D, scene: Scene): void {
   const { palette, view } = scene
   ctx.font = `${palette.legendPx}px ${palette.mono}`
   ctx.fillStyle = palette.muted
   ctx.textAlign = 'left'
   ctx.textBaseline = 'bottom'
-  ctx.fillText(text, 6, view.height - 4)
+  ctx.fillText(CREDIT, 6, view.height - 4)
+  // The field of view, across the long side, which is how it is measured (docs/sky.md 4.4).
+  if (view.mode === 'view') {
+    ctx.textAlign = 'right'
+    ctx.fillText(fovText(view), view.width - 6, view.height - 4)
+  }
 }
 
-/** The room the credit takes, in CSS pixels. */
-const creditBox = (scene: Scene): { x0: number; y0: number; x1: number; y1: number } => ({
-  x0: 0,
-  y0: scene.view.height - scene.palette.legendPx - 8,
-  x1: 260,
-  y1: scene.view.height,
-})
+/**
+ * The room the credit takes, in CSS pixels - measured, not guessed.
+ *
+ * A fixed 260 px was the credit's width at 1080p and too narrow above about 1240 px of
+ * window height, where the type grows with the viewport: a name could then be written over
+ * "astronomy-engine", and the credit is a licence condition (docs/sky.md section 17.21).
+ */
+/** The field of view as the corner prints it. */
+export const fovText = (view: SkyView): string => `FOV ${view.fov.toFixed(0)}° (long side)`
+
+/** The room the field-of-view readout takes, in the other bottom corner. */
+const fovBox = (
+  ctx: CanvasRenderingContext2D,
+  scene: Scene,
+): { x0: number; y0: number; x1: number; y1: number } => {
+  const { palette, view } = scene
+  if (view.mode !== 'view') return { x0: 0, y0: 0, x1: 0, y1: 0 }
+  const font = ctx.font
+  ctx.font = `${palette.legendPx}px ${palette.mono}`
+  const width = ctx.measureText(fovText(view)).width
+  ctx.font = font
+  return {
+    x0: view.width - width - 14,
+    y0: view.height - palette.legendPx - 8,
+    x1: view.width,
+    y1: view.height,
+  }
+}
+
+const creditBox = (
+  ctx: CanvasRenderingContext2D,
+  scene: Scene,
+): { x0: number; y0: number; x1: number; y1: number } => {
+  const { palette, view } = scene
+  const font = ctx.font
+  ctx.font = `${palette.legendPx}px ${palette.mono}`
+  const width = ctx.measureText(CREDIT).width
+  ctx.font = font
+  return {
+    x0: 0,
+    y0: view.height - palette.legendPx - 8,
+    x1: 6 + width + 8,
+    y1: view.height,
+  }
+}

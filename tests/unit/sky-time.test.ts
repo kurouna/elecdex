@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Place } from '../../src/renderer/widgets/sky/ephemeris.js'
 import { wrap } from '../../src/renderer/widgets/sky/ephemeris.js'
 import { darkWindow, localMidnight } from '../../src/renderer/widgets/sky/night.js'
-import { instantForLocal, siderealClock } from '../../src/renderer/widgets/sky/time.js'
+import { clockOrDate, instantForLocal, siderealClock } from '../../src/renderer/widgets/sky/time.js'
 
 /**
  * The two places phase 3 has to get right about time, and the one about the poles. Each of
@@ -147,9 +147,37 @@ describe('a date typed for somewhere else', () => {
     }
   })
 
+  it('reads a date with no time as midnight there, not as UTC', () => {
+    // A date-only string is UTC by the language's own rule, so '2027-08-12' used to land at
+    // this machine's own offset in every zone - 09:00 from Tokyo (section 17.21).
+    for (const zone of ['Asia/Tokyo', 'America/New_York', 'Europe/London', 'Pacific/Auckland']) {
+      expect(reads(instantForLocal('2027-08-12', zone) ?? 0, zone), zone).toBe('2027-08-12 00:00')
+    }
+  })
+
+  it('reads a shorter date the same way: a month, or a year on its own', () => {
+    // Deleting characters from the prefilled box leaves these, and they are UTC by the
+    // language's rule just as the full date is (section 17.21).
+    for (const zone of ['Asia/Tokyo', 'America/New_York', 'Pacific/Auckland']) {
+      expect(reads(instantForLocal('2027-08', zone) ?? 0, zone), zone).toBe('2027-08-01 00:00')
+      expect(reads(instantForLocal('2027', zone) ?? 0, zone), zone).toBe('2027-01-01 00:00')
+    }
+  })
+
   it('says nothing for what is not a date', () => {
     expect(instantForLocal('tomorrow night', 'Asia/Tokyo')).toBeNull()
     expect(instantForLocal('', 'Asia/Tokyo')).toBeNull()
+  })
+})
+
+describe('a moment shown in an answer', () => {
+  it('is the clock on the chart’s own day, and carries the date on any other', () => {
+    const zone = 'Asia/Tokyo'
+    const now = new Date('2026-11-29T12:00:00Z')
+    expect(clockOrDate(new Date('2026-11-29T13:30:00Z'), zone, now)).toBe('22:30')
+    // A dark window of weeks, or a target peaking a month out: '21:00' alone would be a
+    // time nobody could act on.
+    expect(clockOrDate(new Date('2026-12-29T12:00:00Z'), zone, now)).toMatch(/Dec.*21:00|12.*21:00/)
   })
 })
 

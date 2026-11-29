@@ -582,7 +582,10 @@ test.describe('asking the pane what to look at', () => {
       // Two days on, counted from today: the chart is where the words asked for.
       await expect(page.getByTestId('sky-when')).toContainText('2880m')
       // How high it is then, from the pane's own ephemeris - and whether it is up at all.
-      await expect(ask.getByTestId('sky-ask-said')).toHaveText(/^Jupiter · -?\d+° (up|down)$/)
+      // Up: how high. Down: when it next rises, asked of the ephemeris (section 17.21).
+      await expect(ask.getByTestId('sky-ask-said')).toHaveText(
+        /^Jupiter · (\d+° up|rises \d\d:\d\d|does not rise today)$/,
+      )
 
       // Sending it again lands on the same night rather than two days further on.
       await ask.getByTestId('sky-ask-send').click()

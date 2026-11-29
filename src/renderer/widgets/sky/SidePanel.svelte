@@ -18,6 +18,8 @@ interface Props {
   facts: PanelFacts
   zone: string
   palette: Palette | null
+  /** The moment the chart is showing: what "soon" is measured from, not the wall clock. */
+  now: Date
   /** The eclipses arrive after the first frame: the search for them is slow. */
   onpick: (name: BodyName) => void
   /**
@@ -29,7 +31,7 @@ interface Props {
   children?: Snippet
 }
 
-const { facts, zone, palette, onpick, room, children }: Props = $props()
+const { facts, zone, palette, onpick, room, now, children }: Props = $props()
 
 const clock = (at: Date | null): string => (at === null ? '—' : hourMinute(zone).format(at))
 const deg = (value: number): string => `${value.toFixed(0)}°`
@@ -137,7 +139,7 @@ const DARK_NOTE: Record<string, string> = {
   <section>
     <h3>EVENTS</h3>
     {#each facts.events as event (event.at.getTime() + event.what)}
-      <p class="event" class:soon={event.at.getTime() - Date.now() < 3 * 86_400_000}>
+      <p class="event" class:soon={event.at.getTime() - now.getTime() < 3 * 86_400_000}>
         <span class="when">{event.at.toLocaleDateString(undefined, { timeZone: zone, month: 'short', day: 'numeric' })}</span>
         {event.what}
         {#if event.note !== ''}<em>{event.note}</em>{/if}
