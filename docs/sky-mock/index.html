@@ -143,6 +143,25 @@ button, input, select { font: inherit; color: inherit; }
 .magbox { display: flex; align-items: center; gap: 0.35rem; flex: none; color: var(--text-muted); }
 .magbox input { width: 5rem; accent-color: var(--accent); }
 .magbox b { font-family: var(--font-mono); font-weight: 400; color: var(--text); letter-spacing: 0; }
+/* the observer button and its picker — ORBIT's shapes */
+.top .label { color: var(--text-muted); flex: none; }
+.obs { flex: none; background: transparent; border: 1px solid var(--panel-rule); padding: 0 0.45rem; cursor: pointer; font-family: var(--font-ui); font-size: var(--step--2); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--text); }
+.obs:hover, .obs[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.picker { position: absolute; top: 0.3rem; right: 0.5rem; z-index: 5; width: 17rem; max-height: calc(100% - 0.6rem); overflow: auto; padding: 0.3rem; border: 1px solid var(--accent); background: var(--surface-2); scrollbar-width: thin; }
+.picker[hidden] { display: none; }
+.picker input { width: 100%; padding: 0.1rem 0.35rem; border: 1px solid var(--panel-rule); background: transparent; color: var(--text); font-family: var(--font-mono); font-size: var(--step--1); }
+.picker ul { margin: 0.2rem 0 0; padding: 0; list-style: none; }
+.picker li button { width: 100%; padding: 0.05rem 0.3rem; border: none; background: transparent; color: var(--text); font-family: var(--font-ui); font-size: var(--step--1); text-align: left; cursor: pointer; display: flex; gap: 0.4rem; align-items: baseline; }
+.picker li button:hover, .picker li button:focus-visible { background: var(--accent-faint); outline: none; }
+.picker li .dim { color: var(--text-muted); font-size: var(--step--2); }
+.picker li .far { margin-left: auto; color: var(--text-muted); font-family: var(--font-mono); font-size: var(--step--2); }
+.picker .head { margin: 0.35rem 0 0.1rem; font-size: var(--step--2); letter-spacing: var(--tracking-wider); text-transform: uppercase; color: var(--text-muted); border-top: 1px solid var(--panel-rule); padding-top: 0.2rem; }
+.picker .coords { display: grid; grid-template-columns: 1fr 1fr; gap: 0.2rem; margin-top: 0.35rem; border-top: 1px solid var(--panel-rule); padding-top: 0.3rem; }
+.picker .coords label { display: flex; align-items: center; gap: 0.25rem; font-size: var(--step--2); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--text-muted); }
+.picker .coords input { width: 100%; font-size: var(--step--2); }
+.picker .coords button { grid-column: 1 / -1; background: transparent; border: 1px solid var(--panel-rule); color: var(--text-muted); font-family: var(--font-ui); font-size: var(--step--2); letter-spacing: var(--tracking-wide); cursor: pointer; }
+.picker .coords button:hover { color: var(--accent); border-color: var(--accent); }
+
 .settings-toggle { width: 1.4rem; height: 1.4rem; padding: 0.15rem; border: 0; background: transparent; color: var(--text-muted); cursor: pointer; flex: none; }
 .settings-toggle:hover { color: var(--accent); }
 .settings-toggle svg { display: block; width: 100%; height: 100%; }
@@ -156,6 +175,16 @@ button, input, select { font: inherit; color: inherit; }
 .chart .fov { position: absolute; right: 0.4rem; bottom: 0.3rem; font-family: var(--font-mono); font-size: var(--step--2); color: var(--text-muted); pointer-events: none; }
 .chart .daymark { position: absolute; right: 0.4rem; top: 0.4rem; font-size: var(--step--2); letter-spacing: var(--tracking-wide); text-transform: uppercase; border: 1px solid var(--warn); color: var(--warn); padding: 0 0.35rem; pointer-events: none; }
 .chart .daymark.none { display: none; }
+.chart .norefract { position: absolute; right: 0.4rem; top: 2rem; font-size: var(--step--2); letter-spacing: var(--tracking-wide); text-transform: uppercase; border: 1px dashed var(--text-muted); color: var(--text-muted); padding: 0 0.35rem; pointer-events: none; }
+.chart .norefract.none { display: none; }
+.tg.icon { padding: 0 0.3rem; font-size: var(--step--1); line-height: 1.1; clip-path: none; }
+/* the settings panel */
+.setpop { position: absolute; right: 0.5rem; top: 0.3rem; z-index: 5; width: 17rem; padding: 0.4rem 0.5rem; border: 1px solid var(--accent); background: var(--surface-2); display: flex; flex-direction: column; gap: 0.3rem; }
+.setpop[hidden] { display: none; }
+.setpop .line { display: flex; align-items: center; gap: 0.35rem; font-size: var(--step--2); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--text); cursor: pointer; }
+.setpop .line input { accent-color: var(--accent); }
+.setpop .about { margin: 0.2rem 0 0; font-size: var(--step--2); line-height: 1.6; color: var(--text-muted); border-top: 1px solid var(--panel-rule); padding-top: 0.3rem; }
+.setpop .about b { color: var(--text); font-weight: 500; }
 
 /* The detail card: the shared HoverCard's shape (architecture.md 7.4). */
 .card { position: absolute; z-index: 4; min-width: 11rem; max-width: 16rem; background: var(--surface-1); border: 1px solid var(--panel-border); padding: 0.3rem 0.45rem 0.4rem; pointer-events: none; display: none; box-shadow: 0 0.4rem 1.2rem hsl(0 0% 0% / 0.45); }
@@ -195,8 +224,26 @@ button, input, select { font: inherit; color: inherit; }
 .plan td { font-family: var(--font-mono); text-align: right; padding: 0.04rem 0; border-top: 1px solid hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 0.1); }
 .plan td:first-child { text-align: left; font-family: var(--font-ui); letter-spacing: var(--tracking-wide); text-transform: uppercase; }
 .plan tr.up td:first-child { color: var(--accent-strong); }
+.plan tr[data-planet] { cursor: pointer; }
+.plan tr[data-planet]:hover td, .plan tr[data-planet]:focus-visible td { background: var(--accent-faint); outline: none; }
 .plan tr.down td { color: var(--text-muted); opacity: 0.65; }
 .plan td .dot { display: inline-block; width: 0.4rem; height: 0.4rem; border-radius: 50%; margin-right: 0.3rem; vertical-align: 0; }
+
+/* ASK: the composer and what it answers with */
+.askbar { display: flex; gap: 0.25rem; }
+.askbar input { flex: 1; min-width: 0; background: transparent; border: 1px solid var(--panel-rule); color: var(--text); font-family: var(--font-ui); font-size: var(--step--2); padding: 0.1rem 0.3rem; outline: none; }
+.askbar input:focus { border-color: var(--accent); }
+.askbar input::placeholder { color: var(--text-muted); }
+.askbar button { background: transparent; border: 1px solid var(--panel-rule); color: var(--text-muted); font-family: var(--font-ui); font-size: var(--step--2); letter-spacing: var(--tracking-wide); padding: 0 0.4rem; cursor: pointer; }
+.askbar button:hover { color: var(--accent); border-color: var(--accent); }
+.askmodel { margin-top: 0.2rem; font-size: var(--step--2); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--text-muted); }
+.askmodel span { color: var(--accent-strong); }
+.askout { margin-top: 0.3rem; display: flex; flex-direction: column; gap: 0.1rem; font-size: var(--step--2); }
+.askout .said { color: var(--text); line-height: 1.5; text-transform: none; letter-spacing: 0; }
+.askout button { display: flex; gap: 0.4rem; align-items: baseline; width: 100%; text-align: left; background: transparent; border: 0; border-top: 1px solid hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 0.12); color: var(--text); font-family: var(--font-ui); font-size: var(--step--2); padding: 0.1rem 0.15rem; cursor: pointer; }
+.askout button:hover { background: var(--accent-faint); }
+.askout button b { font-weight: 500; }
+.askout button em { font-style: normal; margin-left: auto; font-family: var(--font-mono); color: var(--text-muted); }
 
 /* the events list */
 .ev { display: flex; flex-direction: column; gap: 0.2rem; font-size: var(--step--2); }
@@ -220,7 +267,8 @@ button, input, select { font: inherit; color: inherit; }
 /* ---------- night vision: red only, for the dark-adapted eye at the telescope ---------- */
 /* A real observing aid, not a skin: everything in the pane goes to red so the eye keeps its
    dark adaptation. Done as a filter over the whole pane, so no colour anywhere escapes it. */
-.pane.nightvision { filter: url(#night-vision) brightness(0.7); }
+.pane.nightvision { filter: url(#night-vision) brightness(0.7); background: #05070a; color: #cfd8e0; }
+.pane.nightvision .side, .pane.nightvision .foot, .pane.nightvision .top, .pane.nightvision .host { background: #05070a; }
 .pane.nightvision canvas { filter: none; }
 
 /* ---------- narrow: the side panel becomes a strip under the chart ---------- */
@@ -249,12 +297,6 @@ button, input, select { font: inherit; color: inherit; }
     <button data-size="wide" aria-pressed="true">WIDE</button>
     <button data-size="medium">MEDIUM</button>
     <button data-size="narrow">NARROW</button>
-  </div>
-  <div class="grp"><span>place</span>
-    <button data-place="0" aria-pressed="true">TOKYO</button>
-    <button data-place="1">LONDON</button>
-    <button data-place="2">SYDNEY</button>
-    <button data-place="3">REYKJAVIK</button>
   </div>
 </div>
 
@@ -289,13 +331,14 @@ button, input, select { font: inherit; color: inherit; }
       <button class="tg" id="gridbtn" aria-pressed="true">GRID · ALT-AZ</button>
       <button class="tg wide" data-tg="ecl">ECLIPTIC</button>
       <button class="tg wide" data-tg="dso" aria-pressed="true">DEEP SKY</button>
-      <button class="tg wide" data-tg="refract" aria-pressed="true">REFRACTION</button>
-      <button class="tg wide" data-tg="night">NIGHT VISION</button>
     </div>
+    <button class="tg icon" data-tg="night" title="night vision — red only, for a dark-adapted eye">◐</button>
     <div class="spacer"></div>
     <input class="find" id="find" type="search" placeholder="find  /" aria-label="find a star or object">
     <div class="magbox"><span>mag</span><input id="mag" type="range" min="3.5" max="6.5" step="0.5" value="6.5"><b id="magv">6.5</b></div>
-    <button class="settings-toggle" title="settings" aria-label="settings">
+    <span class="label" id="obslabel">observer</span>
+    <button class="obs" id="obsbtn" aria-labelledby="obslabel" title="the place the sky is drawn for — choose another">⌖ TOKYO</button>
+    <button class="settings-toggle" id="setbtn" title="settings" aria-label="settings">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2">
         <path d="M1 4h14M1 8h14M1 12h14"/><circle cx="5.5" cy="4" r="1.6" fill="var(--surface-1)"/><circle cx="10.5" cy="8" r="1.6" fill="var(--surface-1)"/><circle cx="6.5" cy="12" r="1.6" fill="var(--surface-1)"/>
       </svg>
@@ -305,7 +348,33 @@ button, input, select { font: inherit; color: inherit; }
   <div class="body">
     <div class="chart" id="chart">
       <canvas id="sky"></canvas>
+      <!-- The observer picker, placed and shaped as ORBIT's is (architecture.md §5.10): the
+           same ⌖ button in the bar, the same search over the bundled city list. What SKY adds
+           is the height, the observatories, and coordinates typed in by hand. -->
+      <div class="picker" id="obspicker" hidden>
+        <input type="text" id="obsquery" placeholder="city or observatory" spellcheck="false" autocomplete="off">
+        <ul id="obslist"></ul>
+        <div class="coords">
+          <label>LAT <input id="obslat" type="number" step="0.01" min="-90" max="90"></label>
+          <label>LON <input id="obslon" type="number" step="0.01" min="-180" max="180"></label>
+          <label>ALT <input id="obsalt" type="number" step="1" min="-430" max="6000"></label>
+          <button id="obsapply">SET</button>
+        </div>
+      </div>
+      <!-- The settings panel: what is not switched often, and the one thing an astronomer
+           checks first - what this chart does and does not compute. -->
+      <div class="setpop" id="setpop" hidden>
+        <label class="line"><input type="checkbox" id="setrefract" checked> REFRACTION (10 °C, 1010 hPa)</label>
+        <label class="line"><input type="checkbox" id="setdso" checked> DEEP SKY SYMBOLS</label>
+        <p class="about"><b>About the accuracy.</b> Stars carry proper motion, precession, nutation
+        and aberration; the Moon and planets are topocentric and apparent. The ephemeris is good to
+        about one arcminute, and the fixed-atmosphere refraction model is the largest error near the
+        horizon (over 0.1°). Rise and set times move by a minute or two with the real air. Not an
+        astrometry tool: no comets, no asteroids, no satellites (that is the ORBIT pane), no light
+        pollution model.</p>
+      </div>
       <span class="credits">HYG · d3-celestial · astronomy-engine</span>
+      <span class="norefract none" id="norefract">NO REFRACTION</span>
       <span class="fov" id="fovread"></span>
       <span class="daymark none" id="daymark">DAYLIGHT</span>
       <div class="card" id="card"></div>
@@ -330,6 +399,17 @@ button, input, select { font: inherit; color: inherit; }
       <div class="blk evblk">
         <h3>EVENTS</h3>
         <div class="ev" id="evrows"></div>
+      </div>
+      <!-- ASK: words in, a plan the pane works out itself. The model never computes a
+           position - it only turns the sentence into a query. -->
+      <div class="blk askblk">
+        <h3>ASK</h3>
+        <div class="askbar">
+          <input id="askfield" type="text" placeholder="galaxies above 40° tonight, away from the Moon">
+          <button id="asksend" title="ask">SEND</button>
+        </div>
+        <div class="askmodel"><span id="askmodelname">stand-in parser</span> · nothing leaves this computer</div>
+        <div class="askout" id="askout"></div>
       </div>
     </aside>
   </div>
@@ -385,6 +465,14 @@ button, input, select { font: inherit; color: inherit; }
   <b>暗い空の始まりと終わり（DARK）</b>。惑星を選ぶと<b>前後 45 日の動き</b>が点線で出る（逆行が 1 枚で分かる）。
   <b>REFRACTION</b> を切れば幾何学的な高度に、<b>NIGHT VISION</b> で暗順応を壊さない赤単色になる。
   ライトテーマでは白地・黒星の反転星図。
+  <br>
+  <b>観測地:</b> 上の帯の <b>⌖ ボタン</b>（ORBIT と同じ形）で都市・<b>天文台</b>（マウナケア、パラナル、ALMA、
+  岡山、野辺山…）を選ぶか、<b>緯度・経度・標高を直に</b>入れる。
+  <b>ASK:</b> 側パネル下の欄に言葉で訊くと（例「galaxies above 40° tonight, away from the Moon」）、
+  <b>種別・等級・最低高度・月からの離角</b>に直して、天文薄明のあいだで<b>いちばん高くなる時刻と高度・
+  airmass・月からの離角</b>を計算して並べる。押すとその時刻に飛ぶ。<b>本物のペインでは言葉を問い合わせに
+  直すところだけを AI が担い、数字はすべてペインが計算する</b>（モックでは小さなパターン読み取りが
+  AI の代わり）。
 </p>
 
 <script>
@@ -1195,11 +1283,42 @@ const ALL_STARS = STARS.concat(FIELD.stars);
 /* ====================================================================================
  * The view: where the observer is, when it is, and what part of the sky is on screen.
  * ==================================================================================== */
-const PLACES = [
-  { name: 'TOKYO', lat: 35.68, lon: 139.69, zone: 'Asia/Tokyo', tag: 'JST' },
-  { name: 'LONDON', lat: 51.51, lon: -0.13, zone: 'Europe/London', tag: 'GMT' },
-  { name: 'SYDNEY', lat: -33.87, lon: 151.21, zone: 'Australia/Sydney', tag: 'AEDT' },
-  { name: 'REYKJAVIK', lat: 64.15, lon: -21.94, zone: 'Atlantic/Reykjavik', tag: 'GMT' },
+/**
+ * Where the observer stands. The pane picks a place the way ORBIT does - the same ⌖ button
+ * and the same city search - and adds what an observatory needs: a height, and a few places
+ * that are not cities at all.
+ */
+const CITY_LIST = [
+  { name: 'TOKYO', country: 'JP', lat: 35.68, lon: 139.69, zone: 'Asia/Tokyo', tag: 'JST', heightM: 40 },
+  { name: 'LONDON', country: 'GB', lat: 51.51, lon: -0.13, zone: 'Europe/London', tag: 'GMT', heightM: 11 },
+  { name: 'SYDNEY', country: 'AU', lat: -33.87, lon: 151.21, zone: 'Australia/Sydney', tag: 'AEDT', heightM: 3 },
+  { name: 'REYKJAVIK', country: 'IS', lat: 64.15, lon: -21.94, zone: 'Atlantic/Reykjavik', tag: 'GMT', heightM: 61 },
+  { name: 'OSAKA', country: 'JP', lat: 34.69, lon: 135.50, zone: 'Asia/Tokyo', tag: 'JST', heightM: 23 },
+  { name: 'SAPPORO', country: 'JP', lat: 43.06, lon: 141.35, zone: 'Asia/Tokyo', tag: 'JST', heightM: 26 },
+  { name: 'NAHA', country: 'JP', lat: 26.21, lon: 127.68, zone: 'Asia/Tokyo', tag: 'JST', heightM: 12 },
+  { name: 'NEW YORK', country: 'US', lat: 40.71, lon: -74.01, zone: 'America/New_York', tag: 'EST', heightM: 10 },
+  { name: 'LOS ANGELES', country: 'US', lat: 34.05, lon: -118.24, zone: 'America/Los_Angeles', tag: 'PST', heightM: 71 },
+  { name: 'SANTIAGO', country: 'CL', lat: -33.45, lon: -70.67, zone: 'America/Santiago', tag: 'CLST', heightM: 570 },
+  { name: 'NAIROBI', country: 'KE', lat: -1.29, lon: 36.82, zone: 'Africa/Nairobi', tag: 'EAT', heightM: 1795 },
+  { name: 'SINGAPORE', country: 'SG', lat: 1.35, lon: 103.82, zone: 'Asia/Singapore', tag: 'SGT', heightM: 15 },
+  { name: 'BERLIN', country: 'DE', lat: 52.52, lon: 13.40, zone: 'Europe/Berlin', tag: 'CET', heightM: 34 },
+  { name: 'LONGYEARBYEN', country: 'NO', lat: 78.22, lon: 15.63, zone: 'Arctic/Longyearbyen', tag: 'CET', heightM: 10 },
+];
+
+const PLACES = [CITY_LIST[0]];
+
+/** Observatories are not cities, and the people this pane is for work at them. */
+const OBSERVATORIES = [
+  { name: 'MAUNA KEA', country: 'US', lat: 19.82, lon: -155.47, zone: 'Pacific/Honolulu', tag: 'HST', heightM: 4205 },
+  { name: 'PARANAL (VLT)', country: 'CL', lat: -24.63, lon: -70.40, zone: 'America/Santiago', tag: 'CLST', heightM: 2635 },
+  { name: 'CHAJNANTOR (ALMA)', country: 'CL', lat: -23.03, lon: -67.75, zone: 'America/Santiago', tag: 'CLST', heightM: 5058 },
+  { name: 'LA PALMA (ORM)', country: 'ES', lat: 28.76, lon: -17.89, zone: 'Atlantic/Canary', tag: 'WET', heightM: 2396 },
+  { name: 'OKAYAMA', country: 'JP', lat: 34.58, lon: 133.59, zone: 'Asia/Tokyo', tag: 'JST', heightM: 372 },
+  { name: 'NOBEYAMA', country: 'JP', lat: 35.94, lon: 138.48, zone: 'Asia/Tokyo', tag: 'JST', heightM: 1350 },
+  { name: 'KISO', country: 'JP', lat: 35.80, lon: 137.63, zone: 'Asia/Tokyo', tag: 'JST', heightM: 1130 },
+  { name: 'SIDING SPRING', country: 'AU', lat: -31.27, lon: 149.07, zone: 'Australia/Sydney', tag: 'AEDT', heightM: 1165 },
+  { name: 'SUTHERLAND (SALT)', country: 'ZA', lat: -32.38, lon: 20.81, zone: 'Africa/Johannesburg', tag: 'SAST', heightM: 1798 },
+  { name: 'SOUTH POLE', country: 'AQ', lat: -89.99, lon: 0, zone: 'UTC', tag: 'UTC', heightM: 2835 },
 ];
 const PLANET_NAMES = ['Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune'];
 const PLANET_HUE = { Mercury: 35, Venus: 48, Mars: 12, Jupiter: 36, Saturn: 44, Uranus: 185, Neptune: 220 };
@@ -1230,6 +1349,21 @@ let W = 0, H = 0, DPR = 1;
 /** The theme's colours, read back from the page so the chart follows it. */
 function readTheme() {
   const cs = getComputedStyle(document.documentElement);
+  // Night vision over a white-ground theme would be a glowing red sheet - the opposite of
+  // what it is for. With it on, the chart is dark whatever the theme says.
+  if (state.night) {
+    return {
+      light: false,
+      h: Number.parseFloat(cs.getPropertyValue('--accent-h')) || 183, s: 20, l: 60,
+      surface1: '#05070a', surface2: '#080b10',
+      text: '#d8e2ea', muted: '#7d8a96', accent: '#b9c8d4', warn: '#d8c08a', glow: 0,
+      ui: cs.getPropertyValue('--font-ui').trim() || 'sans-serif',
+      display: cs.getPropertyValue('--font-display').trim() || 'sans-serif',
+      mono: cs.getPropertyValue('--font-mono').trim() || 'monospace',
+      stepSmall: remPx(cs, '--step--2', 10),
+      stepText: remPx(cs, '--step--1', 12),
+    };
+  }
   const num = (name, fallback) => {
     const v = cs.getPropertyValue(name).trim();
     const n = Number.parseFloat(v);
@@ -1918,8 +2052,11 @@ function drawDsos(lst, lat) {
  * first draft) made 4-6 crowd together and left Sirius barely larger than its neighbours.
  */
 function starRadius(seen, zoom) {
-  const over = Math.max(0, state.limit + 0.5 - seen);
-  return Math.max(0.45, (10 ** (0.145 * over) - 1) * 0.52 * zoom * (TH.light ? 1.1 : 1));
+  // Capped at both ends: without a ceiling Sirius becomes a white ball bigger than the Moon
+  // when the view is zoomed in, which is a different kind of wrong from a flat chart.
+  const over = Math.min(7, Math.max(0, state.limit + 0.5 - seen));
+  const r = (10 ** (0.12 * over) - 1) * 0.62 * zoom * (TH.light ? 1.1 : 1);
+  return Math.max(0.45, Math.min(6.5 * zoom, r));
 }
 
 /**
@@ -1930,9 +2067,10 @@ function starRadius(seen, zoom) {
 const SPRITES = new Map();
 let spriteEra = '';
 function starSprite(bv, radius) {
-  // The light theme's stars carry a ring in the sky's own colour, and that colour moves with
-  // the Sun, so the sky's fill is part of what makes a sprite stale.
-  const era = `${TH.light ? `L${skyPaintFill}` : 'D'}${TH.h}`;
+  // The light theme's stars carry a ring in the sky's own colour, which moves with the Sun -
+  // but only the rough shade matters, so it is quantised. Keying on the exact colour threw
+  // every sprite away on each frame of a time-lapse.
+  const era = `${TH.light ? `L${skyPaintFill.slice(0, 12)}` : 'D'}${TH.h}`;
   if (era !== spriteEra) { SPRITES.clear(); spriteEra = era; }
   const colour = Math.max(-8, Math.min(40, Math.round(bv * 20)));
   const step = Math.max(0, Math.round(Math.log2(Math.max(radius, 0.45) / 0.45) * 4));
@@ -2037,19 +2175,26 @@ function drawStars(lst, lat, night) {
 function sunTiltOnScreen(body, at) {
   const sun = LAST?.sunBody;
   if (!sun) return 0;
-  const step = 0.25; // degrees along the way to the Sun
-  const a = body.altAz, s = sun.altAz;
-  const d = separation(
-    { ra: body._raD ?? body.ra, dec: body.dec },
-    { ra: sun.ra, dec: sun.dec },
+  // On the sphere, not in the numbers: interpolating (alt, az) is not a great circle, and
+  // near the zenith or at full Moon it points tens of degrees wrong. Take both directions as
+  // unit vectors, find the tangent of the great circle between them, and step along that.
+  const unit = (aa) => [cos(aa.alt) * sin(aa.az), cos(aa.alt) * cos(aa.az), sin(aa.alt)];
+  const m = unit(body.altAz), s = unit(sun.altAz);
+  const dot = m[0] * s[0] + m[1] * s[1] + m[2] * s[2];
+  const tang = [s[0] - dot * m[0], s[1] - dot * m[1], s[2] - dot * m[2]];
+  const len = Math.hypot(tang[0], tang[1], tang[2]);
+  if (len < 1e-9) return 0;
+  const step = 0.005;
+  const p = [
+    m[0] + (tang[0] / len) * step,
+    m[1] + (tang[1] / len) * step,
+    m[2] + (tang[2] / len) * step,
+  ];
+  const n = Math.hypot(p[0], p[1], p[2]);
+  const towards = project(
+    Math.asin(Math.max(-1, Math.min(1, p[2] / n))) * DEG,
+    norm360(Math.atan2(p[0] / n, p[1] / n) * DEG),
   );
-  if (d < 0.01) return 0;
-  const t = step / d;
-  // Interpolate on the sphere in alt-az, which is the frame the projection takes.
-  let dAz = s.az - a.az;
-  if (dAz > 180) dAz -= 360;
-  if (dAz < -180) dAz += 360;
-  const towards = project(a.alt + (s.alt - a.alt) * t, norm360(a.az + dAz * t));
   if (!towards) return 0;
   return Math.atan2(towards.y - at.y, towards.x - at.x);
 }
@@ -2451,17 +2596,16 @@ function showCard(pick, x, y) {
     rows.push(['B-V', fmt(pick.bv, 2)]);
   }
   // Which frame each number is in, said out loud: a figure without its frame is not usable.
-  rows.push(['ALT APP', `${fmt(aa.alt, 2)}°`]);
-  rows.push(['AZ', `${fmt(aa.az, 2)}°`]);
-  rows.push(['AIRMASS', aa.alt > 0 ? fmt(airmass(aa.alt), 2) : '—']);
+  // Pairs share a line - the card has to leave room for the sky behind it.
   const raNow = pick._raD ?? pick.ra, decNow = pick._decD ?? pick.dec;
-  rows.push(['RA (DATE)', hourString(raNow)]);
-  rows.push(['DEC (DATE)', `${fmt(decNow, 2)}°`]);
+  const signed = (v, d) => `${v >= 0 ? '+' : '−'}${fmt(Math.abs(v), d)}°`;
+  rows.push(['ALT · AZ (APP)', `${fmt(aa.alt, 2)}° · ${fmt(aa.az, 2)}°`]);
+  rows.push(['AIRMASS', aa.alt > 0 ? fmt(airmass(aa.alt), 2) : '—']);
+  rows.push(['EQ (DATE)', `${hourString(raNow)} ${signed(decNow, 2)}`]);
   if (pick._raD !== undefined) {
-    rows.push(['RA (J2000)', hourString(pick.ra)]);
-    rows.push(['DEC (J2000)', `${fmt(pick.dec, 2)}°`]);
+    rows.push(['EQ (J2000)', `${hourString(pick.ra)} ${signed(pick.dec, 2)}`]);
     const gal = eqToGal(pick.ra, pick.dec);
-    rows.push(['GALACTIC l, b', `${fmt(gal.l, 1)}° ${gal.b >= 0 ? '+' : ''}${fmt(gal.b, 1)}°`]);
+    rows.push(['GAL (l, b)', `${fmt(gal.l, 1)}° ${signed(gal.b, 1)}`]);
   }
   // The hour angle says how long until it crosses the meridian, in the units a planner uses.
   let ha = norm360(LAST.lst - raNow * 15) / 15;
@@ -2491,7 +2635,7 @@ function showCard(pick, x, y) {
   card.innerHTML = `<h4>${title}</h4><div class="kind">${kind}</div>${sep}<dl>${
     rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>` +
     `<canvas class="curve" width="320" height="104"></canvas><div class="curvekey">TONIGHT · ALT · AIRMASS 2 AT 30°</div>`;
-  drawAltitudeCurve(card.querySelector('.curve'), raNow, decNow, place);
+  drawAltitudeCurve(card.querySelector('.curve'), raNow, decNow, place, pick.kind === 'moon' ? 'moon' : pick.kind === 'sun' ? 'sun' : null);
   card.classList.add('show');
   const box = el('chart').getBoundingClientRect();
   const cw = card.offsetWidth, chh = card.offsetHeight;
@@ -2509,7 +2653,7 @@ function showCard(pick, x, y) {
  * question an observing plan is made of - "is it high enough while the sky is dark?" - and
  * saves a trip to Staralt.
  */
-function drawAltitudeCurve(canvasEl, raH, dec, place) {
+function drawAltitudeCurve(canvasEl, raH, dec, place, moving) {
   if (!canvasEl) return;
   const w = 160, h = 52;
   canvasEl.width = w * DPR; canvasEl.height = h * DPR;
@@ -2542,8 +2686,20 @@ function drawAltitudeCurve(canvasEl, raH, dec, place) {
   c.beginPath();
   for (let i = 0; i <= steps; i++) {
     const at = new Date(start + (i / steps) * 86400000);
-    const lst = gmst(julian(at)) + place.lon;
-    const alt = altAz(raH, dec, lst, place.lat).alt;
+    const jd = julian(at);
+    const lst = gmst(jd) + place.lon;
+    // A star keeps its place all night; the Moon crosses 13 degrees of sky in a day, so its
+    // own curve has to be taken from where it will actually be.
+    let ra = raH, dc = dec;
+    if (moving === 'moon') {
+      const geo = moonAt(jd);
+      const topo = topocentric(geo.ra, geo.dec, geo.distKm, lst, place.lat, place.heightM ?? 0);
+      ra = topo.ra; dc = topo.dec;
+    } else if (moving === 'sun') {
+      const s = sunAt(jd);
+      ra = s.ra; dc = s.dec;
+    }
+    const alt = altAz(ra, dc, lst, place.lat).alt;
     const px = x(i, steps), py = y(Math.max(-10, alt));
     if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
   }
@@ -2872,10 +3028,14 @@ el('find').addEventListener('keydown', (ev) => {
   if (ev.key !== 'Enter') return;
   const found = findObject(ev.target.value);
   if (!found) { ev.target.classList.add('miss'); setTimeout(() => ev.target.classList.remove('miss'), 400); return; }
-  const aa = found.altAz ?? (found._alt !== undefined ? { alt: found._alt, az: found._az } : null);
+  const aa = whereIs(found);
   if (aa && aa.alt < 0) {
-    // Below the horizon: say when it rises rather than leaving the user wondering.
-    el('ptr').textContent = `${(found.name || found.desig || found.label).toUpperCase()} IS BELOW THE HORIZON`;
+    // Below the horizon: say when it comes up rather than leaving the user wondering.
+    const ra = found._raD ?? found.ra, dec = found._decD ?? found.dec;
+    const up = transitOf(ra, dec, LAST.date, PLACE());
+    el('ptr').textContent = up.alt > 0
+      ? `${(found.name || found.desig || found.label).toUpperCase()} IS DOWN · TRANSITS ${hhmm(up.at)} AT ${up.alt.toFixed(0)}°`
+      : `${(found.name || found.desig || found.label).toUpperCase()} NEVER RISES HERE`;
   }
   focusOn(found);
 });
@@ -2886,20 +3046,41 @@ window.addEventListener('keydown', (ev) => {
   }
 });
 
+/**
+ * Where anything stands right now, worked out on demand. Only the Sun, Moon and planets
+ * carry an `altAz`; a star or a deep-sky object has only what the last draw left on it, and
+ * nothing at all while it is below the horizon - which is exactly when the question is asked.
+ */
+function whereIs(object) {
+  if (!object) return null;
+  if (object.altAz) return object.altAz;
+  const ra = object._raD ?? object.ra, dec = object._decD ?? object.dec;
+  if (ra === undefined || dec === undefined) return null;
+  return appAltAz(ra, dec, LAST.lst, PLACE().lat);
+}
+
 /** Pick a body and, in the steered view, turn to face it. */
 function focusOn(body) {
   state.picked = body;
   state.picked2 = null;
-  if (state.mode === 'view' && body?.altAz) {
-    state.az0 = body.altAz.az;
-    state.alt0 = Math.max(-10, Math.min(85, body.altAz.alt));
+  const aa = whereIs(body);
+  if (state.mode === 'view' && aa) {
+    state.az0 = aa.az;
+    state.alt0 = Math.max(-10, Math.min(85, aa.alt));
   }
   render();
 }
+const planetFromRow = (row) => LAST.planets.find((p) => p.name === row.dataset.planet);
 el('planrows').addEventListener('click', (ev) => {
   const row = ev.target.closest('tr[data-planet]');
+  if (row) focusOn(planetFromRow(row));
+});
+el('planrows').addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Enter' && ev.key !== ' ') return;
+  const row = ev.target.closest('tr[data-planet]');
   if (!row) return;
-  focusOn(LAST.planets.find((p) => p.name === row.dataset.planet));
+  ev.preventDefault();
+  focusOn(planetFromRow(row));
 });
 
 /* ---------- any moment, and time running ---------- */
@@ -2935,11 +3116,15 @@ el('whenfield').addEventListener('change', (ev) => {
   const [date, time] = String(ev.target.value).split('T');
   if (!date || !time) return;
   const guess = new Date(`${date}T${time}:00Z`);
-  const zoned = new Date(new Intl.DateTimeFormat('en-US', {
+  // hourCycle h23, and the parts read one by one: some engines write midnight as 24:00:00,
+  // which makes a date string that parses differently from one machine to the next.
+  const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: PLACE().zone, year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
-  }).format(guess).replace(/(\d+)\/(\d+)\/(\d+), (\d+):(\d+):(\d+)/, '$3-$1-$2T$4:$5:$6Z'));
-  const zoneShift = guess.getTime() - zoned.getTime();
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  }).formatToParts(guess);
+  const get = (type) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const zoned = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'), get('second'));
+  const zoneShift = guess.getTime() - zoned;
   setOffsetMinutes(Math.round((guess.getTime() + zoneShift - Date.now()) / 60000));
 });
 for (const button of document.querySelectorAll('button[data-jump]')) {
@@ -2998,16 +3183,204 @@ for (const button of document.querySelectorAll('button[data-size]')) {
     requestAnimationFrame(resize);
   });
 }
-for (const button of document.querySelectorAll('button[data-place]')) {
-  button.addEventListener('click', () => {
-    state.place = Number(button.dataset.place);
-    state.picked = null; state.picked2 = null;
-    for (const b of document.querySelectorAll('button[data-place]')) {
-      b.setAttribute('aria-pressed', String(b === button));
-    }
-    render();
-  });
+/* ====================================================================================
+ * ASK: a question in words, answered with the pane's own numbers.
+ *
+ * The division of work is the whole point. The model reads the sentence and returns a
+ * QUERY - a few fields, nothing more. Every position, altitude, airmass and time in the
+ * answer is computed here, from the catalogue and the ephemeris, exactly as the chart is.
+ * A model is never asked where something is, because a model does not know; it is asked
+ * what the person meant. That keeps the accuracy promise of section 4.6 intact while the
+ * pane still answers "what can I observe tonight" in one sentence.
+ *
+ * In the pane this parse is one request to the provider chosen in the composer (the same
+ * ModelField as the AI chat and the ELEC-16 CODE view), and what is sent is the sentence
+ * plus the observer and the date - no catalogue, no chart. Here, with no model to call, a
+ * small pattern reader stands in for it, as the other mocks use stand-ins.
+ * ==================================================================================== */
+function parseQuestion(text) {
+  const q = text.toLowerCase();
+  const query = { kinds: null, maxMag: null, minAlt: 25, moonSep: null, goto: null, when: null };
+  const kindWords = [
+    [/galax/, 'gal'], [/globular/, 'gc'], [/open cluster|cluster/, 'oc'],
+    [/nebula|nebulae/, 'neb'], [/planetary/, 'pn'], [/planet/, 'planet'], [/star/, 'star'],
+  ];
+  const kinds = kindWords.filter(([re]) => re.test(q)).map(([, k]) => k);
+  if (kinds.length > 0) query.kinds = kinds;
+  const mag = q.match(/mag(?:nitude)?\s*(?:<|under|brighter than)?\s*([0-9]+(?:\.[0-9])?)/);
+  if (mag) query.maxMag = Number(mag[1]);
+  const alt = q.match(/(?:above|higher than|over)\s*([0-9]{1,2})\s*(?:°|deg)/);
+  if (alt) query.minAlt = Number(alt[1]);
+  const moon = q.match(/(?:from the moon|moon)\D{0,12}([0-9]{2,3})\s*(?:°|deg)/);
+  if (moon) query.moonSep = Number(moon[1]);
+  else if (/away from the moon|avoid the moon/.test(q)) query.moonSep = 60;
+  if (/tomorrow/.test(q)) query.when = 1440;
+  const inDays = q.match(/in\s+([0-9]{1,3})\s+days?/);
+  if (inDays) query.when = Number(inDays[1]) * 1440;
+  const show = q.match(/(?:show|find|go to|where is)\s+([a-z0-9 +]{2,24})/);
+  if (show) query.goto = show[1].trim();
+  return query;
 }
+
+/**
+ * The plan itself, pure and local: every object the catalogue holds, scored by how high it
+ * gets while the sky is dark, and filtered the way an observer filters.
+ */
+function planTargets(query) {
+  const place = PLACE();
+  const date = LAST.date;
+  const astro = crossings('sun', date, place, -18);
+  const darkFrom = astro.set ?? date;
+  const darkTo = crossings('sun', new Date(date.getTime() + 86400000), place, -18).rise
+    ?? new Date(darkFrom.getTime() + 6 * 3600000);
+  const moon = LAST.moonBody;
+  const pool = [];
+  if (!query.kinds || query.kinds.some((k) => k !== 'planet' && k !== 'star')) {
+    for (const d of DSOS) {
+      if (query.kinds && !query.kinds.includes(d.kind)) continue;
+      pool.push({ object: d, mag: d.mag, ra: d._raD ?? d.ra, dec: d._decD ?? d.dec, what: d.kind });
+    }
+  }
+  if (!query.kinds || query.kinds.includes('planet')) {
+    for (const p of LAST.planets) pool.push({ object: p, mag: p.mag, ra: p._raD ?? p.ra, dec: p._decD ?? p.dec, what: 'planet' });
+  }
+  if (query.kinds && query.kinds.includes('star')) {
+    for (const s of STARS) {
+      if (s.name === '' || s.mag > 2.2) continue;
+      pool.push({ object: s, mag: s.mag, ra: s._raD ?? s.ra, dec: s._decD ?? s.dec, what: 'star' });
+    }
+  }
+  const out = [];
+  for (const row of pool) {
+    if (query.maxMag !== null && row.mag > query.maxMag) continue;
+    // The best moment inside the dark window, found by walking it in ten-minute steps.
+    let best = { alt: -90, at: darkFrom };
+    for (let t = darkFrom.getTime(); t <= darkTo.getTime(); t += 600000) {
+      const at = new Date(t);
+      const lst = gmst(julian(at)) + place.lon;
+      const alt = altAz(row.ra, row.dec, lst, place.lat).alt;
+      if (alt > best.alt) best = { alt, at };
+    }
+    if (best.alt < query.minAlt) continue;
+    const moonSep = moon ? separation({ ra: row.ra, dec: row.dec }, { ra: moon.ra, dec: moon.dec }) : 180;
+    if (query.moonSep !== null && moonSep < query.moonSep) continue;
+    out.push({ ...row, best, moonSep });
+  }
+  out.sort((a, b) => b.best.alt - a.best.alt);
+  return { list: out.slice(0, 6), darkFrom, darkTo, total: out.length };
+}
+
+const KIND_WORDS = { gal: 'galaxy', gc: 'globular', oc: 'cluster', neb: 'nebula', pn: 'planetary nebula', planet: 'planet', star: 'star' };
+function runAsk() {
+  const text = el('askfield').value.trim();
+  if (text === '') return;
+  const query = parseQuestion(text);
+  const out = el('askout');
+  if (query.when !== null) setOffsetMinutes(state.offsetMin + query.when);
+  if (query.goto) {
+    const found = findObject(query.goto);
+    if (found) {
+      focusOn(found);
+      const aa = whereIs(found);
+      out.innerHTML = `<div class="said">${(found.name || found.desig || found.label).toUpperCase()} is ` +
+        `${aa && aa.alt > 0 ? `${aa.alt.toFixed(0)}° up, azimuth ${aa.az.toFixed(0)}°` : 'below the horizon now'}.</div>`;
+      return;
+    }
+  }
+  const plan = planTargets(query);
+  const what = query.kinds ? query.kinds.map((k) => KIND_WORDS[k] ?? k).join(' / ') : 'anything';
+  if (plan.list.length === 0) {
+    out.innerHTML = `<div class="said">Nothing matches: ${what}, above ${query.minAlt}°` +
+      `${query.maxMag !== null ? `, brighter than ${query.maxMag}` : ''}` +
+      `${query.moonSep !== null ? `, ${query.moonSep}° from the Moon` : ''}.</div>`;
+    return;
+  }
+  out.innerHTML = `<div class="said">${plan.total} ${what} fit, dark ${hhmm(plan.darkFrom)}–${hhmm(plan.darkTo)}. Best:</div>` +
+    plan.list.map((row, i) =>
+      `<button data-ask="${i}"><b>${(row.object.name || row.object.desig || row.object.label).toUpperCase()}</b>` +
+      `<span>${row.best.alt.toFixed(0)}° at ${hhmm(row.best.at)}</span>` +
+      `<em>X ${airmass(row.best.alt).toFixed(2)} · ☾ ${row.moonSep.toFixed(0)}°</em></button>`).join('');
+  out._plan = plan;
+}
+el('asksend').addEventListener('click', runAsk);
+el('askfield').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') runAsk(); });
+el('askout').addEventListener('click', (ev) => {
+  const button = ev.target.closest('button[data-ask]');
+  const plan = el('askout')._plan;
+  if (!button || !plan) return;
+  const row = plan.list[Number(button.dataset.ask)];
+  if (row) {
+    // Jump to the moment it is highest, and put it on the chart: the answer is the sky.
+    setOffsetMinutes(Math.round((row.best.at.getTime() - Date.now()) / 60000));
+    focusOn(row.object);
+  }
+});
+
+/* ---------- the observer, chosen the way ORBIT lets one be chosen ---------- */
+function chooseObserver(place) {
+  PLACES[state.place] = { ...place };
+  state.picked = null;
+  state.picked2 = null;
+  el('obspicker').hidden = true;
+  el('obsbtn').setAttribute('aria-expanded', 'false');
+  el('obsbtn').textContent = `⌖ ${place.name}`;
+  render();
+}
+function fillObserverList() {
+  const q = el('obsquery').value.trim().toLowerCase();
+  const match = (p) => q === '' || p.name.toLowerCase().includes(q) || p.country.toLowerCase() === q;
+  const row = (p) => `<li><button type="button" data-obs="${p.name}">${p.name}` +
+    `<span class="dim">${p.country}</span>` +
+    `<span class="far">${Math.abs(p.lat).toFixed(1)}°${p.lat < 0 ? 'S' : 'N'} ${Math.abs(p.lon).toFixed(1)}°${p.lon < 0 ? 'W' : 'E'} · ${p.heightM} m</span></button></li>`;
+  const cities = CITY_LIST.filter(match).slice(0, 8).map(row).join('');
+  const obs = OBSERVATORIES.filter(match).slice(0, 10).map(row).join('');
+  el('obslist').innerHTML = `${cities}<li class="head">observatories</li>${obs}`;
+}
+el('obsbtn').addEventListener('click', () => {
+  const pick = el('obspicker');
+  pick.hidden = !pick.hidden;
+  el('obsbtn').setAttribute('aria-expanded', String(!pick.hidden));
+  if (pick.hidden) return;
+  const now = PLACE();
+  el('obslat').value = now.lat.toFixed(2);
+  el('obslon').value = now.lon.toFixed(2);
+  el('obsalt').value = String(now.heightM ?? 0);
+  fillObserverList();
+  el('obsquery').focus();
+});
+el('setbtn').addEventListener('click', () => {
+  const pop = el('setpop');
+  pop.hidden = !pop.hidden;
+  if (!pop.hidden) el('obspicker').hidden = true;
+});
+el('setrefract').addEventListener('change', (ev) => {
+  state.refract = ev.target.checked;
+  el('norefract').classList.toggle('none', state.refract);
+  render();
+});
+el('setdso').addEventListener('change', (ev) => {
+  state.show.dso = ev.target.checked;
+  for (const b of document.querySelectorAll('button[data-tg="dso"]')) b.setAttribute('aria-pressed', String(state.show.dso));
+  render();
+});
+el('obsquery').addEventListener('input', fillObserverList);
+el('obslist').addEventListener('click', (ev) => {
+  const button = ev.target.closest('button[data-obs]');
+  if (!button) return;
+  const found = [...CITY_LIST, ...OBSERVATORIES].find((p) => p.name === button.dataset.obs);
+  if (found) chooseObserver(found);
+});
+el('obsapply').addEventListener('click', () => {
+  // Coordinates typed by hand keep the current zone: SKY has no map of time zones (ORBIT
+  // has one, and does not need to share it for this).
+  const lat = Number(el('obslat').value), lon = Number(el('obslon').value);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+  chooseObserver({
+    name: `${Math.abs(lat).toFixed(2)}°${lat < 0 ? 'S' : 'N'} ${Math.abs(lon).toFixed(2)}°${lon < 0 ? 'W' : 'E'}`,
+    country: '', lat, lon, heightM: Number(el('obsalt').value) || 0,
+    zone: PLACE().zone, tag: PLACE().tag,
+  });
+});
 
 new ResizeObserver(() => resize()).observe(el('chart'));
 // The pane redraws on the minute; the mock keeps the same pace, with the clock on top of it.
