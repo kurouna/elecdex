@@ -1,5 +1,6 @@
 import type { SkyData } from './assets.js'
 import { airmass, refraction } from './astro.js'
+import { type BodyOnChart, drawBodies } from './bodies.js'
 import { countTo } from './catalogue.js'
 import { extinction, skyLimit, starRadius } from './extinction.js'
 import type { SkyFrame } from './frame.js'
@@ -54,8 +55,17 @@ export interface Scene {
 
 const DEG = 180 / Math.PI
 
-/** Draws the whole chart. */
-export function drawSky(ctx: CanvasRenderingContext2D, scene: Scene): void {
+/** Degrees of sky to a CSS pixel in the middle of the view: what a real size is drawn by. */
+export function degreesPerPixel(view: SkyView): number {
+  if (view.mode === 'all') return 90 / Math.max(1, frameOf(view).r)
+  return view.fov / Math.max(view.width, view.height)
+}
+
+/**
+ * Draws the whole chart, and answers where the Sun, Moon and planets landed - the pane
+ * keeps that for the picking, so what is clicked is what was drawn.
+ */
+export function drawSky(ctx: CanvasRenderingContext2D, scene: Scene): BodyOnChart[] {
   const { view, palette, ratio } = scene
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
   ctx.clearRect(0, 0, view.width, view.height)
@@ -79,9 +89,17 @@ export function drawSky(ctx: CanvasRenderingContext2D, scene: Scene): void {
   if (scene.show.lines) figures(ctx, scene, limit)
   if (scene.show.dso) deepSky(ctx, scene)
   stars(ctx, scene, paint, limit)
+  const bodies = drawBodies(ctx, {
+    view,
+    frame: scene.frame,
+    palette,
+    limit,
+    degreesPerPixel: degreesPerPixel(view),
+  })
   ctx.restore()
   horizon(ctx, scene)
-  if (scene.show.names && !scene.rough) names(ctx, scene, limit)
+  if (scene.show.names && !scene.rough) names(ctx, scene, limit, bodies)
+  return bodies
 }
 
 function clip(ctx: CanvasRenderingContext2D, scene: Scene): void {
@@ -495,7 +513,12 @@ type Placer = (
   font: string,
 ) => void
 
-function names(ctx: CanvasRenderingContext2D, scene: Scene, limit: number): void {
+function names(
+  ctx: CanvasRenderingContext2D,
+  scene: Scene,
+  limit: number,
+  bodies: readonly BodyOnChart[],
+): void {
   const room = new LabelRoom(scene.view.width, scene.view.height)
   // The credit keeps its corner: a name drawn over the sources would take away the one
   // thing the catalogue's licence asks for.
@@ -508,6 +531,12 @@ function names(ctx: CanvasRenderingContext2D, scene: Scene, limit: number): void
     ctx.textAlign = at.align
     ctx.textBaseline = at.baseline
     ctx.fillText(text, at.x, at.y)
+  }
+  // The Sun, the Moon and the planets first: they are what a glance at the chart is for,
+  // and the room is given to whoever asks first (docs/sky.md section 5.3).
+  const bodyFont = `${scene.palette.labelPx}px ${scene.palette.ui}`
+  for (const body of bodies) {
+    place(body.name.toUpperCase(), body.x, body.y, body.r + 6, scene.palette.text, bodyFont)
   }
   starNames(ctx, scene, place, limit)
   if (scene.show.dso) dsoNames(scene, place)

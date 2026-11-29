@@ -27,6 +27,16 @@ export const PLANETS = [
 export type PlanetName = (typeof PLANETS)[number]
 export type BodyName = PlanetName | 'Sun' | 'Moon'
 
+export interface Illumination {
+  /** The lit fraction of the disc, 0 to 1. */
+  fraction: number
+  magnitude: number
+  /** The Sun-body-Earth angle, degrees. */
+  phaseAngle: number
+  /** Saturn's rings, in degrees from edge-on; 0 for everything else. */
+  ringTilt: number
+}
+
 export interface Place {
   /** Degrees north. */
   lat: number
@@ -82,11 +92,8 @@ export interface Ephemeris {
   transit(body: BodyName, at: Date, place: Place, refract: boolean): { at: Date; alt: number }
   /** When the Sun next passes an altitude, going down or up: the three twilights. */
   sunAtAltitude(at: Date, place: Place, altitude: number, direction: 'down' | 'up'): Date | null
-  /** The lit fraction of a body's disc, and its magnitude. */
-  illumination(
-    body: BodyName,
-    at: Date,
-  ): { fraction: number; magnitude: number; phaseAngle: number }
+  /** The lit fraction of a body's disc, its magnitude, and Saturn's ring. */
+  illumination(body: BodyName, at: Date): Illumination
   /** The moment of the last new Moon at or before `at`: the age is counted from it. */
   lastNewMoon(at: Date): Date
   /** The next quarter of the Moon after `at`. */
@@ -192,7 +199,12 @@ export function wrap(A: typeof Astronomy): Ephemeris {
 
     illumination(body, at) {
       const info = A.Illumination(bodyOf(body), at)
-      return { fraction: info.phase_fraction, magnitude: info.mag, phaseAngle: info.phase_angle }
+      return {
+        fraction: info.phase_fraction,
+        magnitude: info.mag,
+        phaseAngle: info.phase_angle,
+        ringTilt: info.ring_tilt ?? 0,
+      }
     },
 
     lastNewMoon(at) {

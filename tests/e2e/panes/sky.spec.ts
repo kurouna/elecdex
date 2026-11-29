@@ -162,3 +162,104 @@ test.describe('the sky chart', () => {
     }
   })
 })
+
+/**
+ * Pointing at the sky: the card that opens over it, and the view that follows the hand.
+ *
+ * The numbers on the card are held by the unit tests; what only the running app can show is
+ * that the thing under the pointer is the thing the card is about, that a click keeps it,
+ * that Escape lets it go, and that a drag turns the view and writes it to pane state.
+ */
+
+/** Where ALL SKY puts a direction, in page coordinates. */
+async function pointAt(page: Page, alt: number, az: number): Promise<{ x: number; y: number }> {
+  return await page.evaluate(
+    (place) => {
+      const el = document.querySelector<HTMLCanvasElement>('[data-testid=sky-canvas]')
+      if (el === null) return { x: 0, y: 0 }
+      const box = el.getBoundingClientRect()
+      const r = Math.min(el.clientWidth, el.clientHeight) / 2 - 6 - 12
+      const rad = Math.PI / 180
+      const away = ((90 - place.alt) / 90) * r
+      return {
+        x: box.left + el.clientWidth / 2 - away * Math.sin(place.az * rad),
+        y: box.top + el.clientHeight / 2 - away * Math.cos(place.az * rad),
+      }
+    },
+    { alt, az },
+  )
+}
+
+test.describe('pointing at the sky', () => {
+  test('opens a card for the star under the pointer, keeps it on a click, drops it on Escape', async () => {
+    const { page, close } = await openSky()
+    try {
+      await expect.poll(() => inked(page), { timeout: 20_000 }).toBeGreaterThan(0.02)
+      const card = page.getByTestId('sky-card')
+      await expect(card).toHaveCount(0)
+
+      // Capella, high in the north-east on this sky.
+      const at = await pointAt(page, 50.38, 58.541)
+      await page.mouse.move(at.x, at.y)
+      await expect(card).toContainText('Capella', { timeout: 10_000 })
+      // Said with the frame it is in, which is what makes the figure usable at all.
+      await expect(card).toContainText('EQ (J2000)')
+      await expect(card).toContainText('(apparent)')
+      await expect(card).toContainText('AIRMASS')
+      await expect(page.getByTestId('sky-curve')).toBeVisible()
+
+      // Moving off the star closes it; clicking it keeps it through the move.
+      await page.mouse.move(at.x, at.y)
+      await page.mouse.down()
+      await page.mouse.up()
+      await expect(card).toHaveAttribute('data-pinned', '')
+      await page.mouse.move(at.x + 200, at.y + 120)
+      await expect(card).toContainText('Capella')
+
+      // Escape lets go of what was kept. The pointer is over the sky, so a card may open
+      // again for whatever is under it - what Escape ends is the holding.
+      await page.keyboard.press('Escape')
+      await expect(page.locator('[data-testid=sky-card][data-pinned]')).toHaveCount(0)
+    } finally {
+      await close()
+    }
+  })
+
+  test('turns the view with the hand, and remembers where it was left', async () => {
+    const { page, close } = await launch(undefined, {
+      layout: single('sky', {
+        id: 'sky',
+        state: { observer: TOKYO, at: AT, mode: 'view', az0: 120, alt0: 45, fov: 45 },
+      }),
+    })
+    try {
+      await expect.poll(() => inked(page), { timeout: 20_000 }).toBeGreaterThan(0.01)
+      const canvas = page.getByTestId('sky-canvas')
+      const box = (await canvas.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 }
+      const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+      await page.mouse.move(middle.x, middle.y)
+      await page.mouse.down()
+      await page.mouse.move(middle.x + 180, middle.y, { steps: 8 })
+      await page.mouse.up()
+
+      // The sky went with the hand, and where it was left is written to pane state once the
+      // hand lets go - not on every event of the drag (docs/sky.md section 5.4).
+      const azimuth = async (): Promise<number | null> =>
+        await page.evaluate(async () => {
+          const tree = await window.elecdex.layout.load()
+          const root = tree.root as { state?: { az0?: unknown } }
+          return typeof root.state?.az0 === 'number' ? root.state.az0 : null
+        })
+      // It is written when the hand stops, so the first reading is still the old one.
+      await expect.poll(azimuth, { timeout: 8000 }).not.toBe(120)
+      const az = (await azimuth()) ?? 0
+      // Dragged 180 px to the right across a 45-degree field on a wide pane: a few degrees,
+      // and the sky went with the hand rather than against it.
+      const turned = ((az - 120 + 540) % 360) - 180
+      expect(turned).toBeLessThan(-2)
+      expect(turned).toBeGreaterThan(-20)
+    } finally {
+      await close()
+    }
+  })
+})

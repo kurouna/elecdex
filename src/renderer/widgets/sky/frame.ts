@@ -11,7 +11,7 @@ import {
   toVector,
   type Vec3,
 } from './astro.js'
-import type { BodyName, BodyPlace, Ephemeris, Place } from './ephemeris.js'
+import type { BodyName, BodyPlace, Ephemeris, Illumination, Place } from './ephemeris.js'
 
 /**
  * One frame of the sky: the single door everything the chart draws goes through.
@@ -52,6 +52,8 @@ export interface SkyFrame {
   ofDate(ra: number, dec: number): RaDec
   /** The Sun, Moon or a planet: already topocentric and of date, from the ephemeris. */
   body(name: BodyName): BodyPlace
+  /** How much of it is lit, how bright it is, and how far Saturn's ring is open. */
+  illumination(name: BodyName): Illumination
   /**
    * The whole turn as one matrix, and the aberration already turned with it, for the loop
    * over the catalogue: nine thousand stars a frame cannot each allocate a result.
@@ -90,6 +92,7 @@ export function makeFrame(eph: Ephemeris, at: Date, place: Place, refract: boole
   }
 
   const bodies = new Map<BodyName, BodyPlace>()
+  const lit = new Map<BodyName, Illumination>()
 
   return {
     at,
@@ -115,6 +118,16 @@ export function makeFrame(eph: Ephemeris, at: Date, place: Place, refract: boole
       if (found === undefined) {
         found = eph.place(name, at, place, refract)
         bodies.set(name, found)
+      }
+      return found
+    },
+    illumination(name) {
+      // Asked for by the drawing, the label and the card in one frame; each answer is a run
+      // through the ephemeris.
+      let found = lit.get(name)
+      if (found === undefined) {
+        found = eph.illumination(name, at)
+        lit.set(name, found)
       }
       return found
     },

@@ -40,6 +40,10 @@ const LEFT_OUT: Record<string, { count: number; why: string }> = {
     why: 'link: an example, a tape row’s cells, a figure',
   },
   'widgets/chip8/Keypad.svelte': { count: 1, why: 'own: the key fills while held' },
+  'widgets/sky/SkyWidget.svelte': {
+    count: 1,
+    why: 'the chart itself: a canvas that is pointed at and dragged, not a button',
+  },
   'widgets/chip8/LibraryView.svelte': {
     count: 1,
     why: 'own: the row blinks as it loads, and tiles in',
