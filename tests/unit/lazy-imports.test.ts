@@ -13,13 +13,19 @@ import { describe, expect, it } from 'vitest'
 
 const LAZY = ['yahoo-finance2', '@anthropic-ai/sdk', 'fast-xml-parser']
 
+/**
+ * The same for the page: an ephemeris of a few hundred kilobytes that only the SKY pane
+ * wants, in a chunk the first SKY pane fetches and no other session pays for.
+ */
+const LAZY_IN_PAGE = ['astronomy-engine']
+
 const root = path.resolve(__dirname, '..', '..')
 
-function files(dir: string): string[] {
+function files(dir: string, extensions = ['.ts']): string[] {
   return readdirSync(dir).flatMap((name) => {
     const full = path.join(dir, name)
-    if (statSync(full).isDirectory()) return files(full)
-    return name.endsWith('.ts') ? [full] : []
+    if (statSync(full).isDirectory()) return files(full, extensions)
+    return extensions.some((end) => name.endsWith(end)) ? [full] : []
   })
 }
 
@@ -54,5 +60,32 @@ describe("main's start", () => {
       }
     }
     expect(eager).toEqual([])
+  })
+})
+
+describe("the page's start", () => {
+  it('loads a heavy, single-pane package only when that pane first opens', () => {
+    const sources = files(path.join(root, 'src/renderer'), ['.ts', '.svelte'])
+    const eager: string[] = []
+    for (const file of sources) {
+      const code = readFileSync(file, 'utf8')
+      for (const name of LAZY_IN_PAGE) {
+        // A dynamic import is what the pane must use; a static one would put the package in
+        // the chunk the window loads at start.
+        if (staticImport(escaped(name)).test(code))
+          eager.push(`${path.relative(root, file)}: ${name}`)
+      }
+    }
+    expect(eager).toEqual([])
+  })
+
+  it('has somewhere that does load each of them', () => {
+    const code = files(path.join(root, 'src/renderer'), ['.ts', '.svelte'])
+      .map((file) => readFileSync(file, 'utf8'))
+      .join('\n')
+    for (const name of LAZY_IN_PAGE) {
+      // Without this the first test would pass by the package having been dropped entirely.
+      expect(new RegExp(`import\\(\\s*['"]${escaped(name)}['"]`).test(code), name).toBe(true)
+    }
   })
 })

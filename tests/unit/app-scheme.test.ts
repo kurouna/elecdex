@@ -18,6 +18,7 @@ beforeAll(() => {
   writeFileSync(path.join(root, 'assets', 'index-abc.js'), 'export {}')
   writeFileSync(path.join(root, 'assets', 'mono.woff2'), Buffer.from([0x77, 0x4f, 0x46, 0x32]))
   writeFileSync(path.join(root, 'assets', 'notes.txt'), 'plain')
+  writeFileSync(path.join(root, 'assets', 'stars.bin'), Buffer.from([0x53, 0x4b, 0x59, 0x01]))
   writeFileSync(path.join(root, '..', `${path.basename(root)}-outside.json`), '{"secret":1}')
 })
 afterAll(() => {
@@ -77,6 +78,11 @@ describe('the app scheme', () => {
     expect(
       (await appResponse('app://elecdex/assets/mono.woff2', root)).headers.get('content-type'),
     ).toBe('font/woff2')
+    // The SKY pane's star catalogue: bytes, fetched from the page's own origin.
+    const stars = await appResponse('app://elecdex/assets/stars.bin', root)
+    expect(stars.status).toBe(200)
+    expect(stars.headers.get('content-type')).toBe('application/octet-stream')
+    expect(new Uint8Array(await stars.arrayBuffer())[0]).toBe(0x53)
     // A kind the page never loads, a file not there, a way out: all the same 404.
     for (const url of [
       'app://elecdex/assets/notes.txt',

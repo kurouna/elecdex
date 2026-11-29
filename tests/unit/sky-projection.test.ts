@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest'
+import {
+  dragTo,
+  frameOf,
+  project,
+  type SkyView,
+  unproject,
+} from '../../src/renderer/widgets/sky/projection.js'
+
+/**
+ * Both projections, walked in each direction. A chart that draws a star where clicking it
+ * does not find it is worse than one that draws nothing, so the pair is tested together.
+ */
+
+const allSky: SkyView = { mode: 'all', width: 900, height: 700, az0: 0, alt0: 45, fov: 60 }
+const view: SkyView = { mode: 'view', width: 900, height: 700, az0: 180, alt0: 30, fov: 60 }
+
+describe('ALL SKY', () => {
+  it('puts the zenith in the middle and the horizon on the rim', () => {
+    const frame = frameOf(allSky)
+    const zenith = project(allSky, 90, 123)
+    expect(zenith?.x).toBeCloseTo(frame.cx, 6)
+    expect(zenith?.y).toBeCloseTo(frame.cy, 6)
+    const north = project(allSky, 0, 0)
+    expect(north?.x).toBeCloseTo(frame.cx, 6)
+    expect(north?.y).toBeCloseTo(frame.cy - frame.r, 6)
+    // East to the left: the chart is held up to the sky, not laid on a table.
+    const east = project(allSky, 0, 90)
+    expect(east?.x).toBeCloseTo(frame.cx - frame.r, 6)
+    expect(east?.y).toBeCloseTo(frame.cy, 6)
+  })
+
+  it('reads altitude off the radius, which is what it is for', () => {
+    const frame = frameOf(allSky)
+    for (const alt of [0, 30, 45, 60, 90]) {
+      const point = project(allSky, alt, 0)
+      const r = Math.hypot((point?.x ?? 0) - frame.cx, (point?.y ?? 0) - frame.cy)
+      expect(r / frame.r).toBeCloseTo((90 - alt) / 90, 9)
+    }
+  })
+
+  it('draws nothing under the horizon, and reads nothing outside the circle', () => {
+    expect(project(allSky, -1, 0)).toBeNull()
+    expect(project(allSky, -0.4, 0)).not.toBeNull()
+    expect(unproject(allSky, 5, 5)).toBeNull()
+  })
+
+  it('comes back from the canvas to the sky', () => {
+    for (const alt of [0, 15, 40, 75, 89]) {
+      for (const az of [0, 47, 120, 215, 330]) {
+        const point = project(allSky, alt, az)
+        const back = unproject(allSky, point?.x ?? 0, point?.y ?? 0)
+        expect(back?.alt).toBeCloseTo(alt, 6)
+        expect(back?.az).toBeCloseTo(az, 6)
+      }
+    }
+  })
+})
+
+describe('VIEW', () => {
+  it('measures the field across the long side, as the readout says', () => {
+    const level: SkyView = { ...view, alt0: 0 }
+    const left = project(level, 0, level.az0 - level.fov / 2)
+    const right = project(level, 0, level.az0 + level.fov / 2)
+    expect(left?.x).toBeCloseTo(0, 6)
+    expect(right?.x).toBeCloseTo(level.width, 6)
+  })
+
+  it('comes back from the canvas to the sky', () => {
+    for (const alt of [-20, 0, 30, 60]) {
+      for (const az of [150, 170, 180, 200, 215]) {
+        const point = project(view, alt, az)
+        if (point === null) continue
+        const back = unproject(view, point.x, point.y)
+        expect(back?.alt).toBeCloseTo(alt, 6)
+        expect(back?.az).toBeCloseTo(az, 6)
+      }
+    }
+  })
+
+  it('keeps what is behind the viewer off the canvas', () => {
+    expect(project(view, view.alt0, view.az0)).not.toBeNull()
+    expect(project(view, 0, 0)).toBeNull()
+    expect(project(view, -30, 0)).toBeNull()
+  })
+
+  it('keeps the sky under the finger while it is dragged', () => {
+    const from = { x: 300, y: 250 }
+    const to = { x: 420, y: 310 }
+    const grabbed = unproject(view, from.x, from.y)
+    const moved = { ...view, ...dragTo(view, from, to) }
+    const landed = project(moved, grabbed?.alt ?? 0, grabbed?.az ?? 0)
+    // A fixed number of degrees per pixel would let the star slide away from the hand; within
+    // a couple of pixels is as close as the cosine damping near the zenith allows.
+    expect(Math.hypot((landed?.x ?? 0) - to.x, (landed?.y ?? 0) - to.y)).toBeLessThan(3)
+  })
+
+  it('never tips past the poles', () => {
+    const up = dragTo(view, { x: 450, y: 600 }, { x: 450, y: 0 })
+    expect(up.alt0).toBeLessThanOrEqual(89)
+    const down = dragTo(view, { x: 450, y: 0 }, { x: 450, y: 600 })
+    expect(down.alt0).toBeGreaterThanOrEqual(-89)
+  })
+})

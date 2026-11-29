@@ -1,0 +1,11 @@
+stars.bin and names.json are made from the HYG database v4.4
+(https://codeberg.org/astronexus/hyg), compiled by David Nash.
+
+The HYG database is licensed under a Creative Commons Attribution-ShareAlike 4.0
+International License (https://creativecommons.org/licenses/by-sa/4.0/), and so are
+these two files, which hold a subset of its columns for the stars to magnitude 6.5.
+They are data, kept apart from the GPL-3.0 code that reads them.
+
+Changes made here: the Sun and every star fainter than magnitude 6.5 were dropped; the
+rest were sorted by magnitude and written as one binary record each of right ascension,
+declination, Hipparcos number, magnitude, colour index and proper motion.

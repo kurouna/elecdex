@@ -1,0 +1,294 @@
+/**
+ * The SKY pane's astronomy, pure and in plain numbers: sidereal time, the turn from the
+ * equator to the horizon and back, proper motion, aberration, refraction, air mass and the
+ * galactic frame. Nothing here reaches for a clock, a canvas or a service.
+ *
+ * Angles are degrees and right ascension is degrees too, not hours: one unit for everything
+ * the chart measures, with the hours left to the places that print them. The ephemeris of the
+ * Sun, Moon and planets is astronomy-engine's (ephemeris.ts); this file is what the catalogue
+ * needs, and the inverses the pointer and the picking need.
+ */
+
+const RAD = Math.PI / 180
+const DEG = 180 / Math.PI
+
+/** A direction on the unit sphere, in the frame whoever made it was working in. */
+export type Vec3 = readonly [number, number, number]
+/** A rotation, as three rows of three. */
+export type Mat3 = readonly [Vec3, Vec3, Vec3]
+
+/** Degrees folded into 0..360. */
+export const norm360 = (deg: number): number => ((deg % 360) + 360) % 360
+
+/** Degrees folded into -180..180: the shorter way round, for differences. */
+export const wrap180 = (deg: number): number => norm360(deg + 180) - 180
+
+const clamp = (value: number, low: number, high: number): number =>
+  Math.min(high, Math.max(low, value))
+
+/** The Julian day of a moment (UTC; the ephemeris carries the step to TT itself). */
+export const julianDay = (at: Date): number => at.getTime() / 86_400_000 + 2440587.5
+
+/**
+ * Greenwich mean sidereal time in degrees (IAU 1982, as the Astronomical Almanac prints it).
+ * True sidereal time differs by the equation of the equinoxes, at most 1.1 arcseconds, which
+ * is below this pane's floor (docs/sky.md section 4.6).
+ */
+export function gmstDegrees(jd: number): number {
+  const d = jd - 2451545.0
+  const t = d / 36525
+  return norm360(280.46061837 + 360.98564736629 * d + 0.000387933 * t * t - (t * t * t) / 38710000)
+}
+
+/** Local sidereal time in degrees: east longitude counts up. */
+export const lstDegrees = (jd: number, lonDeg: number): number => norm360(gmstDegrees(jd) + lonDeg)
+
+/** The hour angle of a right ascension, in degrees west of the meridian, folded to -180..180. */
+export const hourAngle = (lst: number, raDeg: number): number => wrap180(lst - raDeg)
+
+export interface AltAz {
+  /** Degrees above the horizon. */
+  alt: number
+  /** Degrees east of north. */
+  az: number
+}
+
+/** Where a right ascension and declination of date stand over the observer, geometrically. */
+export function altAzOf(raDeg: number, decDeg: number, lst: number, latDeg: number): AltAz {
+  const h = hourAngle(lst, raDeg) * RAD
+  const dec = decDeg * RAD
+  const lat = latDeg * RAD
+  const sd = Math.sin(dec)
+  const cd = Math.cos(dec)
+  const sp = Math.sin(lat)
+  const cp = Math.cos(lat)
+  const ch = Math.cos(h)
+  return {
+    alt: Math.asin(clamp(sd * sp + cd * cp * ch, -1, 1)) * DEG,
+    az: norm360(Math.atan2(-cd * Math.sin(h), sd * cp - cd * sp * ch) * DEG),
+  }
+}
+
+export interface RaDec {
+  /** Degrees. */
+  ra: number
+  /** Degrees. */
+  dec: number
+}
+
+/** The way back: a direction over the observer to a right ascension and declination of date. */
+export function raDecOf(alt: number, az: number, lst: number, latDeg: number): RaDec {
+  const a = alt * RAD
+  const z = az * RAD
+  const lat = latDeg * RAD
+  const dec = Math.asin(
+    clamp(Math.sin(a) * Math.sin(lat) + Math.cos(a) * Math.cos(lat) * Math.cos(z), -1, 1),
+  )
+  const h =
+    Math.atan2(
+      -Math.sin(z) * Math.cos(a),
+      Math.sin(a) * Math.cos(lat) - Math.cos(a) * Math.sin(lat) * Math.cos(z),
+    ) * DEG
+  return { ra: norm360(lst - h), dec: dec * DEG }
+}
+
+/**
+ * What the air adds to a TRUE altitude, in degrees (Saemundsson, 10 C and 1010 hPa).
+ *
+ * The direction matters: Bennett's better-known formula takes the APPARENT altitude, and
+ * using it here would put the horizon 5.5 arcminutes wrong - a fifth of the Sun's width, and
+ * the definition of sunrise. Below the horizon the curve is continued rather than cut, so a
+ * body does not jump as it rises.
+ */
+export function refraction(trueAlt: number): number {
+  if (trueAlt > 89.9) return 0
+  const h = Math.max(trueAlt, -1.9)
+  // Within a tenth of a degree of the zenith the bracket passes 90 and the tangent turns
+  // negative: the air never pushes a body down, so the floor is zero.
+  return Math.max(0, 1.02 / Math.tan((h + 10.3 / (h + 5.11)) * RAD) / 60)
+}
+
+/**
+ * The inverse: an apparent altitude back to the true one (Bennett). The pair closes to under
+ * a thousandth of a degree even at the horizon, which the same formula used backwards does
+ * not (minutes of arc, exactly where it matters).
+ */
+export function unrefract(apparentAlt: number): number {
+  if (apparentAlt > 89.9) return apparentAlt
+  const h = Math.max(apparentAlt, -1.5)
+  return apparentAlt - 1 / Math.tan((h + 7.31 / (h + 4.4)) * RAD) / 60
+}
+
+/**
+ * How much air the light came through, by apparent altitude (Kasten and Young 1989). One at
+ * the zenith, about 38 at the horizon; below the horizon there is no answer, so it is
+ * infinite rather than a number that would quietly be used.
+ */
+export function airmass(apparentAlt: number): number {
+  if (apparentAlt <= 0) return Number.POSITIVE_INFINITY
+  return 1 / (Math.sin(apparentAlt * RAD) + 0.50572 * (apparentAlt + 6.07995) ** -1.6364)
+}
+
+/** The angle between two places on the sky, in degrees, by the spherical law of cosines. */
+export function separation(a: RaDec, b: RaDec): number {
+  const d =
+    Math.sin(a.dec * RAD) * Math.sin(b.dec * RAD) +
+    Math.cos(a.dec * RAD) * Math.cos(b.dec * RAD) * Math.cos((a.ra - b.ra) * RAD)
+  return Math.acos(clamp(d, -1, 1)) * DEG
+}
+
+/** The same between two directions over the observer. */
+export const separationAltAz = (a: AltAz, b: AltAz): number =>
+  separation({ ra: a.az, dec: a.alt }, { ra: b.az, dec: b.alt })
+
+// The galactic pole and the galactic longitude of the north celestial pole, J2000 (IAU 1958,
+// as the Hipparcos catalogue's introduction gives them).
+const GAL_POLE_RA = 192.85948
+const GAL_POLE_DEC = 27.12825
+const GAL_NCP = 122.93192
+
+export interface Galactic {
+  /** Galactic longitude, degrees. */
+  l: number
+  /** Galactic latitude, degrees. */
+  b: number
+}
+
+/** Equatorial J2000 to galactic: radio and galactic astronomy read positions in (l, b). */
+export function eqToGal(raDeg: number, decDeg: number): Galactic {
+  const dec = decDeg * RAD
+  const dRa = (raDeg - GAL_POLE_RA) * RAD
+  const pole = GAL_POLE_DEC * RAD
+  const b = Math.asin(
+    clamp(Math.sin(dec) * Math.sin(pole) + Math.cos(dec) * Math.cos(pole) * Math.cos(dRa), -1, 1),
+  )
+  const l =
+    GAL_NCP -
+    Math.atan2(
+      Math.cos(dec) * Math.sin(dRa),
+      Math.sin(dec) * Math.cos(pole) - Math.cos(dec) * Math.sin(pole) * Math.cos(dRa),
+    ) *
+      DEG
+  return { l: norm360(l), b: b * DEG }
+}
+
+/** Galactic back to equatorial J2000: the galactic equator is drawn from it. */
+export function galToEq(l: number, b: number): RaDec {
+  const pole = GAL_POLE_DEC * RAD
+  const sb = Math.sin(b * RAD)
+  const cb = Math.cos(b * RAD)
+  const sl = Math.sin((GAL_NCP - l) * RAD)
+  const cl = Math.cos((GAL_NCP - l) * RAD)
+  const dec = Math.asin(clamp(sb * Math.sin(pole) + cb * Math.cos(pole) * cl, -1, 1))
+  const ra = GAL_POLE_RA + Math.atan2(cb * sl, sb * Math.cos(pole) - cb * Math.sin(pole) * cl) * DEG
+  return { ra: norm360(ra), dec: dec * DEG }
+}
+
+/** A right ascension and declination as a unit vector. */
+export function toVector(raDeg: number, decDeg: number): Vec3 {
+  const ra = raDeg * RAD
+  const dec = decDeg * RAD
+  const cd = Math.cos(dec)
+  return [cd * Math.cos(ra), cd * Math.sin(ra), Math.sin(dec)]
+}
+
+/** And back, normalising on the way (aberration and proper motion both lengthen the vector). */
+export function fromVector(v: Vec3): RaDec {
+  const [x, y, z] = v
+  const r = Math.hypot(x, y, z) || 1
+  return { ra: norm360(Math.atan2(y, x) * DEG), dec: Math.asin(clamp(z / r, -1, 1)) * DEG }
+}
+
+/** A vector through a rotation. */
+export function rotate(m: Mat3, v: Vec3): Vec3 {
+  const [r0, r1, r2] = m
+  const [x, y, z] = v
+  return [
+    r0[0] * x + r0[1] * y + r0[2] * z,
+    r1[0] * x + r1[1] * y + r1[2] * z,
+    r2[0] * x + r2[1] * y + r2[2] * z,
+  ]
+}
+
+/**
+ * Precession from J2000 to the mean equator and equinox of a date (IAU 1976 angles, Meeus
+ * 21.2). The pane itself takes the matrix from astronomy-engine, which adds nutation; this
+ * one is here so the arithmetic can be tested against a second source, and so a chart still
+ * has the 0.36 degrees of a quarter century if the ephemeris has not loaded yet.
+ */
+export function precessionMatrix(jd: number): Mat3 {
+  const t = (jd - 2451545.0) / 36525
+  const sec = RAD / 3600
+  const zeta = (2306.2181 * t + 0.30188 * t * t + 0.017998 * t * t * t) * sec
+  const z = (2306.2181 * t + 1.09468 * t * t + 0.018203 * t * t * t) * sec
+  const theta = (2004.3109 * t - 0.42665 * t * t - 0.041833 * t * t * t) * sec
+  const cz = Math.cos(zeta)
+  const sz = Math.sin(zeta)
+  const cZ = Math.cos(z)
+  const sZ = Math.sin(z)
+  const ct = Math.cos(theta)
+  const st = Math.sin(theta)
+  return [
+    [cz * ct * cZ - sz * sZ, -sz * ct * cZ - cz * sZ, -st * cZ],
+    [cz * ct * sZ + sz * cZ, -sz * ct * sZ + cz * cZ, -st * sZ],
+    [cz * st, -sz * st, ct],
+  ]
+}
+
+/** Years from J2000 to a moment: what proper motion is measured in. */
+export const yearsFromJ2000 = (jd: number): number => (jd - 2451545.0) / 365.25
+
+const MAS = RAD / 3_600_000
+
+/**
+ * A catalogue position carried forward by its proper motion, as a vector.
+ *
+ * Added in three dimensions rather than to the right ascension: dividing the motion in right
+ * ascension by cos(dec) blows up near the poles, where half a dozen of the fastest stars in
+ * the catalogue are, and the position is wanted as a vector anyway for the precession that
+ * follows. `pmRa` is the Hipparcos quantity, with cos(dec) already in it.
+ */
+export function withProperMotion(
+  raDeg: number,
+  decDeg: number,
+  pmRaMas: number,
+  pmDecMas: number,
+  years: number,
+): Vec3 {
+  const ra = raDeg * RAD
+  const dec = decDeg * RAD
+  const sa = Math.sin(ra)
+  const ca = Math.cos(ra)
+  const sd = Math.sin(dec)
+  const cd = Math.cos(dec)
+  // East and north on the sky at that place: the two directions the motion is given along.
+  const east: Vec3 = [-sa, ca, 0]
+  const north: Vec3 = [-sd * ca, -sd * sa, cd]
+  const a = pmRaMas * MAS * years
+  const d = pmDecMas * MAS * years
+  const p = toVector(raDeg, decDeg)
+  return [
+    p[0] + east[0] * a + north[0] * d,
+    p[1] + east[1] * a + north[1] * d,
+    p[2] + east[2] * a + north[2] * d,
+  ]
+}
+
+/** The speed of light in astronomical units a day: aberration is the Earth's speed over it. */
+const C_AU_PER_DAY = 173.1446326846693
+
+/**
+ * Annual aberration, applied while the star is still in J2000: the position plus the Earth's
+ * velocity over the speed of light, which is at most 20.5 arcseconds. The ephemeris puts it
+ * into the planets' positions, so leaving it out of the stars would mix two frames on one
+ * chart and make a separation of 0.01 degrees a fiction.
+ *
+ * `velocity` is the Earth's barycentric velocity in AU a day, in the same J2000 frame.
+ */
+export function withAberration(star: Vec3, velocity: Vec3): Vec3 {
+  return [
+    star[0] + velocity[0] / C_AU_PER_DAY,
+    star[1] + velocity[1] / C_AU_PER_DAY,
+    star[2] + velocity[2] / C_AU_PER_DAY,
+  ]
+}

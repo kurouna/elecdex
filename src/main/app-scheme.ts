@@ -22,7 +22,8 @@ export function appPage(file: string, query: Record<string, string> = {}): strin
 
 /**
  * The kinds of file the page loads, with the type each is answered with; anything else is not
- * answered. The build makes html, scripts, a stylesheet and fonts.
+ * answered. The build makes html, scripts, a stylesheet, fonts, and the SKY pane's star
+ * catalogue, which the page fetches as bytes rather than parsing as a megabyte of JSON.
  */
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -31,6 +32,7 @@ const TYPES: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
+  '.bin': 'application/octet-stream',
 }
 
 /**
