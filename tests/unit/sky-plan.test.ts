@@ -1,0 +1,172 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import * as Astronomy from 'astronomy-engine'
+import { describe, expect, it } from 'vitest'
+import { readCatalogue, readNames } from '../../src/renderer/widgets/sky/catalogue.js'
+import type { Place } from '../../src/renderer/widgets/sky/ephemeris.js'
+import { wrap } from '../../src/renderer/widgets/sky/ephemeris.js'
+import {
+  clampQuery,
+  DEFAULT_QUERY,
+  findObject,
+  planTargets,
+} from '../../src/renderer/widgets/sky/plan.js'
+
+/**
+ * The search behind the filters, and the one behind ASK when it comes: the same pure
+ * function either way, so that a model never supplies a number (docs/sky.md section 10.5).
+ */
+
+const sky = wrap(Astronomy)
+const TOKYO: Place = { lat: 35.6895, lon: 139.6917, heightM: 40 }
+const SVALBARD: Place = { lat: 78.22, lon: 15.63, heightM: 10 }
+
+const dir = path.resolve(__dirname, '../../src/renderer/widgets/sky/data')
+const bytes = readFileSync(path.join(dir, 'stars.bin'))
+const stars = readCatalogue(
+  bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
+)
+const dsoRows = JSON.parse(readFileSync(path.join(dir, 'dsos.json'), 'utf8')) as [
+  number,
+  number,
+  number,
+  string,
+  number,
+  number,
+  string,
+  string,
+][]
+const data = {
+  stars,
+  names: readNames(
+    JSON.parse(readFileSync(path.join(dir, 'names.json'), 'utf8')) as [
+      number,
+      string,
+      string,
+      string,
+    ][],
+  ),
+  figures: [],
+  constellations: [],
+  milkyWay: [],
+  dsos: dsoRows.map(([ra, dec, mag, type, major, minor, name, common]) => ({
+    ra,
+    dec,
+    mag: mag === 999 ? null : mag / 10,
+    type,
+    major,
+    minor,
+    name,
+    common,
+  })),
+}
+
+const AT = new Date('2026-11-29T12:00:00Z')
+
+describe('a query is held to what can be searched for', () => {
+  it('keeps the keys it knows and the values in range', () => {
+    const held = clampQuery({ kinds: ['galaxy'], maxMag: 99, minAlt: -40, moonSep: 900 })
+    expect(held.kinds).toEqual(['galaxy'])
+    expect(held.maxMag).toBe(12)
+    expect(held.minAlt).toBe(0)
+    expect(held.moonSep).toBe(180)
+    // A kind nobody has heard of is dropped, and an empty list means everything.
+    expect(clampQuery({ kinds: ['comet' as never] }).kinds).toEqual(['any'])
+    expect(clampQuery({}).maxMag).toBe(DEFAULT_QUERY.maxMag)
+  })
+
+  it('carries what it could not use, to be said out loud', () => {
+    const held = clampQuery({ ignored: ['apparent size', 'the northern sky'] })
+    expect(held.ignored).toEqual(['apparent size', 'the northern sky'])
+  })
+})
+
+describe('what is worth looking at tonight', () => {
+  it('answers with things that really do get that high while it is dark', () => {
+    const { window, found } = planTargets(sky, data, AT, TOKYO, {
+      ...DEFAULT_QUERY,
+      kinds: ['galaxy'],
+      minAlt: 40,
+    })
+    expect(window.kind).toBe('dark')
+    expect(found.length).toBeGreaterThan(0)
+    for (const one of found) {
+      expect(one.alt).toBeGreaterThanOrEqual(40)
+      // The moment it is highest is inside the dark window, not now.
+      expect(one.best.getTime()).toBeGreaterThanOrEqual(window.from.getTime() - 1000)
+      expect(one.best.getTime()).toBeLessThanOrEqual(window.to.getTime() + 1000)
+      expect(one.airmass).toBeLessThan(1 / Math.sin((40 * Math.PI) / 180) + 0.1)
+    }
+    // Highest first.
+    for (let i = 1; i < found.length; i++) {
+      expect(found[i]?.alt ?? 0).toBeLessThanOrEqual(found[i - 1]?.alt ?? 90)
+    }
+    // M31 is a galaxy that passes near the zenith from Tokyo: it should be in a list of six.
+    expect(found.some((one) => one.name === 'M31')).toBe(true)
+  })
+
+  it('keeps away from the Moon as it will be then, not as it is now', () => {
+    const near = planTargets(sky, data, AT, TOKYO, { ...DEFAULT_QUERY, minAlt: 20, moonSep: 0 })
+    const far = planTargets(sky, data, AT, TOKYO, { ...DEFAULT_QUERY, minAlt: 20, moonSep: 90 })
+    expect(far.found.length).toBeLessThanOrEqual(near.found.length)
+    for (const one of far.found) {
+      expect(one.moon).toBeGreaterThanOrEqual(90)
+      // And the distance really is the one at the moment it peaks.
+      const moonThen = sky.place('Moon', one.best, TOKYO, false)
+      const apart =
+        (Math.acos(
+          Math.min(
+            1,
+            Math.sin((one.dec * Math.PI) / 180) * Math.sin((moonThen.dec * Math.PI) / 180) +
+              Math.cos((one.dec * Math.PI) / 180) *
+                Math.cos((moonThen.dec * Math.PI) / 180) *
+                Math.cos(((one.ra - moonThen.ra) * Math.PI) / 180),
+          ),
+        ) *
+          180) /
+        Math.PI
+      expect(Math.abs(apart - one.moon)).toBeLessThan(0.01)
+    }
+  })
+
+  it('answers nothing, rather than daylight, where the night never gets dark', () => {
+    const summer = planTargets(sky, data, new Date('2027-06-21T12:00:00Z'), SVALBARD, DEFAULT_QUERY)
+    expect(summer.window.kind).toBe('none')
+    expect(summer.found).toEqual([])
+  })
+
+  it('finds the planets when they are asked for, and only then', () => {
+    const planets = planTargets(sky, data, AT, TOKYO, {
+      ...DEFAULT_QUERY,
+      kinds: ['planet'],
+      minAlt: 10,
+      maxMag: 12,
+    })
+    for (const one of planets.found) expect(one.what).toBe('planet')
+    const galaxies = planTargets(sky, data, AT, TOKYO, { ...DEFAULT_QUERY, kinds: ['galaxy'] })
+    expect(galaxies.found.some((one) => one.what === 'planet')).toBe(false)
+  })
+
+  it('gives the same answer for the same night', () => {
+    const a = planTargets(sky, data, AT, TOKYO, DEFAULT_QUERY)
+    const b = planTargets(sky, data, AT, TOKYO, DEFAULT_QUERY)
+    expect(a.found.map((one) => one.name)).toEqual(b.found.map((one) => one.name))
+  })
+})
+
+describe('finding something by name', () => {
+  it('knows a Messier number, a proper name and a Hipparcos number', () => {
+    expect(findObject(data, 'M31')?.name).toBe('M31')
+    expect(findObject(data, 'm 31')?.name).toBe('M31')
+    expect(findObject(data, 'Sirius')).toEqual({ kind: 'star', index: 0, name: 'Sirius' })
+    expect(findObject(data, 'hip 32349')).toEqual({ kind: 'star', index: 0, name: 'HIP 32349' })
+    // A common name, and the start of a proper one.
+    expect(findObject(data, 'Andromeda')?.name).toBe('M31')
+    expect(findObject(data, 'betel')?.name).toBe('Betelgeuse')
+  })
+
+  it('answers nothing for nothing', () => {
+    expect(findObject(data, '')).toBeNull()
+    expect(findObject(data, 'the pub')).toBeNull()
+  })
+})

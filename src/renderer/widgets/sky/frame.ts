@@ -5,6 +5,7 @@ import {
   fromVector,
   horizonMatrix,
   type Mat3,
+  norm360,
   type RaDec,
   refraction,
   rotate,
@@ -69,7 +70,9 @@ export interface SkyFrame {
  */
 export function makeFrame(eph: Ephemeris, at: Date, place: Place, refract: boolean): SkyFrame {
   const toDate: Mat3 = eph.equinoxOfDate(at)
-  const lst = eph.siderealDegrees(at) + place.lon
+  // Folded into 0..360: an hour angle only cares about the difference, but the strip prints
+  // it as a time of day, and 478 degrees reads as 31h53m.
+  const lst = norm360(eph.siderealDegrees(at) + place.lon)
   // Apparent sidereal time with a rotation that carries nutation: the pair has to match, or
   // the stars sit up to 17 arcseconds from the planets (astro.ts, gmstDegrees).
   const toHorizon = horizonMatrix(lst, place.lat)

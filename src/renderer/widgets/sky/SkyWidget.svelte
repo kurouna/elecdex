@@ -3,8 +3,10 @@ import cities from '@shared/geo/cities.json'
 import type { CityRow } from '@shared/weather-places'
 import { untrack } from 'svelte'
 import { type CanvasSize, observeCanvas } from '../../lib/canvas.ts'
-import { nextFrame, onBoundary } from '../../lib/frame-loop.ts'
+import { nextFrame, onBoundary, onFrame } from '../../lib/frame-loop.ts'
 import { HoverRest, POINTER_OFFSET } from '../../lib/hover-card.ts'
+import { composing } from '../../lib/ime.ts'
+import { keepTyped, recallTyped } from '../../lib/pane-memory.ts'
 import { appearance } from '../../stores/appearance.svelte.ts'
 import { widgetState } from '../../stores/widget-state.svelte.ts'
 import { seen } from '../../stores/window-state.svelte.ts'
@@ -13,17 +15,23 @@ import { clockFace, defaultObserver, type Observer, readObserver } from '../comm
 import type { WidgetProps } from '../registry.ts'
 import { type CurveSample, drawAltitudeCurve, sampleDay } from './altitude-curve.ts'
 import { type SkyData, skyData } from './assets.ts'
+import { raDecOf } from './astro.ts'
 import type { BodyOnChart } from './bodies.ts'
 import { apart, type CardContent, cardFor } from './card.ts'
 import { starVectors } from './catalogue.ts'
 import { credit, drawSky, type Shown } from './draw.ts'
-import { type Ephemeris, ephemeris, type Place } from './ephemeris.ts'
+import { type BodyName, type Ephemeris, ephemeris, type Place } from './ephemeris.ts'
 import { makeFrame } from './frame.ts'
 import type { GridKind } from './grids.ts'
+import { eclipses, localDay, type PanelFacts, panelFacts } from './night.ts'
+import ObserverPicker from './ObserverPicker.svelte'
 import { type Palette, readPalette } from './palette.ts'
 import { type Picked, pickAt, samePick } from './pick.ts'
-import { dragTo, FOV_MAX, FOV_MIN, project, type SkyView } from './projection.ts'
+import { findObject } from './plan.ts'
+import { dragTo, FOV_MAX, FOV_MIN, project, type SkyView, unproject } from './projection.ts'
+import SidePanel from './SidePanel.svelte'
 import { StarSprites } from './sprites.ts'
+import TimeStrip from './TimeStrip.svelte'
 
 /**
  * SKY: the sky over one place, drawn as a chart.
@@ -92,6 +100,33 @@ let eph = $state.raw<Ephemeris | null>(null)
 let failed = $state('')
 /** The minute now, so the header's clock moves without a timer of its own. */
 let minute = $state(Date.now())
+
+/**
+ * Minutes away from now. Kept by pane id rather than in pane state: a moved pane remounts
+ * and must not jump back to now, but a pane opened tomorrow should show tomorrow's sky
+ * (the user's decision, docs/sky.md section 7).
+ */
+let offset = $state(Number(untrack(() => recallTyped(paneId, 'offset'))) || 0)
+$effect(() => keepTyped(paneId, 'offset', offset === 0 ? '' : String(offset)))
+
+/** 0 stopped, then x60, x600, a day a second (docs/sky.md section 7.2). */
+let speed = $state(0)
+const RATES = [0, 60, 600, 86_400]
+
+/**
+ * While time is running the chart is on the shared ten-frames-a-second loop, and only
+ * then: stopped, it goes back to the minute boundary like any other pane.
+ */
+$effect(() => {
+  if (!visible || speed === 0) return
+  let last = performance.now()
+  return onFrame((now) => {
+    const rate = RATES[speed] ?? 0
+    offset += ((now - last) / 60_000) * rate
+    last = now
+  })
+})
+
 /**
  * While the magnitude slider is held, the limit lives here and the pane state is left alone:
  * every patch clones the layout tree, and a slider sends sixty of them a second. The state
@@ -99,9 +134,9 @@ let minute = $state(Date.now())
  */
 let dragging = $state<number | null>(null)
 
-let palette: Palette | null = null
-/** The frame the chart was last drawn for: the picking and the card ask the same one. */
-let lastFrame: ReturnType<typeof makeFrame> | null = null
+let palette = $state.raw<Palette | null>(null)
+/** The frame the chart was last drawn for: the picking, the card and the strip ask it. */
+let lastFrame = $state.raw<ReturnType<typeof makeFrame> | null>(null)
 /** What that frame was built for, so turning the view does not build it again. */
 let frameFor = ''
 /** What the palette was read for: a new theme or a new size makes it stale. */
@@ -155,7 +190,11 @@ $effect(() => {
   })
 })
 
-const headerTime = $derived(clockFace(new Date(fixed ?? minute), observer.timeZone))
+/** The moment the chart is drawn for: now, moved by the offset, or a fixed one for a test. */
+const moment = (): number => (fixed ?? minute) + offset * 60_000
+const headerTime = $derived(
+  clockFace(new Date((fixed ?? minute) + offset * 60_000), observer.timeZone),
+)
 
 $effect(() => {
   // Everything the drawing depends on, named so Svelte knows to run it again. The catalogue
@@ -165,6 +204,7 @@ $effect(() => {
   void eph
   void minute
   void fixed
+  void offset
   void appearance.revision
   void size
   void show
@@ -201,7 +241,7 @@ function draw(): void {
     palette = readPalette(el)
     paletteFor = key
   }
-  const at = new Date(fixed ?? minute)
+  const at = new Date(moment())
   // The frame holds the Sun, the Moon and the planets, which cost about five milliseconds
   // of ephemeris between them. Only the moment and the place change them - not the way the
   // view is turned - so a drag or the magnitude slider reuses the one already built.
@@ -327,6 +367,7 @@ function onPointerMove(event: PointerEvent): void {
   const point = at(event)
   if (point === null) return
   pointer = point
+  readPointer(point)
   if (drag !== null) {
     dragView(point)
     return
@@ -345,8 +386,23 @@ function onPointerMove(event: PointerEvent): void {
   })
 }
 
+/** What the strip says the pointer is over: the direction, and the place on the sky. */
+function readPointer(point: { x: number; y: number }): void {
+  const view = liveView()
+  const current = lastFrame
+  if (view === null || current === null) return
+  const sky = unproject(view, point.x, point.y)
+  if (sky === null) {
+    reading = null
+    return
+  }
+  const eq = raDecOf(sky.alt, sky.az, current.lst, current.place.lat)
+  reading = { alt: sky.alt, az: sky.az, ra: eq.ra, dec: eq.dec }
+}
+
 function onPointerLeave(): void {
   pointer = null
+  reading = null
   rest.leave()
   endDrag()
 }
@@ -372,6 +428,7 @@ function onClick(event: MouseEvent): void {
 
 /** Escape clears the selection, and only while there is one (lib/escape-owner.ts). */
 function onKey(event: KeyboardEvent): void {
+  if (composing(event)) return
   if (event.key === 'Escape') {
     if (pinned === null && second === null) return
     pinned = null
@@ -380,9 +437,15 @@ function onKey(event: KeyboardEvent): void {
     event.preventDefault()
     return
   }
-  if (mode !== 'view') return
   // A chord belongs to the workspace, not to the chart.
   if (event.ctrlKey || event.altKey || event.metaKey) return
+  if (event.key === '/') {
+    // The chart has the focus, so there is nothing being typed into to steal from.
+    findBox?.focus()
+    event.preventDefault()
+    return
+  }
+  if (mode !== 'view') return
   const step = event.shiftKey ? 2 : 10
   // From the view as it is drawn: held down, a key that read pane state recomputed the same
   // target for 180 ms and the view moved one step however long it was held.
@@ -516,6 +579,7 @@ $effect(() => {
   const other = second
   void minute
   void fixed
+  void offset
   void place
   const frame = lastFrame
   const library = eph
@@ -560,7 +624,7 @@ $effect(() => {
         rule: ink.muted,
         now: ink.text,
       },
-      fixed ?? minute,
+      moment(),
       size?.ratio ?? 1,
     ),
   )
@@ -580,8 +644,123 @@ const anchor = $derived.by(() => {
   return place === null ? pointer : { x: place.x, y: place.y }
 })
 
+// ---------------------------------------------------------------------------
+// Where in time, and what the side panel says
+// ---------------------------------------------------------------------------
+
+let facts = $state.raw<PanelFacts | null>(null)
+let choosing = $state(false)
+let reading = $state.raw<{ alt: number; az: number; ra: number; dec: number } | null>(null)
+
+/**
+ * The side panel's figures: a dozen searches through the ephemeris, so they are worked out
+ * once for the observer's own day and kept until the day or the place changes - never once
+ * a minute (docs/sky.md section 13).
+ */
+let factsFor = ''
+$effect(() => {
+  const library = eph
+  void minute
+  void fixed
+  void offset
+  if (!visible || library === null) return
+  const day = localDay(new Date(moment()), observer.timeZone)
+  const key = `${day}|${place.lat}|${place.lon}|${observer.timeZone}`
+  untrack(() => {
+    if (factsFor !== key || facts === null) {
+      factsFor = key
+      facts = panelFacts(library, new Date(moment()), place, observer.timeZone)
+      return
+    }
+    // The hour has moved but the day has not: only the few figures that follow the minute.
+    facts = {
+      ...facts,
+      sun: { ...facts.sun, alt: library.place('Sun', new Date(moment()), place, true).alt },
+      moon: { ...facts.moon, alt: library.place('Moon', new Date(moment()), place, true).alt },
+      planets: facts.planets.map((planet) => {
+        const where = library.place(planet.name as BodyName, new Date(moment()), place, true)
+        return { ...planet, alt: where.alt, az: where.az }
+      }),
+    }
+  })
+})
+
+/**
+ * The eclipses, after the first frame is up: finding one that reaches this place means
+ * walking the whole Earth's track, and it is the slowest thing the pane asks for.
+ */
+let eclipsesFor = ''
+$effect(() => {
+  const library = eph
+  const now = facts
+  if (!visible || library === null || now === null) return
+  const key = `${now.day}|${place.lat}|${place.lon}`
+  if (eclipsesFor === key) return
+  eclipsesFor = key
+  const handle = setTimeout(() => {
+    const found = eclipses(library, new Date(moment()), place)
+    facts =
+      facts === null ? null : { ...facts, lunarEclipse: found.lunar, solarEclipse: found.solar }
+  }, 400)
+  return () => clearTimeout(handle)
+})
+
 /** Read by the badge: daylight and twilight are worth saying, since the chart still draws. */
 let sunAlt = $state(-90)
+
+/** Too narrow for the side panel beside the chart: it goes under it instead (section 2.2). */
+const narrow = $derived((size?.width ?? 0) < 620)
+
+/**
+ * Pressing a planet in the panel: it is chosen, and in VIEW the chart turns to it. Mercury
+ * low in the dusk and Neptune at magnitude 7.8 are not findable by hand (docs/sky.md 17.5).
+ */
+let findBox = $state<HTMLInputElement | null>(null)
+let finding = $state(untrack(() => recallTyped(paneId, 'find')))
+let findMiss = $state(false)
+$effect(() => keepTyped(paneId, 'find', finding))
+
+/**
+ * FIND: a proper name, a designation, a Messier or NGC number, a Hipparcos number. Low in
+ * the dusk, Mercury is not findable by hand, and nor is M13 among nine thousand points
+ * (docs/sky.md section 6).
+ */
+function runFind(): void {
+  const loaded = data
+  const frame = lastFrame
+  if (loaded === null || frame === null) return
+  const found = findObject(loaded, finding)
+  if (found === null) {
+    findMiss = true
+    return
+  }
+  findMiss = false
+  pinned =
+    found.kind === 'star'
+      ? { kind: 'star', index: found.index }
+      : { kind: 'dso', index: found.index }
+  second = null
+  // Turn the view to it, and say where it is when it is under the horizon rather than
+  // leaving the chart looking the same.
+  const where =
+    found.kind === 'star'
+      ? frame.fromVector([
+          vectors?.[found.index * 3] ?? 0,
+          vectors?.[found.index * 3 + 1] ?? 0,
+          vectors?.[found.index * 3 + 2] ?? 0,
+        ])
+      : frame.fromJ2000(loaded.dsos[found.index]?.ra ?? 0, loaded.dsos[found.index]?.dec ?? 0)
+  if (mode === 'view') aim(where.az, Math.max(-20, Math.min(85, where.alt)))
+}
+
+function goToBody(name: BodyName): void {
+  pinned = { kind: 'body', name }
+  second = null
+  const frame = lastFrame
+  if (frame === null || mode !== 'view') return
+  const where = frame.body(name)
+  aim(where.az, Math.max(-20, Math.min(85, where.alt)))
+}
 
 const cycleGrid = (): void => {
   const next: GridKind =
@@ -596,7 +775,7 @@ const GRID_LABEL: Record<GridKind, string> = {
 }
 </script>
 
-<div class="sky" class:narrow={(size?.width ?? 0) < 420}>
+<div class="sky" class:narrow>
   <header>
     <h2>SKY</h2>
     <span class="place">{observer.name.toUpperCase()} · {observer.lat.toFixed(2)}°{observer.lat < 0 ? 'S' : 'N'} {Math.abs(observer.lon).toFixed(2)}°{observer.lon < 0 ? 'W' : 'E'}</span>
@@ -627,6 +806,31 @@ const GRID_LABEL: Record<GridKind, string> = {
     <button type="button" class:on={show.dso} onclick={() => setState({ dso: !show.dso })}>
       DEEP SKY
     </button>
+    <label class="find">
+      <input
+        type="text"
+        placeholder="find"
+        spellcheck="false"
+        bind:this={findBox}
+        bind:value={finding}
+        class:miss={findMiss}
+        data-testid="sky-find"
+        oninput={() => (findMiss = false)}
+        onkeydown={(event) => {
+          // While an IME is converting, Enter and Escape belong to the conversion.
+          if (composing(event)) return
+          if (event.key === 'Enter') runFind()
+          if (event.key === 'Escape') finding = ''
+        }}
+      />
+    </label>
+    <button
+      type="button"
+      class="observer"
+      class:on={choosing}
+      data-testid="sky-observer"
+      onclick={() => (choosing = !choosing)}>⌖ {observer.name.toUpperCase()}</button
+    >
     <label class="mag">
       MAG
       <input
@@ -653,7 +857,8 @@ const GRID_LABEL: Record<GridKind, string> = {
 
   <!-- The chart takes the pointer and the keyboard: Escape is its own only while something
        is chosen (lib/escape-owner.ts). -->
-  <div class="chart" data-owns-escape={pinned !== null || second !== null ? '' : undefined}>
+  <div class="body">
+    <div class="chart" data-owns-escape={pinned !== null || second !== null ? '' : undefined}>
     <canvas
       bind:this={canvas}
       data-testid="sky-canvas"
@@ -710,7 +915,33 @@ const GRID_LABEL: Record<GridKind, string> = {
     {#if !refract}
       <span class="badge no-refraction" data-testid="sky-no-refraction">NO REFRACTION</span>
     {/if}
+    {#if choosing}
+      <ObserverPicker
+        {observer}
+        onchoose={(next) => setState({ observer: next })}
+        onclose={() => (choosing = false)}
+      />
+    {/if}
+    </div>
+    {#if facts !== null}
+      <SidePanel {facts} zone={observer.timeZone} {palette} onpick={goToBody} />
+    {/if}
   </div>
+
+  <TimeStrip
+    {offset}
+    onoffset={(minutes) => {
+      offset = minutes
+      speed = 0
+    }}
+    {speed}
+    onspeed={() => (speed = (speed + 1) % 4)}
+    at={new Date(moment())}
+    zone={observer.timeZone}
+    lst={lastFrame?.lst ?? 0}
+    julian={moment() / 86_400_000 + 2440587.5}
+    {reading}
+  />
 </div>
 
 <style>
@@ -796,10 +1027,23 @@ h2 {
   accent-color: var(--accent);
 }
 
+.body {
+  display: flex;
+  flex: 1;
+  gap: 0.4rem;
+  min-height: 0;
+}
+
 .chart {
   position: relative;
   flex: 1;
+  min-width: 0;
   min-height: 0;
+}
+
+/* Narrow: the panel goes under the chart as a band that scrolls sideways (section 2.2). */
+.narrow .body {
+  flex-direction: column;
 }
 
 canvas {
@@ -889,7 +1133,30 @@ canvas.grabbing {
   color: var(--warn);
 }
 
-.narrow .bar button:nth-child(n + 7) {
+.narrow .bar button:nth-child(n + 7):not(.observer) {
   display: none;
+}
+
+.find input {
+  width: 6rem;
+  padding: 0.05rem 0.3rem;
+  border: 1px solid var(--panel-rule);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--step--2);
+}
+
+.find input.miss {
+  border-color: var(--warn);
+}
+
+.observer {
+  font-family: var(--font-mono);
+}
+
+.observer.on {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 </style>

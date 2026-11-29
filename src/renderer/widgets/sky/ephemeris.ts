@@ -37,6 +37,16 @@ export interface Illumination {
   ringTilt: number
 }
 
+export interface EclipseEvent {
+  at: Date
+  /** 'partial' | 'total' | 'annular', as the library classifies it. */
+  kind: string
+  /** The fraction of the disc covered at the peak, 0 when the library gives none. */
+  obscuration: number
+  /** For a solar eclipse: how high the Sun is here at the peak. Null for a lunar one. */
+  altitude: number | null
+}
+
 export interface Place {
   /** Degrees north. */
   lat: number
@@ -103,6 +113,15 @@ export interface Ephemeris {
   lastNewMoon(at: Date): Date
   /** The next quarter of the Moon after `at`. */
   nextQuarter(at: Date): { at: Date; quarter: number }
+  /**
+   * The next lunar eclipse after `at`, partial or total. Penumbral ones are left out: the
+   * eye sees nothing (docs/sky.md section 9.1).
+   */
+  nextLunarEclipse(at: Date): EclipseEvent
+  /** The next solar eclipse visible FROM THIS PLACE, which is a far rarer thing. */
+  nextSolarEclipse(at: Date, place: Place): EclipseEvent
+  /** The Moon's apparent ecliptic longitude less the Sun's, 0 at new and 180 at full. */
+  moonPhaseAngle(at: Date): number
 }
 
 let loading: Promise<Ephemeris> | null = null
@@ -240,5 +259,34 @@ export function wrap(A: typeof Astronomy): Ephemeris {
       const quarter = A.SearchMoonQuarter(at)
       return { at: quarter.time.date, quarter: quarter.quarter }
     },
+
+    nextLunarEclipse(at) {
+      let found = A.SearchLunarEclipse(at)
+      // Penumbral eclipses are not events: nothing is visible. Walk on to the next one.
+      for (let i = 0; i < 12 && found.kind === A.EclipseKind.Penumbral; i++) {
+        found = A.NextLunarEclipse(found.peak)
+      }
+      return {
+        at: found.peak.date,
+        kind: String(found.kind),
+        obscuration: found.obscuration,
+        altitude: null,
+      }
+    },
+
+    nextSolarEclipse(at, place) {
+      // This walks the whole Earth's eclipse track to find one that reaches here, so it is
+      // the most expensive thing the pane asks for: the side panel does it after the first
+      // frame, once a day (docs/sky.md section 9.1).
+      const found = A.SearchLocalSolarEclipse(at, observerOf(place))
+      return {
+        at: found.peak.time.date,
+        kind: String(found.kind),
+        obscuration: found.obscuration,
+        altitude: found.peak.altitude,
+      }
+    },
+
+    moonPhaseAngle: (at) => A.MoonPhase(at),
   }
 }

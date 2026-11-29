@@ -298,3 +298,76 @@ test.describe('pointing at the sky', () => {
     }
   })
 })
+
+/**
+ * The side panel, the clock along the bottom and the place the chart is drawn for. The
+ * figures themselves are held by the unit tests (tests/unit/sky-night.test.ts); what only
+ * the running app can show is that they arrive, that time moves when it is asked to, and
+ * that choosing another place redraws everything for it.
+ */
+test.describe('the panel beside the chart', () => {
+  test('reads the night out: the Sun, the Moon, the planets and what is coming', async () => {
+    const { page, close } = await openSky()
+    try {
+      const panel = page.getByTestId('sky-panel')
+      await expect(panel).toContainText('SUN', { timeout: 20_000 })
+      await expect(panel).toContainText('MOON')
+      await expect(panel).toContainText('PLANETS')
+      await expect(panel).toContainText('EVENTS')
+      // Tokyo in late November: the Sun is up for about ten hours.
+      await expect(panel).toContainText(/RISE\s*0[5-7]:\d\d/)
+      await expect(page.getByTestId('sky-dark')).toContainText(/\d\d:\d\d–\d\d:\d\d|no dark sky/)
+      // Every planet is listed whatever the magnitude slider says: Neptune is 7.8.
+      await expect(page.getByTestId('sky-planet')).toHaveCount(7)
+      // The eclipses come after the first frame, since finding one is slow.
+      await expect(page.getByTestId('sky-lunar-eclipse')).toContainText(/lunar eclipse/, {
+        timeout: 20_000,
+      })
+    } finally {
+      await close()
+    }
+  })
+
+  test('moves the sky in time, and comes back to now', async () => {
+    const { page, close } = await openSky()
+    try {
+      await expect.poll(() => inked(page), { timeout: 20_000 }).toBeGreaterThan(0.02)
+      const strip = page.getByTestId('sky-time')
+      const shown = async () => (await strip.getByTestId('sky-when').textContent()) ?? ''
+      const before = await shown()
+      await strip.getByRole('button', { name: '+1d' }).click()
+      await expect.poll(shown).not.toBe(before)
+      // A day on and the sky is another one: the stars have moved four minutes of arc.
+      await expect(page.getByTestId('sky-when')).toContainText('1440m')
+      await strip.getByTestId('sky-now').click()
+      await expect(page.getByTestId('sky-when')).not.toContainText('1440m')
+    } finally {
+      await close()
+    }
+  })
+
+  test('draws another place when one is chosen, without asking anyone where we are', async () => {
+    const { page, close } = await openSky()
+    try {
+      await expect.poll(() => inked(page), { timeout: 20_000 }).toBeGreaterThan(0.02)
+      const pane = page.locator('[data-testid=pane][data-widget=sky]')
+      await pane.getByTestId('sky-observer').click()
+      const picker = page.getByTestId('sky-picker')
+      await expect(picker).toBeVisible()
+      // The observatories a city list cannot give (docs/sky.md section 10.1).
+      await expect(picker).toContainText('Mauna Kea')
+      await picker.getByTestId('sky-picker-input').fill('Sydney')
+      await picker.getByTestId('sky-picker-city').first().click()
+      await expect(pane.getByTestId('sky-observer')).toContainText('SYDNEY', { timeout: 10_000 })
+      // The southern sky: Canopus is up from Sydney at this hour and the Sun's day differs.
+      await expect(page.getByTestId('sky-panel')).toContainText('SUN')
+      // And nothing was asked of the operating system on the way.
+      const granted = await page.evaluate(
+        async () => (await navigator.permissions.query({ name: 'geolocation' })).state,
+      )
+      expect(granted).toBe('denied')
+    } finally {
+      await close()
+    }
+  })
+})
