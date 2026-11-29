@@ -240,6 +240,8 @@ button, input, select { font: inherit; color: inherit; }
 .askmodel span { color: var(--accent-strong); }
 .askout { margin-top: 0.3rem; display: flex; flex-direction: column; gap: 0.1rem; font-size: var(--step--2); }
 .askout .said { color: var(--text); line-height: 1.5; text-transform: none; letter-spacing: 0; }
+.askout .said.ign { color: var(--warn); }
+.askout .read { font-size: var(--step--2); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--accent-strong); border-bottom: 1px solid var(--panel-rule); padding-bottom: 0.15rem; margin-bottom: 0.15rem; }
 .askout button { display: flex; gap: 0.4rem; align-items: baseline; width: 100%; text-align: left; background: transparent; border: 0; border-top: 1px solid hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 0.12); color: var(--text); font-family: var(--font-ui); font-size: var(--step--2); padding: 0.1rem 0.15rem; cursor: pointer; }
 .askout button:hover { background: var(--accent-faint); }
 .askout button b { font-weight: 500; }
@@ -319,7 +321,7 @@ button, input, select { font: inherit; color: inherit; }
     <button class="when" id="when" title="pick any date and time"></button>
   </div>
 
-  <div class="top">
+  <div class="top" id="top">
     <div class="seg" id="views">
       <button data-view="all" aria-pressed="true">ALL SKY</button>
       <button data-view="view">VIEW</button>
@@ -2719,18 +2721,19 @@ function fillSide() {
   const date = LAST.date;
   const sun = crossings('sun', date, place, -0.833);
   const civil = crossings('sun', date, place, -6);
-  const astro = crossings('sun', date, place, -18);
   const transit = transitOf(LAST.sunBody.ra, LAST.sunBody.dec, date, place);
   // The dark window is the figure an observer actually plans around: when the sky is black
   // tonight, and when it stops being black in the morning. Dusk alone is only half of it.
-  const darkFrom = astro.set;
-  const darkTo = crossings('sun', new Date(date.getTime() + 86400000), place, -18).rise ?? astro.rise;
+  // The same function the planner uses, so the panel and ASK can never disagree.
+  const window = darkWindow(date, place);
   el('sunrows').innerHTML = rowsHtml([
     ['RISE', hhmm(sun.rise)],
     ['SET', hhmm(sun.set)],
     ['TRANSIT', `${hhmm(transit.at)} · ${fmt(transit.alt, 0)}°`, 'm'],
     ['CIVIL DUSK', hhmm(civil.set), 'm'],
-    ['DARK', darkFrom && darkTo ? `${hhmm(darkFrom)}–${hhmm(darkTo)}` : 'none tonight', 'a'],
+    ['DARK', window.kind === 'none' ? 'none tonight'
+      : `${hhmm(window.from)}–${hhmm(window.to)}${window.kind === 'nautical' ? ' naut' : ''}`,
+      window.kind === 'dark' ? 'a' : 'm'],
     ['ALT NOW', `${fmt(LAST.sunBody.altAz.alt, 1)}°`, LAST.sunBody.altAz.alt > 0 ? 'a' : 'm'],
   ]);
 
@@ -2952,9 +2955,11 @@ el('views').addEventListener('click', (ev) => {
   for (const b of el('views').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b === button));
   render();
 });
-el('toggles').addEventListener('click', (ev) => {
+// The night-vision button sits outside the toggle group (it is an icon, not a word), so the
+// handler is bound to both: one listener on a parent only reaches that parent's children.
+for (const host of [el('toggles'), el('top')]) host.addEventListener('click', (ev) => {
   const button = ev.target.closest('button[data-tg]');
-  if (!button) return;
+  if (!button || (host === el('top') && button.dataset.tg !== 'night')) return;
   const key = button.dataset.tg;
   if (key === 'refract' || key === 'night') {
     state[key] = !state[key];
@@ -3040,7 +3045,12 @@ el('find').addEventListener('keydown', (ev) => {
   focusOn(found);
 });
 window.addEventListener('keydown', (ev) => {
-  if (ev.key === '/' && document.activeElement !== el('find')) {
+  // A shortcut must never eat a character someone is typing - in ASK, in the observer's
+  // search, in the date field or anywhere else.
+  const on = document.activeElement;
+  const typing = on instanceof HTMLElement
+    && (on.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(on.tagName));
+  if (ev.key === '/' && !typing) {
     ev.preventDefault();
     el('find').focus();
   }
@@ -3200,19 +3210,32 @@ for (const button of document.querySelectorAll('button[data-size]')) {
  * ==================================================================================== */
 function parseQuestion(text) {
   const q = text.toLowerCase();
-  const query = { kinds: null, maxMag: null, minAlt: 25, moonSep: null, goto: null, when: null };
+  const query = { kinds: null, maxMag: null, minAlt: 25, moonSep: null, goto: null, when: null, ignored: [] };
+  // Conditions the schema has no field for are named back, never dropped in silence: a tool
+  // that quietly ignores half a sentence is worse than one that cannot read it at all.
+  const unsupported = [
+    [/\b(\d{1,3})\s*(?:'|′|arcmin)/, 'apparent size'],
+    [/\bnorth|south|east|west\b/, 'a part of the sky'],
+    [/\bbest (?:day|night) (?:this|next) (?:month|week)\b/, 'the best night of the month'],
+    [/\bsurface brightness\b/, 'surface brightness'],
+    [/\bdouble|binary\b/, 'double stars'],
+  ];
+  for (const [re, said] of unsupported) if (re.test(q)) query.ignored.push(said);
   const kindWords = [
     [/galax/, 'gal'], [/globular/, 'gc'], [/open cluster|cluster/, 'oc'],
     [/nebula|nebulae/, 'neb'], [/planetary/, 'pn'], [/planet/, 'planet'], [/star/, 'star'],
   ];
   const kinds = kindWords.filter(([re]) => re.test(q)).map(([, k]) => k);
   if (kinds.length > 0) query.kinds = kinds;
+  // Everything a model returns is clamped to what the pane can actually mean: a query is
+  // data from somewhere else, and is checked like any other.
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const mag = q.match(/mag(?:nitude)?\s*(?:<|under|brighter than)?\s*([0-9]+(?:\.[0-9])?)/);
-  if (mag) query.maxMag = Number(mag[1]);
+  if (mag) query.maxMag = clamp(Number(mag[1]), -2, 12);
   const alt = q.match(/(?:above|higher than|over)\s*([0-9]{1,2})\s*(?:°|deg)/);
-  if (alt) query.minAlt = Number(alt[1]);
+  if (alt) query.minAlt = clamp(Number(alt[1]), 0, 89);
   const moon = q.match(/(?:from the moon|moon)\D{0,12}([0-9]{2,3})\s*(?:°|deg)/);
-  if (moon) query.moonSep = Number(moon[1]);
+  if (moon) query.moonSep = clamp(Number(moon[1]), 0, 180);
   else if (/away from the moon|avoid the moon/.test(q)) query.moonSep = 60;
   if (/tomorrow/.test(q)) query.when = 1440;
   const inDays = q.match(/in\s+([0-9]{1,3})\s+days?/);
@@ -3226,14 +3249,41 @@ function parseQuestion(text) {
  * The plan itself, pure and local: every object the catalogue holds, scored by how high it
  * gets while the sky is dark, and filtered the way an observer filters.
  */
+/**
+ * Tonight's dark hours, from where the clock actually stands. Three cases a naive version
+ * gets wrong: asked at two in the morning the dark has already begun, so it runs from now;
+ * in a white night it never begins, and saying so is the honest answer; and the morning end
+ * belongs to the next calendar day.
+ */
+function darkWindow(date, place) {
+  const sunNow = altitudeOf('sun', date, place);
+  const tonight = crossings('sun', date, place, -18);
+  const tomorrow = crossings('sun', new Date(date.getTime() + 86400000), place, -18);
+  if (sunNow < -18) {
+    // Already dark: the window is from now until the sky starts to lighten.
+    const end = (tonight.rise && tonight.rise > date) ? tonight.rise : tomorrow.rise;
+    return { from: date, to: end ?? new Date(date.getTime() + 4 * 3600000), kind: 'dark' };
+  }
+  if (tonight.set && (tomorrow.rise || tonight.rise)) {
+    return { from: tonight.set, to: tomorrow.rise ?? tonight.rise, kind: 'dark' };
+  }
+  // No astronomical night at all - a white night, or the polar summer.
+  const nautical = crossings('sun', date, place, -12);
+  if (nautical.set) {
+    return {
+      from: nautical.set,
+      to: crossings('sun', new Date(date.getTime() + 86400000), place, -12).rise ?? new Date(nautical.set.getTime() + 2 * 3600000),
+      kind: 'nautical',
+    };
+  }
+  return { from: date, to: new Date(date.getTime() + 86400000), kind: 'none' };
+}
+
 function planTargets(query) {
   const place = PLACE();
   const date = LAST.date;
-  const astro = crossings('sun', date, place, -18);
-  const darkFrom = astro.set ?? date;
-  const darkTo = crossings('sun', new Date(date.getTime() + 86400000), place, -18).rise
-    ?? new Date(darkFrom.getTime() + 6 * 3600000);
-  const moon = LAST.moonBody;
+  const window = darkWindow(date, place);
+  const darkFrom = window.from, darkTo = window.to;
   const pool = [];
   if (!query.kinds || query.kinds.some((k) => k !== 'planet' && k !== 'star')) {
     for (const d of DSOS) {
@@ -3262,12 +3312,19 @@ function planTargets(query) {
       if (alt > best.alt) best = { alt, at };
     }
     if (best.alt < query.minAlt) continue;
-    const moonSep = moon ? separation({ ra: row.ra, dec: row.dec }, { ra: moon.ra, dec: moon.dec }) : 180;
+    // The Moon at the moment that matters, not at the moment the question was asked: it
+    // moves half a degree an hour, so judging a midnight target by the Moon's noon place
+    // is the same kind of mistake as drawing it geocentric.
+    const jdBest = julian(best.at);
+    const geo = moonAt(jdBest);
+    const lstBest = gmst(jdBest) + place.lon;
+    const moonThen = topocentric(geo.ra, geo.dec, geo.distKm, lstBest, place.lat, place.heightM ?? 0);
+    const moonSep = separation({ ra: row.ra, dec: row.dec }, { ra: moonThen.ra, dec: moonThen.dec });
     if (query.moonSep !== null && moonSep < query.moonSep) continue;
     out.push({ ...row, best, moonSep });
   }
   out.sort((a, b) => b.best.alt - a.best.alt);
-  return { list: out.slice(0, 6), darkFrom, darkTo, total: out.length };
+  return { list: out.slice(0, 6), darkFrom, darkTo, kind: window.kind, total: out.length };
 }
 
 const KIND_WORDS = { gal: 'galaxy', gc: 'globular', oc: 'cluster', neb: 'nebula', pn: 'planetary nebula', planet: 'planet', star: 'star' };
@@ -3295,7 +3352,23 @@ function runAsk() {
       `${query.moonSep !== null ? `, ${query.moonSep}° from the Moon` : ''}.</div>`;
     return;
   }
-  out.innerHTML = `<div class="said">${plan.total} ${what} fit, dark ${hhmm(plan.darkFrom)}–${hhmm(plan.darkTo)}. Best:</div>` +
+  // What the question was taken to mean, always, on the first line: an AI that guessed
+  // wrong is caught here in one glance instead of further down the evening.
+  const read = [
+    query.kinds ? query.kinds.map((k) => (KIND_WORDS[k] ?? k).toUpperCase()).join(' / ') : 'ALL',
+    `ALT ≥ ${query.minAlt}°`,
+    query.maxMag !== null ? `MAG ≤ ${query.maxMag}` : null,
+    query.moonSep !== null ? `MOON ≥ ${query.moonSep}°` : null,
+  ].filter(Boolean).join(' · ');
+  const nightSaid = plan.kind === 'dark'
+    ? `dark ${hhmm(plan.darkFrom)}–${hhmm(plan.darkTo)}`
+    : plan.kind === 'nautical'
+      ? `no astronomical night tonight — darkest ${hhmm(plan.darkFrom)}–${hhmm(plan.darkTo)} (nautical)`
+      : 'the Sun does not set far enough tonight: no dark window';
+  const ignored = query.ignored.length > 0
+    ? `<div class="said ign">Not used in the search: ${query.ignored.join(', ')}.</div>` : '';
+  out.innerHTML = `<div class="read">${read}</div>${ignored}` +
+    `<div class="said">${plan.total} ${what} fit · ${nightSaid}. Best:</div>` +
     plan.list.map((row, i) =>
       `<button data-ask="${i}"><b>${(row.object.name || row.object.desig || row.object.label).toUpperCase()}</b>` +
       `<span>${row.best.alt.toFixed(0)}° at ${hhmm(row.best.at)}</span>` +
@@ -3312,7 +3385,12 @@ el('askout').addEventListener('click', (ev) => {
   if (row) {
     // Jump to the moment it is highest, and put it on the chart: the answer is the sky.
     setOffsetMinutes(Math.round((row.best.at.getTime() - Date.now()) / 60000));
-    focusOn(row.object);
+    // The jump rebuilt the bodies for the new moment. A planet from the old list would carry
+    // the old altitude and point the view at where it used to be; fetch the new one.
+    const fresh = row.what === 'planet'
+      ? LAST.planets.find((p) => p.name === row.object.name) ?? row.object
+      : row.object;
+    focusOn(fresh);
   }
 });
 
@@ -3373,11 +3451,20 @@ el('obslist').addEventListener('click', (ev) => {
 el('obsapply').addEventListener('click', () => {
   // Coordinates typed by hand keep the current zone: SKY has no map of time zones (ORBIT
   // has one, and does not need to share it for this).
-  const lat = Number(el('obslat').value), lon = Number(el('obslon').value);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const rawLat = Number(el('obslat').value), rawLon = Number(el('obslon').value);
+  if (!Number.isFinite(rawLat) || !Number.isFinite(rawLon)) return;
+  // Exactly ±90° is a singularity for azimuth (every direction is south at the pole), and a
+  // typed number can be anything: keep it inside what the maths can answer.
+  const lat = clamp(rawLat, -89.99, 89.99);
+  const lon = clamp(rawLon, -180, 180);
+  const heightM = clamp(Number(el('obsalt').value) || 0, -430, 9000);
+  el('obslat').value = lat.toFixed(2);
+  el('obslon').value = lon.toFixed(2);
+  el('obsalt').value = String(heightM);
   chooseObserver({
     name: `${Math.abs(lat).toFixed(2)}°${lat < 0 ? 'S' : 'N'} ${Math.abs(lon).toFixed(2)}°${lon < 0 ? 'W' : 'E'}`,
-    country: '', lat, lon, heightM: Number(el('obsalt').value) || 0,
+    country: '', lat, lon, heightM,
     zone: PLACE().zone, tag: PLACE().tag,
   });
 });
