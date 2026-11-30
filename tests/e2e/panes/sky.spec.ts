@@ -278,6 +278,49 @@ test.describe('pointing at the sky', () => {
     }
   })
 
+  test('a line that crosses the narrowest field is drawn right across it', async () => {
+    // Walked in two-degree steps, and at three degrees two degrees is most of the canvas:
+    // dropping the step that lands outside drew the meridian between the two steps nearest
+    // the middle and stopped. Measured, it started 22% down the canvas; the grid tests hold
+    // the geometry (tests/unit/sky-grids.test.ts, docs/sky.md section 17.27).
+    const { app, page, close } = await launch(undefined, {
+      layout: single('sky', {
+        id: 'sky',
+        state: {
+          observer: TOKYO,
+          at: AT,
+          mode: 'view',
+          fov: 3,
+          az0: 180,
+          alt0: 40,
+          grid: 'horizon',
+        },
+      }),
+    })
+    try {
+      await sizeWindow(app, 1500, 900)
+      await expect.poll(() => inked(page), { timeout: 20_000 }).toBeGreaterThan(0.001)
+      // How far down the canvas the ink in the middle strip starts: the meridian runs down it.
+      const from = await page.getByTestId('sky-canvas').evaluate((el) => {
+        const canvas = el as HTMLCanvasElement
+        const ctx = canvas.getContext('2d')
+        if (ctx === null) return 1
+        const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height)
+        const sky = `${data[0]},${data[1]},${data[2]}`
+        const middle = Math.round(width / 2)
+        for (let y = 0; y < height; y++)
+          for (let x = middle - 3; x <= middle + 3; x++) {
+            const i = (y * width + x) * 4
+            if (`${data[i]},${data[i + 1]},${data[i + 2]}` !== sky) return y / height
+          }
+        return 1
+      })
+      expect(from).toBeLessThan(0.05)
+    } finally {
+      await close()
+    }
+  })
+
   test('the wheel changes the field by a ratio, and zooms toward the pointer', async () => {
     const { page, close } = await launch(undefined, {
       layout: single('sky', {
@@ -818,6 +861,27 @@ test.describe('the chrome around the chart', () => {
       expect(Number(await slope())).toBeGreaterThan(1)
       await page.evaluate(() => window.elecdex.settings.patch({ theme: 'business-light' }))
       await expect.poll(matrix).toMatch(/^-0.213 /)
+
+      // And the canvas is drawn again as the button is pressed: the quiet text is held
+      // nearer the bright text while the filter is on, and the chart's own labels read
+      // that token, so a canvas left as it was keeps the unreadable one until the next
+      // boundary a minute later (docs/sky.md section 17.27).
+      const shot = () =>
+        page.getByTestId('sky-canvas').evaluate((el) => {
+          const canvas = el as HTMLCanvasElement
+          const ctx = canvas.getContext('2d')
+          if (ctx === null) return ''
+          const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)
+          let sum = 0
+          for (let i = 0; i < data.length; i += 97) sum = (sum + (data[i] ?? 0) * i) % 2 ** 31
+          return String(sum)
+        })
+      const before = await shot()
+      await page.getByTestId('sky-night').click()
+      await expect.poll(shot, { timeout: 2000 }).not.toBe(before)
+      const off = await shot()
+      await page.getByTestId('sky-night').click()
+      await expect.poll(shot, { timeout: 2000 }).not.toBe(off)
     } finally {
       await close()
     }

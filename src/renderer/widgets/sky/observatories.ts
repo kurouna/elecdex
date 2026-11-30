@@ -1,4 +1,4 @@
-import type { Observer } from '../common/observer.js'
+import { MAX_HEIGHT_M, MIN_HEIGHT_M, type Observer } from '../common/observer.js'
 
 /**
  * A few of the places astronomy is actually done from. An observatory is not a city, and
@@ -98,9 +98,10 @@ export const LIMITS = {
   /** Not 90: at the pole the azimuth has no meaning and the chart has nothing to turn on. */
   lat: 89.99,
   lon: 180,
-  /** The Dead Sea to above any observatory. */
-  minHeight: -430,
-  maxHeight: 9000,
+  // The ground, from the one the panes share: ORBIT holds a typed height to the same two
+  // numbers, and two copies of a bound drift apart.
+  minHeight: MIN_HEIGHT_M,
+  maxHeight: MAX_HEIGHT_M,
 }
 
 /** A typed number, held inside what the sky allows; NaN keeps what was there. */

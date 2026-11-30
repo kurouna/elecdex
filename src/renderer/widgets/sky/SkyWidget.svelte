@@ -276,6 +276,10 @@ $effect(() => {
   void aimed
   void place
   void refract
+  // Night vision is in the list because the palette is keyed on it: the quiet text is held
+  // nearer the bright text while the filter is on, so the canvas has to be drawn again as
+  // the button is pressed, not at the next boundary a minute later (docs/sky.md 17.27).
+  void nightVision
   if (!visible) return
   untrack(() => draw())
 })

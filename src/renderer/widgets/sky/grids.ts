@@ -1,6 +1,6 @@
 import { galToEq, norm360 } from './astro.js'
 import type { SkyFrame } from './frame.js'
-import { type Projected, project, type SkyView } from './projection.js'
+import { type Projected, project, projectWide, type SkyView } from './projection.js'
 
 /**
  * The lines that are not in any catalogue: the two coordinate grids, the ecliptic, the
@@ -36,7 +36,8 @@ function walk(
   let run: Path = []
   for (let i = 0; i <= steps; i++) {
     const sky = at(i)
-    const point = sky === null ? null : project(view, sky.alt, sky.az)
+    // Wide: a line is clipped by the canvas, not cut short by it (projection.ts).
+    const point = sky === null ? null : projectWide(view, sky.alt, sky.az)
     if (point === null) {
       if (run.length > 1) paths.push(run)
       run = []

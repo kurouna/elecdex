@@ -3,7 +3,9 @@ import { degreesPerPixel, dsoRadius } from '../../src/renderer/widgets/sky/draw.
 import {
   dragTo,
   frameOf,
+  type Projected,
   project,
+  projectWide,
   type SkyView,
   unproject,
 } from '../../src/renderer/widgets/sky/projection.js'
@@ -227,5 +229,28 @@ describe('the scale a real size is drawn by', () => {
     // And on the whole sky nothing is drawn at its real size: a symbol has to be readable.
     const all: SkyView = { mode: 'all', width: 900, height: 900, az0: 0, alt0: 45, fov: 60 }
     expect(dsoRadius(all, 190, 1, 1)).toBe(3)
+  })
+})
+
+describe('the wide projection, for a line that crosses the edge', () => {
+  const view: SkyView = { mode: 'view', width: 1200, height: 800, az0: 180, alt0: 40, fov: 3 }
+
+  it('answers for a direction well off the canvas, where project gives up', () => {
+    // Two degrees along in the narrowest field is most of the canvas away.
+    const off = { alt: 46, az: 180 }
+    expect(project(view, off.alt, off.az)).toBeNull()
+    const wide = projectWide(view, off.alt, off.az)
+    expect(wide).not.toBeNull()
+    expect((wide as Projected).y).toBeLessThan(-80)
+  })
+
+  it('still drops what is behind the viewer', () => {
+    expect(projectWide(view, 40, 0)).toBeNull()
+  })
+
+  it('is project itself on the whole sky, where off the chart is under the horizon', () => {
+    const all: SkyView = { mode: 'all', width: 900, height: 900, az0: 0, alt0: 0, fov: 60 }
+    expect(projectWide(all, -20, 90)).toBeNull()
+    expect(projectWide(all, 30, 90)).toEqual(project(all, 30, 90))
   })
 })

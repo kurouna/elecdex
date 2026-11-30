@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { clockFace, hourMinute, readObserver } from '../../src/renderer/widgets/common/observer.js'
+import {
+  clockFace,
+  hourMinute,
+  MAX_HEIGHT_M,
+  MIN_HEIGHT_M,
+  readObserver,
+} from '../../src/renderer/widgets/common/observer.js'
 import { rgbOf } from '../../src/renderer/widgets/orbit/colour.js'
+import { clampCoordinate, LIMITS } from '../../src/renderer/widgets/sky/observatories.js'
 
 /**
  * The clocks and the observer ORBIT and SKY share (widgets/common/observer.ts), and
@@ -30,6 +37,18 @@ describe('the orbit clocks', () => {
     expect(readObserver({ ...TOKYO, lon: Number.POSITIVE_INFINITY })).toBeNull()
     // A broken height is dropped and the rest kept, as it always was.
     expect(readObserver({ ...TOKYO, heightM: Number.NaN })).toEqual(TOKYO)
+  })
+
+  it('holds a typed height to the same ground in both panes', () => {
+    // SKY's own picker had the two numbers written out a second time; one bound in two
+    // places is one bound until somebody changes the other (docs/sky.md section 17.27).
+    expect(LIMITS.minHeight).toBe(MIN_HEIGHT_M)
+    expect(LIMITS.maxHeight).toBe(MAX_HEIGHT_M)
+    expect(clampCoordinate('height', -10_000, 0)).toBe(MIN_HEIGHT_M)
+    expect(clampCoordinate('height', 100_000, 0)).toBe(MAX_HEIGHT_M)
+    // The Dead Sea to above any observatory, and no further.
+    expect(MIN_HEIGHT_M).toBeLessThan(0)
+    expect(MAX_HEIGHT_M).toBeGreaterThan(5640)
   })
 })
 

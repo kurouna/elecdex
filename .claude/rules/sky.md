@@ -38,6 +38,13 @@ the files above is read or edited.
   - **A point taken to measure an ANGLE is not a point to draw**: `project(..., whole)`. Without
     it a step of a third of a degree can fall off the chart, `project` answers null and the angle
     silently becomes zero (the Moon's terminator, the dusk glow).
+  - **A LINE or a filled shape is clipped by the canvas, never cut short by it**: every point of
+    one goes through `projectWide` (grids' `walk`, the figures, the Milky Way's outlines, a deep
+    sky mark, a body's disc, the ring round what is chosen). At three degrees a two-degree step
+    is most of the canvas, so dropping what lands outside leaves the line drawn between the two
+    steps nearest the middle - or closes a filled outline with a chord across the picture
+    (§17.27). What is a POINT (a star's sprite, any label) keeps `project`: dropping it is the
+    cheap way to draw 8,920 stars.
   - What the pane keeps between frames is keyed by **everything it depends on** - the thing, the
     place, the height and REFRACTION (`curveKey`, `factsKey`, the frame's own key) - or a pinned
     card shows one observer's figures over another's picture.

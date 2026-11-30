@@ -16,7 +16,7 @@ import {
 } from './grids.js'
 import { type Box, LabelRoom } from './labels.js'
 import { markInk, type Palette, skyPaint } from './palette.js'
-import { frameOf, HORIZON_FLOOR, project, type SkyView } from './projection.js'
+import { frameOf, HORIZON_FLOOR, project, projectWide, type SkyView } from './projection.js'
 import type { StarSprites } from './sprites.js'
 import type { PlanetTrack } from './track.js'
 
@@ -201,11 +201,14 @@ function ringPath(ctx: CanvasRenderingContext2D, scene: Scene, ring: number[]): 
   let drew = false
   for (let i = 0; i < ring.length; i += 2) {
     const sky = frame.fromJ2000(ring[i] ?? 0, ring[i + 1] ?? 0)
+    // Wide in a view as well: an outline is a filled shape, and dropping the vertices
+    // that land off the canvas closes it with a chord straight across the picture - at
+    // three degrees nearly every vertex is off the canvas (docs/sky.md section 17.27).
     const point = all
       ? project(view, sky.alt, sky.az, true)
       : sky.alt < -2
         ? null
-        : project(view, sky.alt, sky.az)
+        : projectWide(view, sky.alt, sky.az)
     if (point === null) {
       started = false
       continue
@@ -330,7 +333,9 @@ function drawRun(
   let last: { x: number; y: number; gap: number } | null = null
   for (let i = 0; i < run.length; i += 2) {
     const sky = scene.frame.fromJ2000(run[i] ?? 0, run[i + 1] ?? 0)
-    const point = project(scene.view, sky.alt, sky.az)
+    // Wide: a figure with one star on the chart and the next off it is still a line across
+    // the view, and in a narrow field most of them are (projection.ts).
+    const point = projectWide(scene.view, sky.alt, sky.az)
     if (point === null) {
       last = null
       continue
@@ -379,7 +384,9 @@ function deepSky(ctx: CanvasRenderingContext2D, scene: Scene): void {
   const zoom = zoomOf(scene)
   for (const dso of scene.data.dsos) {
     const sky = frame.fromJ2000(dso.ra, dso.dec)
-    const point = project(view, sky.alt, sky.az)
+    // Wide: Andromeda is three degrees across, which is the whole of the narrowest field,
+    // so its mark has to be drawn from a middle that is off the canvas.
+    const point = projectWide(view, sky.alt, sky.az)
     if (point === null) continue
     const r = dsoRadius(view, dso.major, point.k, zoom)
     symbol(ctx, dso.type, point.x, point.y, r, Math.max(0.25, dso.minor / Math.max(dso.major, 1)))
@@ -579,7 +586,9 @@ function chosen(ctx: CanvasRenderingContext2D, scene: Scene, bodies: readonly Bo
   ctx.lineWidth = 1.2
   ctx.setLineDash([])
   for (const mark of marks) {
-    const at = project(scene.view, mark.alt, mark.az)
+    // Wide: the ring goes round the Moon, which in the narrowest field is wider than the
+    // margin, so its middle can be off the canvas while most of the ring is on it.
+    const at = projectWide(scene.view, mark.alt, mark.az)
     if (at === null) continue
     const ring = ringRadius(at, bodies)
     ctx.beginPath()

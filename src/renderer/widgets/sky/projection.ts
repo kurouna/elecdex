@@ -113,6 +113,20 @@ export function project(view: SkyView, alt: number, az: number, whole = false): 
   return { x: sx, y: sy, k }
 }
 
+/**
+ * For a LINE or a shape that may cross the edge of the canvas: the point even where it
+ * falls outside, which the canvas then clips. A grid line is walked in two-degree steps,
+ * and in the narrowest field two degrees is most of the canvas, so dropping the step that
+ * lands outside leaves the line drawn between the two steps nearest the middle and stopped
+ * (measured: the meridian reached only 200..600 of 800 pixels at three degrees, and the
+ * ecliptic was gone altogether below twenty - docs/sky.md section 17.27).
+ *
+ * On the whole-sky chart it is `project` unchanged: there, off the chart means under the
+ * horizon, and a line must still be cut at the rim.
+ */
+export const projectWide = (view: SkyView, alt: number, az: number): Projected | null =>
+  project(view, alt, az, view.mode === 'view')
+
 /** The canvas back to a direction over the observer, or null off the drawing. */
 export function unproject(view: SkyView, x: number, y: number): { alt: number; az: number } | null {
   const frame = frameOf(view)

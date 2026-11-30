@@ -6,7 +6,7 @@ import { extinction, starRadius } from './extinction.js'
 import type { SkyFrame } from './frame.js'
 import { drawMoonDisc } from './moon-disc.js'
 import { type Palette, starInk } from './palette.js'
-import { project, type SkyView } from './projection.js'
+import { project, projectWide, type SkyView } from './projection.js'
 
 /**
  * The Sun, the Moon and the planets on the chart.
@@ -87,7 +87,9 @@ export function drawBodies(ctx: CanvasRenderingContext2D, scene: BodyScene): Bod
   for (const name of DRAWN) {
     const place = scene.frame.body(name)
     if (place.alt < -1) continue
-    const point = project(scene.view, place.alt, place.az)
+    // Wide: at three degrees the Moon is a third of the long side, so its disc is still
+    // on the chart when its middle is not (projection.ts).
+    const point = projectWide(scene.view, place.alt, place.az)
     if (point === null) continue
     const look = LOOK[name]
     const lit = scene.frame.illumination(name)
