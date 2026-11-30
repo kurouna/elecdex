@@ -52,7 +52,7 @@ to later (Ctrl+Shift+G, or *layouts* in the status bar), or started from one of 
   tabs, for example. Clicking the tabs switches between them; a shell in a background tab keeps
   running, and its session and screen are there when you switch back.
 - Groups do not nest: a tab holds one pane.
-- *(unreleased)* The tabs share the strip, down to the width where a tab still has room for its
+- The tabs share the strip, down to the width where a tab still has room for its
   name and its **×**. Past that - many tabs in a narrow pane - the strip scrolls sideways rather than squeeze
   them further: the wheel scrolls it, and the tab brought forward is always scrolled to, with the
   **+** beside it at the end of the strip.

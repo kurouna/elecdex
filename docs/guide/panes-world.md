@@ -103,12 +103,12 @@ How it follows CelesTrak's [usage policy](https://celestrak.org/usage-policy.php
 
 What it shows - the sky over one place, at one moment:
 
-- **ALL SKY** draws the whole sky above the horizon as a circle, zenith at the middle, north up and east to the left, as you see it looking up. **VIEW** is a window on part of it that you turn by dragging and that the wheel narrows or widens, from 3° to 140° - a fifth of the field a notch, about whatever the pointer is on, so zooming goes toward what you are looking at. *(unreleased: it was 12°, a tenth of the field a notch, about the middle.)* At 3° the Moon is a third of the long side, drawn at its true size with its terminator a curve.
+- **ALL SKY** draws the whole sky above the horizon as a circle, zenith at the middle, north up and east to the left, as you see it looking up. **VIEW** is a window on part of it that you turn by dragging and that the wheel narrows or widens, from 3° to 140° - a fifth of the field a notch, about whatever the pointer is on, so zooming goes toward what you are looking at. At 3° the Moon is a third of the long side, drawn at its true size with its terminator a curve.
 - The stars are the catalogue's, where they are tonight: proper motion, precession, nutation, annual aberration and refraction are all applied, and each is drawn at the size its magnitude asks for and the colour its B−V says (a hot star blue-white, a cold one orange).
 - The Sun, Moon and planets where they stand over this place, the Moon with its phase drawn and its parallax applied; the Milky Way as filled outlines; the constellation lines and names; the deep-sky objects as their own marks; the horizon or equatorial grid, with the meridian always dashed; and the ecliptic, the galactic equator and the poles when ECLIPTIC is on.
 - The sky's own colour follows the Sun: daylight, the warm band at sunrise and sunset, twilight, then night. **DAYLIGHT** or **TWILIGHT** is marked in the corner, and the chart keeps drawing in both.
 - On a light theme (BLACK, BUSINESS LIGHT, PAPER) it turns into a printed star map: white paper, black stars, the Milky Way a pale grey.
-- The **night vision** button turns the whole pane - chart, panel and all - to shades of red, so a chart read in the field does not undo an hour of dark adaptation. Red carries about a fifth of what the eye reads as brightness, so the quiet text is held nearer the bright text while it is on; the sky itself stays black. *(unreleased: it was dimmer, and the quiet text was not readable.)*
+- The **night vision** button turns the whole pane - chart, panel and all - to shades of red, so a chart read in the field does not undo an hour of dark adaptation. Red carries about a fifth of what the eye reads as brightness, so the quiet text is held nearer the bright text while it is on; the sky itself stays black.
 
 Reading it:
 
