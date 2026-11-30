@@ -125,6 +125,13 @@
   --grid-line: 1px;
   /* Tabs lean like the original's skewX(35deg). */
   --tab-skew: -35deg;
+  /* The least a tab may be squeezed to; past it the strip scrolls rather than
+     squeeze them further. The × is 1.35rem of a tab and the label's own
+     padding another 1rem, so below about 2.4rem the two no longer fit and the
+     × spills over the next tab, which draws above it: measured, forty-four
+     tabs in an 888px strip left each 19px and put every × on the wrong tab.
+     This leaves room for a short label as well (2.2rem for CLOCK). */
+  --tab-min: 5.5rem;
 }
 
 /* A light theme: the colours above are tuned to glow on black, so status colours

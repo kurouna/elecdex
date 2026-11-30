@@ -5,6 +5,7 @@ import { paneMeta } from '../stores/pane-meta.svelte.ts'
 import { resolveWidget } from '../widgets/registry.ts'
 import { dragHandle } from './pane-drag.svelte.ts'
 import { tabLabels } from './tab-labels.ts'
+import { scrollToShow } from './tab-scroll.ts'
 
 /**
  * The strip of tabs along the top of a shell frame, with the + that opens another
@@ -17,6 +18,10 @@ import { tabLabels } from './tab-labels.ts'
  * Each tab carries its own ×, for closing one tab - shown or not - at a click.
  * Closing or bringing forward the group as a whole is the corner's (PaneCorner),
  * where every other pane has those buttons.
+ *
+ * The tabs share the strip, but never below --tab-min: past that the strip
+ * scrolls sideways (the wheel, or a tab brought forward) instead of squeezing
+ * them into slivers with no label and a × on the next tab.
  */
 interface Props {
   panes: readonly PaneNode[]
@@ -31,6 +36,38 @@ const titleOf = (widget: string): string => resolveWidget(widget)?.title ?? widg
 
 /** Shell tabs by folder, with parent folders only where two would read the same. */
 const places = $derived(tabLabels(panes.map((child) => paneMeta.get(child.id).tabPath)))
+
+let strip = $state<HTMLElement | null>(null)
+
+// The tab in front is kept whole on screen: with the strip scrolled, the one
+// brought forward by the keyboard, by the palette or by its neighbour closing
+// can be beyond an edge. offsetLeft is read, not a rectangle: the tabs are
+// skewed, and their rectangles overlap by half the lean.
+$effect(() => {
+  const el = strip
+  const front = el?.children.item(activeIndex)
+  if (!el || !(front instanceof HTMLElement)) return
+  // The + rides with the last tab, so coming to the end of the strip brings it
+  // into view rather than leaving it a wheel's turn beyond the edge.
+  const plus = activeIndex === panes.length - 1 ? el.lastElementChild : null
+  const after = plus instanceof HTMLElement ? plus.offsetWidth : 0
+  const to = scrollToShow(
+    { left: front.offsetLeft, width: front.offsetWidth + after },
+    { scrollLeft: el.scrollLeft, clientWidth: el.clientWidth },
+  )
+  if (to !== el.scrollLeft) el.scrollLeft = to
+})
+
+/**
+ * The wheel scrolls the strip, which has no scrollbar to spare the height for.
+ * A sideways wheel or a trackpad the browser scrolls itself, so only the
+ * up-and-down one is turned into a sideways scroll.
+ */
+function wheel(event: WheelEvent): void {
+  const el = strip
+  if (!el || event.deltaX !== 0 || el.scrollWidth <= el.clientWidth) return
+  el.scrollLeft += event.deltaY
+}
 </script>
 
 <!--
@@ -39,7 +76,7 @@ const places = $derived(tabLabels(panes.map((child) => paneMeta.get(child.id).ta
   accent and its label turns dark. The label is counter-skewed so the text
   stays upright.
 -->
-<ul class="tabs" data-testid="tab-strip" data-drop-strip>
+<ul bind:this={strip} class="tabs" data-testid="tab-strip" data-drop-strip onwheel={wheel}>
   {#each panes as child, index (child.id)}
     {@const meta = paneMeta.get(child.id)}
     {@const place = places[index] ?? meta.tabName ?? null}
@@ -103,17 +140,29 @@ const places = $derived(tabLabels(panes.map((child) => paneMeta.get(child.id).ta
   list-style: none;
   height: 1.6rem;
   flex: 0 0 auto;
-  /* The skewed ends of the first and last tab would poke out of the frame. */
-  overflow: hidden;
+  /* The tabs are measured from here (offsetLeft), and the skewed ends of the
+     first and last would poke out of the frame. The strip is only 1.6rem tall:
+     a scrollbar, even a thin one, would take a quarter of a tab's height, so
+     the wheel and the tab in front do the scrolling. */
+  position: relative;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
   padding-right: calc(var(--frame-notch) * 0.6);
   border-bottom: var(--rule-width) solid var(--panel-border);
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .tab {
   position: relative;
   display: flex;
-  flex: 1 1 0;
-  min-width: 0;
+  /* An equal share of the strip, down to the width where a tab still has a
+     label and a × of its own (tokens.css): past that the strip scrolls. */
+  flex: 1 1 var(--tab-min);
+  min-width: var(--tab-min);
   transform: skewX(var(--tab-skew));
   background: var(--app-bg);
   transition: background var(--dur-fast) var(--ease-out);
@@ -143,6 +192,7 @@ const places = $derived(tabLabels(panes.map((child) => paneMeta.get(child.id).ta
 
 .tab.new-tab {
   flex: 0 0 2.4rem;
+  min-width: 2.4rem;
 }
 
 .tab.active {

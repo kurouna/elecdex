@@ -54,11 +54,12 @@ export async function launchContracts(options: { layout?: unknown } = {}): Promi
     layout: options.layout ?? everyPaneTabbed(),
     env: { ELECDEX_CLAUDE_DIR: claude.dir },
   })
-  // At the size the workspace is designed for, always. These layouts put every built-in
-  // pane in one group - forty-four tabs - and the tabs share the strip equally while the ×
-  // inside each does not shrink: in a window under about 900 px the next tab's skewed edge
-  // lies over its neighbour's × and over part of the tab itself, so a click waits for ever
-  // on a runner whose screen is small (docs/sky.md section 17.25, tests.md).
+  // At the size the workspace is designed for, always: these layouts put every built-in
+  // pane in one group - forty-four tabs - and a runner's screen can be as small as
+  // 1024x640 (tests.md). The strip now scrolls rather than squeeze the tabs past the width
+  // where their × fits, so a click no longer waits for ever on a × the next tab covers
+  // (docs/sky.md section 17.25, TabStrip.svelte), but every tab clicked at a size the
+  // workspace is drawn for is one fewer thing between a broken contract and its report.
   await atDesignSize(launched.app, launched.page)
   return {
     ...launched,

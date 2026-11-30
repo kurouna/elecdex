@@ -54,6 +54,12 @@ the files above is read or edited.
   pane of any layout leaves one, never a shell put in (user decision 2026-10-25). Splits carry no header; the shell's
   TERMINAL header stays, as the group's drag handle and the path. Pane moves are tested at unit,
   component and e2e level: extend those.
+- **The tab strip scrolls rather than squeeze its tabs** (layout/TabStrip.svelte, its pure part
+  layout/tab-scroll.ts): a tab is never narrower than `--tab-min`, the width its × and a short
+  label need - below it the × hangs over the next tab, which draws above it, and no click lands.
+  Past that the strip scrolls: the wheel moves it, and the tab brought forward is scrolled to,
+  with the + when it is the last one. Nothing is pinned to an end; a sticky + covers the last
+  tab's × (measured). tests/e2e/workspace/panes.spec.ts measures a crowded strip.
 - **A popped-up pane is never in the layout** (§5.13, layout/popup.ts): held in `ui.popup` as one
   of the dialogs (opening any dialog puts it away; it counts in `dialogOpen`), drawn by
   PopupPane.svelte, never saved, nor its choices. Offered only for `popup: true` widgets (not the

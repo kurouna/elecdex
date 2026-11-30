@@ -3,10 +3,12 @@ import { test } from '../support/shared.js'
 import {
   closePane,
   launch,
+  paneById,
   paneOf,
   quietFor,
   savedLayout,
   selectedRow,
+  settleLayout,
   showStatusBar,
   terminalPane,
 } from '../support.js'
@@ -155,6 +157,114 @@ test('every pane has a way to close it', async ({ shared }) => {
     await expect(group.locator('.tab.doomed')).toHaveCount(await tabsOf.count())
     await group.getByTestId('tab-new').hover()
     await expect(group.locator('.tab.doomed')).toHaveCount(0)
+  } finally {
+    await close()
+  }
+})
+
+test('tabs crowding a narrow strip keep their label and their ×, and the strip follows the tab in front', async () => {
+  // The tabs used to share the strip whatever their number: measured, twenty-four
+  // in a 588px strip left each 24px - less than the × and the label's padding
+  // need - so the × spilled onto the next tab, which draws above it, and not
+  // one of them could be pressed. They now stop at --tab-min and the strip
+  // scrolls (TabStrip.svelte, tab-scroll.ts).
+  const { page, app, close } = await launch(undefined, {
+    layout: {
+      version: 1,
+      root: {
+        kind: 'tabs',
+        id: 'crowd',
+        activeIndex: 0,
+        children: Array.from({ length: 24 }, (_, i) => ({
+          kind: 'pane',
+          id: `c-${i}`,
+          widget: 'clock',
+        })),
+      },
+    },
+  })
+  try {
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setContentSize(600, 700)
+    })
+    await expect(page.getByTestId('tab')).toHaveCount(24)
+    await settleLayout(page)
+    const strip = () =>
+      page.evaluate(() => {
+        const el = document.querySelector('[data-testid=tab-strip]') as HTMLElement
+        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+        const plus = el.querySelector('li.new-tab') as HTMLElement
+        const port = el.getBoundingClientRect()
+        const outside: string[] = []
+        const wrongClose: string[] = []
+        const clipped: string[] = []
+        let narrowest = Number.POSITIVE_INFINITY
+        for (const li of Array.from(el.querySelectorAll('li.tab:not(.new-tab)'))) {
+          const close = li.querySelector('[data-testid=tab-close]') as HTMLElement
+          const label = li.querySelector('[data-testid=tab-label]') as HTMLElement
+          const id = close.dataset.paneId ?? '?'
+          narrowest = Math.min(narrowest, (li as HTMLElement).offsetWidth)
+          if (label.scrollWidth > label.offsetWidth) clipped.push(id)
+          // The × inside its own tab, measured unskewed: squeezed, it used to
+          // hang over the tab beside it, which draws above it.
+          if (close.offsetLeft + close.offsetWidth > (li as HTMLElement).offsetWidth)
+            outside.push(id)
+          const box = close.getBoundingClientRect()
+          // Only the × that is on screen: one scrolled out is nobody's.
+          if (box.left < port.left || box.right > port.right) continue
+          const at = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+          if (at?.closest('[data-pane-id]')?.getAttribute('data-pane-id') !== id)
+            wrongClose.push(id)
+        }
+        const front = el.querySelector('li.active') as HTMLElement
+        return {
+          outside,
+          scrolls: el.scrollWidth > el.clientWidth,
+          scrollLeft: Math.round(el.scrollLeft),
+          narrowest: narrowest / rem,
+          wrongClose,
+          clipped,
+          // Where the + stands in the strip, the scroll taken off.
+          plus: {
+            left: Math.round(plus.offsetLeft - el.scrollLeft),
+            right: Math.round(plus.offsetLeft + plus.offsetWidth - el.scrollLeft),
+          },
+          front: {
+            id: (front.querySelector('[data-testid=tab]') as HTMLElement).dataset.paneId,
+            left: Math.round(front.offsetLeft - el.scrollLeft),
+            right: Math.round(front.offsetLeft + front.offsetWidth - el.scrollLeft),
+          },
+          client: el.clientWidth,
+        }
+      })
+
+    const crowded = await strip()
+    expect(crowded.outside, 'every × is inside its own tab').toEqual([])
+    expect(crowded.wrongClose, 'every × in view answers for its own tab').toEqual([])
+    expect(crowded.clipped, 'every tab in view says what it is').toEqual([])
+    expect(crowded.narrowest, 'none squeezed below its least width').toBeGreaterThanOrEqual(5.4)
+    expect(crowded.scrolls, 'the strip scrolls rather than squeeze the tabs').toBe(true)
+
+    // A tab brought forward from the keyboard is scrolled to, whole.
+    await page.keyboard.press('Control+Shift+Tab')
+    await expect(page.locator('li.tab.active [data-testid=tab]')).toHaveAttribute(
+      'data-pane-id',
+      'c-23',
+    )
+    const last = await strip()
+    expect(last.scrollLeft).toBeGreaterThan(0)
+    expect(last.front.left).toBeGreaterThanOrEqual(0)
+    expect(last.front.right).toBeLessThanOrEqual(last.client)
+    // The + comes with it, rather than staying a wheel's turn beyond the edge.
+    expect(last.plus.right, 'the + is in view at the end of the strip').toBeLessThanOrEqual(
+      last.client,
+    )
+    expect(last.plus.left).toBeGreaterThanOrEqual(0)
+
+    // And its × closes it, as every other tab's does.
+    await page.locator('[data-testid=tab-close][data-pane-id="c-23"]').click()
+    await expect(paneById(page, 'c-23')).toHaveCount(0)
+    await expect(page.getByTestId('tab')).toHaveCount(23)
   } finally {
     await close()
   }

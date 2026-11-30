@@ -212,13 +212,12 @@ test('closed, every pane leaves main doing nothing for it', async () => {
   let left = [...PANES]
   await eachRow(FOOTPRINTED, async (row) => {
     await atWork(row, true, START_MS)
-    // Closed by the keyboard, not by the tab's own ×. This layout holds every built-in pane
-    // as the tabs of ONE group - forty-four of them - and the tabs share the strip equally
-    // while the × inside each does not shrink, so below about 900 px the next tab's skewed
-    // edge lies over this one's × and a click on it waits for ever. No layout a person
-    // makes is that crowded; what this test is about is what main stops doing, and
-    // Ctrl+Shift+W closes the pane in front through the same op the × does
-    // (keybindings.ts `pane.close`, section 17.25).
+    // Closed by the keyboard, not by the tab's own ×: this layout holds every built-in
+    // pane as the tabs of ONE group - forty-four of them - so the strip is scrolled, and
+    // Ctrl+Shift+W closes the pane in front through the same op the × does, without
+    // scrolling to it first (keybindings.ts `pane.close`). That the × of a tab in a
+    // crowded strip can be pressed at all is tests/e2e/workspace/panes.spec.ts's, where
+    // the strip is measured.
     await page.keyboard.press('Control+Shift+KeyW')
     await expect(contractPane(page, row.widget)).toHaveCount(0)
     left = left.filter((r) => r !== row)
