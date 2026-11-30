@@ -498,3 +498,41 @@ test('a closed shell can be put back from its toast, with its session, after the
     await close()
   }
 })
+
+test('a crowded tab strip still lets the tab in front be closed by its own ×', async () => {
+  // The tabs share the strip equally and are skewed, so with enough of them the next tab's
+  // slanted edge leans across this one's × and takes the click. Measured with the contract's
+  // layout: from 900 px down, the middle of every close button belonged to the tab beside
+  // it, and the lifecycle sweep timed out on every pane (docs/sky.md section 17.25).
+  const many = Array.from({ length: 44 }, (_, i) => ({
+    kind: 'pane',
+    id: `p${i}`,
+    widget: 'clock',
+  }))
+  const { page, close, app } = await launch(undefined, {
+    layout: { version: 1, root: { kind: 'tabs', id: 'all', activeIndex: 0, children: many } },
+  })
+  try {
+    await expect(page.getByTestId('pane')).toHaveCount(44)
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setContentSize(900, 640)
+    })
+    await expect(page.getByTestId('tab')).toHaveCount(44)
+    // A tab well inside the strip, brought forward and then closed by its ×.
+    await page.locator('[data-testid=tab][data-pane-id="p11"]').click()
+    const cross = page.locator('[data-testid=tab-close][data-pane-id="p11"]')
+    // The middle of it is its own, not the neighbour's: that is what a click needs.
+    expect(
+      await cross.evaluate((node) => {
+        const box = node.getBoundingClientRect()
+        const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+        return top === node || node.contains(top)
+      }),
+    ).toBe(true)
+    await cross.click({ timeout: 10_000 })
+    await expect(page.locator('[data-testid=tab][data-pane-id="p11"]')).toHaveCount(0)
+    await expect(page.getByTestId('tab')).toHaveCount(43)
+  } finally {
+    await close()
+  }
+})
