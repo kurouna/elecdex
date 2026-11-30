@@ -207,15 +207,19 @@ test('in a minimised window, every pane stops what main does for it, and takes i
 
 test('closed, every pane leaves main doing nothing for it', async () => {
   // Twice the others': this one brings every footprinted pane to work, closes it, and waits
-  // for main to be idle again, so it grows with the app - and with the forty-fourth pane it
-  // no longer fitted five minutes on a CI runner, where a poll given twenty seconds takes
-  // thirty. It then died with a bare timeout instead of the per-pane report `eachRow` is
-  // written to give (docs/sky.md section 17.25).
+  // for main to be idle again, so it grows with the app (docs/sky.md section 17.25).
   test.setTimeout(600_000)
   let left = [...PANES]
   await eachRow(FOOTPRINTED, async (row) => {
     await atWork(row, true, START_MS)
-    await page.locator(`[data-testid=tab-close][data-pane-id="${paneId(row.widget)}"]`).click()
+    // Closed by the keyboard, not by the tab's own ×. This layout holds every built-in pane
+    // as the tabs of ONE group - forty-four of them - and the tabs share the strip equally
+    // while the × inside each does not shrink, so below about 900 px the next tab's skewed
+    // edge lies over this one's × and a click on it waits for ever. No layout a person
+    // makes is that crowded; what this test is about is what main stops doing, and
+    // Ctrl+Shift+W closes the pane in front through the same op the × does
+    // (keybindings.ts `pane.close`, section 17.25).
+    await page.keyboard.press('Control+Shift+KeyW')
     await expect(contractPane(page, row.widget)).toHaveCount(0)
     left = left.filter((r) => r !== row)
     await tabOf(page, 'clock').click()

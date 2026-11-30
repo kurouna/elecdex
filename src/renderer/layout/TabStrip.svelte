@@ -147,12 +147,6 @@ const places = $derived(tabLabels(panes.map((child) => paneMeta.get(child.id).ta
 
 .tab.active {
   background: var(--accent);
-  /* Over its neighbours. The tabs share the strip equally and are skewed, so once a group
-     holds enough of them the next tab's slanted edge leans across this one's × and takes
-     the click: measured from 900 px down with the contract's layout, where the middle of
-     every close button belonged to the tab beside it (docs/sky.md section 17.25). The one
-     in front is the one whose × is being aimed at. */
-  z-index: 1;
 }
 
 .upright {

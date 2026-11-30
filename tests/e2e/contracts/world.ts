@@ -2,6 +2,7 @@ import { writeFileSync } from 'node:fs'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { claudeFolder, makeRepo } from '../support/fixtures.js'
 import { logFolder } from '../support/logwatch.js'
+import { atDesignSize } from '../support/workspace.js'
 import { type Launched, launch, removeDir, watchingAll } from '../support.js'
 import { ALL_KEPT, type Footprint, PANES, type PaneRow, type World } from './panes.js'
 
@@ -53,6 +54,12 @@ export async function launchContracts(options: { layout?: unknown } = {}): Promi
     layout: options.layout ?? everyPaneTabbed(),
     env: { ELECDEX_CLAUDE_DIR: claude.dir },
   })
+  // At the size the workspace is designed for, always. These layouts put every built-in
+  // pane in one group - forty-four tabs - and the tabs share the strip equally while the ×
+  // inside each does not shrink: in a window under about 900 px the next tab's skewed edge
+  // lies over its neighbour's × and over part of the tab itself, so a click waits for ever
+  // on a runner whose screen is small (docs/sky.md section 17.25, tests.md).
+  await atDesignSize(launched.app, launched.page)
   return {
     ...launched,
     world: { repo, log },
