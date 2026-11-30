@@ -36,6 +36,13 @@ import { type BodyName, type Ephemeris, ephemeris, PLANETS, type Place } from '.
 import { makeFrame } from './frame.ts'
 import type { GridKind } from './grids.ts'
 import { eclipses, localDay, moonName, type PanelFacts, panelFacts } from './night.ts'
+import {
+  NV_INTERCEPT_LIGHT,
+  NV_MATRIX_DARK,
+  NV_MATRIX_LIGHT,
+  NV_SLOPE_DARK,
+  NV_SLOPE_LIGHT,
+} from './night-vision.ts'
 import ObserverPicker from './ObserverPicker.svelte'
 import { type Palette, readPalette } from './palette.ts'
 import { momentIn, numberIn } from './pane-state.ts'
@@ -48,7 +55,7 @@ import {
   findObject,
   planTargets,
 } from './plan.ts'
-import { dragTo, FOV_MAX, FOV_MIN, project, type SkyView } from './projection.ts'
+import { dragTo, FOV_MAX, FOV_MIN, project, type SkyView, zoomAt } from './projection.ts'
 import SidePanel from './SidePanel.svelte'
 import SkySettings from './SkySettings.svelte'
 import { StarSprites } from './sprites.ts'
@@ -173,17 +180,11 @@ let dragging = $state<number | null>(null)
 let dragSeq = 0
 
 let palette = $state.raw<Palette | null>(null)
-/**
- * The matrix night vision puts the pane through: luminance into red, a little under full
- * brightness. On a light theme the luminance is INVERTED first - a printed star chart taken
- * through the plain matrix is a sheet of bright red, which is the one thing night vision
- * exists to avoid, so there the paper goes black and the ink goes red (docs/sky.md 17.19).
- */
-const nvMatrix = $derived(
-  palette?.light === true
-    ? '-0.181 -0.608 -0.061 0 0.85  -0.017 -0.057 -0.006 0 0.08  -0.004 -0.014 -0.001 0 0.02  0 0 0 1 0'
-    : '0.181 0.608 0.061 0 0  0.017 0.057 0.006 0 0  0.004 0.014 0.001 0 0  0 0 0 1 0',
-)
+/** The matrix night vision puts the pane through, and the curve before it (night-vision.ts). */
+const nvLight = $derived(palette?.light === true)
+const nvMatrix = $derived(nvLight ? NV_MATRIX_LIGHT : NV_MATRIX_DARK)
+const nvSlope = $derived(nvLight ? NV_SLOPE_LIGHT : NV_SLOPE_DARK)
+const nvIntercept = $derived(nvLight ? NV_INTERCEPT_LIGHT : 0)
 /** The frame the chart was last drawn for: the picking, the card and the strip ask it. */
 let lastFrame = $state.raw<ReturnType<typeof makeFrame> | null>(null)
 /** What that frame was built for, so turning the view does not build it again. */
@@ -289,7 +290,7 @@ function draw(): void {
   if (ctx === null) return
   // The theme's colours and the type steps in pixels: read again when either could have
   // changed, and not once a frame.
-  const key = `${appearance.revision}|${s.width}x${s.height}`
+  const key = `${appearance.revision}|${s.width}x${s.height}|${nightVision ? 'nv' : ''}`
   if (palette === null || paletteFor !== key) {
     palette = readPalette(el)
     paletteFor = key
@@ -520,8 +521,8 @@ function onKey(event: KeyboardEvent): void {
   else if (event.key === 'ArrowRight') aim(nowAz + step, nowAlt)
   else if (event.key === 'ArrowUp') aim(nowAz, nowAlt + step)
   else if (event.key === 'ArrowDown') aim(nowAz, nowAlt - step)
-  else if (event.key === '+' || event.key === '=') zoom(-10)
-  else if (event.key === '-') zoom(10)
+  else if (event.key === '+' || event.key === '=') zoom(-1)
+  else if (event.key === '-') zoom(1)
   else return
   event.preventDefault()
 }
@@ -549,9 +550,26 @@ const aim = (nextAz: number, nextAlt: number): void => {
   settleSoon()
 }
 
-const zoom = (by: number): void => {
-  fovNow = Math.min(FOV_MAX, Math.max(FOV_MIN, (fovNow ?? fov) + by))
+/**
+ * The field changes by a RATIO, never by a number of degrees: ten degrees is a fifteenth
+ * of the widest view and three times the narrowest, so a fixed step crawls at one end and
+ * jumps the whole field at the other. One notch of a wheel is a fifth either way.
+ */
+const ZOOM_STEP = 1.2
+
+/** Zooms to `next`, keeping the sky under `at` where it is (null: about the middle). */
+function zoomTo(next: number, at: { x: number; y: number } | null): void {
+  const want = Math.min(FOV_MAX, Math.max(FOV_MIN, next))
+  const view = liveView()
+  if (want === (fovNow ?? fov)) return
+  if (at !== null && view !== null && mode === 'view') aimed = zoomAt(view, want, at)
+  fovNow = want
   settleSoon()
+}
+
+/** `steps` notches in (negative) or out (positive). */
+const zoom = (steps: number, at: { x: number; y: number } | null = null): void => {
+  zoomTo((fovNow ?? fov) * ZOOM_STEP ** steps, at)
 }
 
 /**
@@ -627,11 +645,11 @@ function onWheel(event: WheelEvent): void {
   event.preventDefault()
   // By how far it was turned, not by a fixed step: a trackpad sends dozens of small events
   // and would otherwise run the whole field in one gesture. Lines and pages are the two
-  // other ways a wheel measures itself.
+  // other ways a wheel measures itself. One notch of a mouse (100) is one step.
   const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1
-  const by = Math.max(-12, Math.min(12, (event.deltaY * unit) / 12))
+  const steps = Math.max(-3, Math.min(3, (event.deltaY * unit) / 100))
   wheeling = true
-  zoom(by)
+  zoom(steps, at(event))
 }
 
 /**
@@ -752,14 +770,24 @@ const between = $derived(
   card !== null && secondCard !== null ? apart(card.at, secondCard.at) : null,
 )
 
+/**
+ * Where a held card waits when the thing it is about is not on the chart at all - turned
+ * away from in VIEW, or under the horizon: the chart's own corner. Anywhere that follows
+ * the pointer is a card that will not go away (docs/sky.md section 17.26).
+ */
+const PARKED = { x: 0, y: 0 }
+
 /** Where the card hangs: the pointer while it is hovering, the thing itself once it is held. */
 const anchor = $derived.by(() => {
   const held = pinned
   const view = liveView()
   if (held === null || card === null || view === null) return pointer
   const place = project(view, card.altAz.alt, card.altAz.az)
-  return place === null ? pointer : { x: place.x, y: place.y }
+  return place === null ? PARKED : { x: place.x, y: place.y }
 })
+
+/** Whether the held thing is off the chart, which the card says rather than leave it a puzzle. */
+const offChart = $derived(anchor === PARKED)
 
 // ---------------------------------------------------------------------------
 // Where in time, and what the side panel says
@@ -1308,6 +1336,14 @@ const GRID_LABEL: Record<GridKind, string> = {
     <svg class="nv" aria-hidden="true" focusable="false">
       <filter id={nvId} color-interpolation-filters="sRGB">
         <feColorMatrix type="matrix" values={nvMatrix} />
+        <!-- And a straight line over what came out: on a dark theme a gain, which leaves
+             the sky black; on a light one a steeper gain with the paper taken off, so the
+             paper goes black rather than dark red (night-vision.ts). -->
+        <feComponentTransfer>
+          <feFuncR type="linear" slope={nvSlope} intercept={nvIntercept} />
+          <feFuncG type="linear" slope={nvSlope} intercept={nvIntercept} />
+          <feFuncB type="linear" slope={nvSlope} intercept={nvIntercept} />
+        </feComponentTransfer>
       </filter>
     </svg>
   {/if}
@@ -1492,6 +1528,7 @@ const GRID_LABEL: Record<GridKind, string> = {
       >
         <p class="card-title">{card.title}</p>
         {#if card.subtitle !== ''}<p class="card-sub">{card.subtitle}</p>{/if}
+        {#if offChart}<p class="card-sub" data-testid="sky-card-off">not on the chart</p>{/if}
         {#if between !== null && secondCard !== null}
           <p class="card-apart">{between.toFixed(2)}° from {secondCard.title}</p>
         {/if}
@@ -1787,9 +1824,15 @@ canvas.grabbing {
   display: none;
 }
 
-/* The pane in shades of red. The filter is on the pane, so the panel goes with the chart. */
+/* The pane in shades of red. The filter is on the pane, so the panel goes with the chart.
+   Red carries a fifth of what the eye reads as brightness, so a token at half alpha - a
+   planet under the horizon, the credit, the help under ASK - comes out at 1.4:1 against
+   the pane and is simply not there. While the filter is on, the quiet text is held nearer
+   the bright text; the chart's own labels read the same token (palette.ts, and the palette
+   is read again as the filter goes on). Measured in docs/sky.md section 17.26. */
 .sky.night {
   background: var(--app-bg);
+  --text-muted: color-mix(in srgb, var(--text) 78%, transparent);
 }
 
 .nv {

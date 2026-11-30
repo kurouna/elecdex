@@ -17,8 +17,14 @@ const DEG = 180 / Math.PI
 /** Altitudes below this are under the horizon by more than refraction can lift: not drawn. */
 export const HORIZON_FLOOR = -0.5
 
-/** The narrowest and widest VIEW, in degrees across the long side. */
-export const FOV_MIN = 12
+/**
+ * The narrowest and widest VIEW, in degrees across the long side. The narrow end is where
+ * the Moon and the planets are drawn at their true size: at 3 degrees the Moon is a third
+ * of the long side and its terminator is a curve, where at 12 it was a 50px counter
+ * (measured, docs/sky.md section 17.26). The wide end stops at 140: the whole sky is ALL
+ * SKY's, and stereographic past that smears the horizon into the corners.
+ */
+export const FOV_MIN = 3
 export const FOV_MAX = 140
 
 export interface SkyView {
@@ -183,6 +189,35 @@ export function dragTo(
     }
     alt0 = nextAlt
     az0 = nextAz
+  }
+  return { az0, alt0 }
+}
+
+/**
+ * The aim that keeps the sky under the pointer where it is as the field changes: zooming
+ * with the wheel moves the view toward what is being looked at, as dragging keeps the sky
+ * under the finger (above). Corrected over and over for the same reason `dragTo` is - the
+ * tip of the view is not a shift in altitude for a point off the axis.
+ */
+export function zoomAt(
+  view: SkyView,
+  fov: number,
+  at: { x: number; y: number },
+): { az0: number; alt0: number } {
+  const grabbed = unproject(view, at.x, at.y)
+  if (grabbed === null) return { az0: view.az0, alt0: view.alt0 }
+  let az0 = view.az0
+  let alt0 = view.alt0
+  for (let turn = 0; turn < 8; turn++) {
+    const under = unproject({ ...view, fov, az0, alt0 }, at.x, at.y)
+    if (under === null) break
+    // Near the pole the azimuth of a direction means nothing, as in `dragTo`.
+    const spinnable = Math.abs(grabbed.alt) < 88 && Math.abs(under.alt) < 88
+    const dAlt = grabbed.alt - under.alt
+    const dAz = spinnable ? ((grabbed.az - under.az + 540) % 360) - 180 : 0
+    alt0 = Math.min(89, Math.max(-89, alt0 + dAlt))
+    az0 = (((az0 + dAz) % 360) + 360) % 360
+    if (Math.abs(dAlt) < 1e-4 && Math.abs(dAz) < 1e-4) break
   }
   return { az0, alt0 }
 }

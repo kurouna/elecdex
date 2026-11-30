@@ -235,6 +235,87 @@ test.describe('pointing at the sky', () => {
     }
   })
 
+  test('a held card stays with the thing, and parks when the thing is not on the chart', async () => {
+    // A held card used to fall back to the pointer when what it was about could not be
+    // drawn - turned away from, or under the horizon - so it followed the mouse about the
+    // sky and looked like a card that would not go away (docs/sky.md section 17.26).
+    const { page, close } = await launch(undefined, {
+      layout: single('sky', {
+        id: 'sky',
+        state: { observer: TOKYO, at: AT, mode: 'view', az0: 120, alt0: 45, fov: 60 },
+      }),
+    })
+    try {
+      await expect.poll(() => inked(page), { timeout: 20_000 }).toBeGreaterThan(0.01)
+      const pane = page.locator('[data-testid=pane][data-widget=sky]')
+      const canvas = pane.getByTestId('sky-canvas')
+      const card = page.getByTestId('sky-card')
+      await pane.getByTestId('sky-find').fill('Vega')
+      await pane.getByTestId('sky-find').press('Enter')
+      await expect(card).toContainText('Vega', { timeout: 10_000 })
+      await expect(page.getByTestId('sky-card-off')).toHaveCount(0)
+
+      // Turn the view right away from it: a hundred and eighty degrees.
+      await canvas.focus()
+      for (let turn = 0; turn < 18; turn++) await page.keyboard.press('ArrowRight')
+      await expect(page.getByTestId('sky-card-off')).toHaveCount(1)
+      const box = (await canvas.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 }
+      // Where it parked, and how far it has moved since: a card that follows the pointer
+      // moves as far as the pointer does, while a row growing a digit moves it a pixel.
+      const parked = (await card.boundingBox()) ?? { x: 0, y: 0 }
+      const moved = async (): Promise<number> => {
+        const now = (await card.boundingBox()) ?? { x: 0, y: 0 }
+        return Math.hypot(now.x - parked.x, now.y - parked.y)
+      }
+      await page.mouse.move(box.x + 200, box.y + 180)
+      await expect(card).toContainText('Vega')
+      expect(await moved()).toBeLessThan(4)
+      await page.mouse.move(box.x + box.width - 120, box.y + box.height - 120)
+      await expect(card).toContainText('Vega')
+      expect(await moved()).toBeLessThan(4)
+    } finally {
+      await close()
+    }
+  })
+
+  test('the wheel changes the field by a ratio, and zooms toward the pointer', async () => {
+    const { page, close } = await launch(undefined, {
+      layout: single('sky', {
+        id: 'sky',
+        state: { observer: TOKYO, at: AT, mode: 'view', az0: 120, alt0: 45, fov: 60 },
+      }),
+    })
+    try {
+      await expect.poll(() => inked(page), { timeout: 20_000 }).toBeGreaterThan(0.01)
+      const canvas = page.getByTestId('sky-canvas')
+      const box = (await canvas.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 }
+      const view = async (): Promise<{ fov: number; az0: number }> =>
+        await page.evaluate(async () => {
+          const tree = await window.elecdex.layout.load()
+          const state = (tree.root as { state?: { fov?: number; az0?: number } }).state ?? {}
+          return { fov: state.fov ?? 0, az0: state.az0 ?? 0 }
+        })
+
+      // Three notches in, on a point to the right of the middle.
+      const at = { x: box.x + box.width * 0.75, y: box.y + box.height / 2 }
+      await page.mouse.move(at.x, at.y)
+      for (let notch = 0; notch < 3; notch++) await page.mouse.wheel(0, -100)
+      // A fifth of the field a notch, not ten degrees a notch: 60 / 1.2^3.
+      await expect.poll(async () => Math.round((await view()).fov), { timeout: 8000 }).toBe(35)
+      // And the view went toward what the pointer was on, as the hand takes the sky with it.
+      expect((await view()).az0).toBeGreaterThan(121)
+
+      // All the way in: three degrees, where the Moon is a third of the long side.
+      for (let notch = 0; notch < 20; notch++) await page.mouse.wheel(0, -100)
+      await expect.poll(async () => (await view()).fov, { timeout: 8000 }).toBe(3)
+      // And all the way out again, where ALL SKY takes over.
+      for (let notch = 0; notch < 40; notch++) await page.mouse.wheel(0, 100)
+      await expect.poll(async () => (await view()).fov, { timeout: 8000 }).toBe(140)
+    } finally {
+      await close()
+    }
+  })
+
   test("draws a planet's path against the stars while it is the one chosen", async () => {
     const { page, close } = await openSky()
     try {
@@ -728,10 +809,15 @@ test.describe('the chrome around the chart', () => {
       // plain matrix is a sheet of bright red, which is what night vision exists to avoid.
       const matrix = () =>
         page.locator('[data-testid=pane][data-widget=sky] feColorMatrix').getAttribute('values')
+      const slope = () =>
+        page.locator('[data-testid=pane][data-widget=sky] feFuncR').getAttribute('slope')
       await page.getByTestId('sky-night').click()
-      expect(await matrix()).toMatch(/^0.181 /)
+      expect(await matrix()).toMatch(/^0.213 /)
+      // And the straight line over what came out, which is what makes it readable at all
+      // (night-vision.ts, and tests/unit/sky-night-vision.test.ts for the numbers).
+      expect(Number(await slope())).toBeGreaterThan(1)
       await page.evaluate(() => window.elecdex.settings.patch({ theme: 'business-light' }))
-      await expect.poll(matrix).toMatch(/^-0.181 /)
+      await expect.poll(matrix).toMatch(/^-0.213 /)
     } finally {
       await close()
     }

@@ -41,6 +41,18 @@ the files above is read or edited.
   - What the pane keeps between frames is keyed by **everything it depends on** - the thing, the
     place, the height and REFRACTION (`curveKey`, `factsKey`, the frame's own key) - or a pinned
     card shows one observer's figures over another's picture.
+- **A held card never follows the pointer** (SkyWidget's `anchor`): it hangs beside the thing
+  it is about, and where that is not on the chart - turned away from, or under the horizon -
+  it parks in the chart's corner and says so. The pointer is the anchor for a HOVERED card
+  only (§17.26).
+- **The field changes by a ratio, not by degrees** (`ZOOM_STEP`, `zoomAt`): ten degrees is a
+  fifteenth of the widest view and three times the narrowest. The wheel keeps the sky under
+  the pointer where it is, as a drag keeps it under the finger, and 3°-140° is the range
+  (`FOV_MIN`, `FOV_MAX`). ALL SKY stays fixed: no drag, no wheel (§2.1, a user decision).
+- **Night vision is measured, not eyeballed** (night-vision.ts): red carries a fifth of what
+  the eye reads as brightness, so the matrix and the line after it are numbers a unit test
+  reads - the text above 4.5:1, the quiet text above 3:1, the sky still black (§17.26).
+  Dimming it further is not "more night vision": unreadable red serves nobody.
 - **No network and no IPC except ASK**. The pane's one channel is `ai:ask-sky`
   (shared/sky/ask.ts, main/ai/ask.ts), and only when the user presses SEND. The model is asked
   for one thing - the words as a search - and supplies no number; its reply is read as data from

@@ -102,7 +102,7 @@ export function drawSky(ctx: CanvasRenderingContext2D, scene: Scene): BodyOnChar
     degreesPerPixel: degreesPerPixel(view),
   })
   planetPath(ctx, scene)
-  chosen(ctx, scene)
+  chosen(ctx, scene, bodies)
   ctx.restore()
   horizon(ctx, scene)
   // With NAMES off and no track there is nothing to place, and building the room and
@@ -572,7 +572,7 @@ function planetPath(ctx: CanvasRenderingContext2D, scene: Scene): void {
  * The ring round what is chosen. Without it the card says a name and nothing on the chart
  * says which of the thousand points it belongs to (docs/sky.md section 5, step 10).
  */
-function chosen(ctx: CanvasRenderingContext2D, scene: Scene): void {
+function chosen(ctx: CanvasRenderingContext2D, scene: Scene, bodies: readonly BodyOnChart[]): void {
   const marks = scene.chosen ?? []
   if (marks.length === 0) return
   ctx.strokeStyle = scene.palette.accent
@@ -581,21 +581,38 @@ function chosen(ctx: CanvasRenderingContext2D, scene: Scene): void {
   for (const mark of marks) {
     const at = project(scene.view, mark.alt, mark.az)
     if (at === null) continue
+    const ring = ringRadius(at, bodies)
     ctx.beginPath()
-    ctx.arc(at.x, at.y, 9, 0, Math.PI * 2)
+    ctx.arc(at.x, at.y, ring, 0, Math.PI * 2)
     ctx.stroke()
     // Open at the top and bottom, so the thing itself stays visible inside the ring.
     ctx.beginPath()
-    ctx.moveTo(at.x, at.y - CHOSEN_RING)
-    ctx.lineTo(at.x, at.y - 11)
-    ctx.moveTo(at.x, at.y + 11)
-    ctx.lineTo(at.x, at.y + CHOSEN_RING)
+    ctx.moveTo(at.x, at.y - ring - RING_TICK)
+    ctx.lineTo(at.x, at.y - ring - 2)
+    ctx.moveTo(at.x, at.y + ring + 2)
+    ctx.lineTo(at.x, at.y + ring + RING_TICK)
     ctx.stroke()
   }
 }
 
-/** How far the ring round what is chosen reaches, in CSS pixels: the ticks, not the circle. */
-const CHOSEN_RING = 14
+/**
+ * How wide the ring is round the thing at `at`: wide enough to go round it. A star is a
+ * point at any field, but the Sun and the Moon are drawn at their real size, and in the
+ * narrowest field the Moon is a third of the long side - a ring of nine pixels would be a
+ * circle drawn in the middle of its face (docs/sky.md section 17.26).
+ */
+function ringRadius(at: { x: number; y: number }, bodies: readonly BodyOnChart[]): number {
+  let drawn = 0
+  for (const body of bodies) {
+    if (Math.hypot(body.x - at.x, body.y - at.y) > 1) continue
+    drawn = Math.max(drawn, body.r)
+  }
+  return Math.max(CHOSEN_RING, drawn + 5)
+}
+
+/** The ring round what is chosen, and the ticks above and below it, in CSS pixels. */
+const CHOSEN_RING = 9
+const RING_TICK = 5
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
 
@@ -750,10 +767,10 @@ function chosenRings(scene: Scene): { x0: number; y0: number; x1: number; y1: nu
     const at = project(scene.view, mark.alt, mark.az)
     if (at === null) continue
     boxes.push({
-      x0: at.x - CHOSEN_RING,
-      y0: at.y - CHOSEN_RING,
-      x1: at.x + CHOSEN_RING,
-      y1: at.y + CHOSEN_RING,
+      x0: at.x - CHOSEN_RING - RING_TICK,
+      y0: at.y - CHOSEN_RING - RING_TICK,
+      x1: at.x + CHOSEN_RING + RING_TICK,
+      y1: at.y + CHOSEN_RING + RING_TICK,
     })
   }
   return boxes
