@@ -38,6 +38,12 @@ the files above is read or edited.
   - **A point taken to measure an ANGLE is not a point to draw**: `project(..., whole)`. Without
     it a step of a third of a degree can fall off the chart, `project` answers null and the angle
     silently becomes zero (the Moon's terminator, the dusk glow).
+  - **Nothing is drawn under the horizon** (`HORIZON_FLOOR`), and a line that crosses it is
+    cut AT it - not dropped, not left at the step before (§5.5, §17.28): the figures, the
+    grids, the ecliptic, the galactic equator, the Milky Way, every name and the planet's
+    track. The crossing comes from `between` and `crossing` (astro.ts), not from the
+    nearest sample: a two-degree step is eight pixels on the whole sky and most of the
+    canvas at three degrees.
   - **A LINE or a filled shape is clipped by the canvas, never cut short by it**: every point of
     one goes through `projectWide` (grids' `walk`, the figures, the Milky Way's outlines, a deep
     sky mark, a body's disc, the ring round what is chosen). At three degrees a two-degree step

@@ -1,5 +1,5 @@
 import type { SkyData } from './assets.js'
-import { airmass, refraction } from './astro.js'
+import { airmass, between, crossing, refraction } from './astro.js'
 import { type BodyOnChart, drawBodies } from './bodies.js'
 import { countTo } from './catalogue.js'
 import { extinction, skyLimit, starRadius } from './extinction.js'
@@ -191,8 +191,10 @@ function milkyWay(ctx: CanvasRenderingContext2D, scene: Scene, night: number): v
  * galactic centre is underfoot (measured in review, section 17.22).
  *
  * In VIEW the far side of the sky cannot be projected at all (the stereographic turns
- * inside out behind the viewer), so there the ring keeps the old rule: what is on the
- * canvas is drawn, and what is under the horizon or behind is a break.
+ * inside out behind the viewer), so there the ring keeps the old rule: what is behind is a
+ * break, and so is what is under the horizon - at the same half-degree as the stars and
+ * the figures, not two degrees under it as it was, which left a grey patch hanging below
+ * the skyline where nothing else was drawn (docs/sky.md section 17.28).
  */
 function ringPath(ctx: CanvasRenderingContext2D, scene: Scene, ring: number[]): boolean {
   const { frame, view } = scene
@@ -206,7 +208,7 @@ function ringPath(ctx: CanvasRenderingContext2D, scene: Scene, ring: number[]): 
     // three degrees nearly every vertex is off the canvas (docs/sky.md section 17.27).
     const point = all
       ? project(view, sky.alt, sky.az, true)
-      : sky.alt < -2
+      : sky.alt < HORIZON_FLOOR
         ? null
         : projectWide(view, sky.alt, sky.az)
     if (point === null) {
@@ -321,6 +323,21 @@ function figures(ctx: CanvasRenderingContext2D, scene: Scene, limit: number): vo
   ctx.stroke()
 }
 
+/**
+ * Where the line between two directions meets the skyline, so a figure that crosses it is
+ * drawn up to it: `up` is above the horizon and `down` under it (docs/sky.md section 5.5).
+ */
+function skyline(
+  up: { alt: number; az: number },
+  down: { alt: number; az: number },
+): { alt: number; az: number } {
+  return between(
+    up,
+    down,
+    crossing((t) => between(up, down, t).alt, 0, 1, HORIZON_FLOOR),
+  )
+}
+
 /** One run of a figure onto the current path, each end held off its own star. */
 function drawRun(
   ctx: CanvasRenderingContext2D,
@@ -331,13 +348,27 @@ function drawRun(
   limit: number,
 ): void {
   let last: { x: number; y: number; gap: number } | null = null
+  let lastSky: { alt: number; az: number } | null = null
   for (let i = 0; i < run.length; i += 2) {
     const sky = scene.frame.fromJ2000(run[i] ?? 0, run[i + 1] ?? 0)
+    if (sky.alt < HORIZON_FLOOR) {
+      // A rising figure is drawn rising: the line runs to the skyline and stops there,
+      // rather than being dropped or drawn under the ground (docs/sky.md section 5.5).
+      if (last !== null && lastSky !== null) {
+        const edge = skyline(lastSky, sky)
+        const point = projectWide(scene.view, edge.alt, edge.az)
+        if (point !== null) segment(ctx, last, { x: point.x, y: point.y, gap: 0 })
+      }
+      last = null
+      lastSky = null
+      continue
+    }
     // Wide: a figure with one star on the chart and the next off it is still a line across
     // the view, and in a narrow field most of them are (projection.ts).
     const point = projectWide(scene.view, sky.alt, sky.az)
     if (point === null) {
       last = null
+      lastSky = null
       continue
     }
     const here = {
@@ -346,7 +377,14 @@ function drawRun(
       gap: starRadius(mags[i / 2] ?? 6.5, limit, zoom) + 3,
     }
     if (last !== null) segment(ctx, last, here)
+    else if (lastSky !== null) {
+      // Coming up out of the ground: start at the skyline.
+      const edge = skyline(sky, lastSky)
+      const point0 = projectWide(scene.view, edge.alt, edge.az)
+      if (point0 !== null) segment(ctx, { x: point0.x, y: point0.y, gap: 0 }, here)
+    }
     last = here
+    lastSky = sky
   }
 }
 
@@ -384,6 +422,7 @@ function deepSky(ctx: CanvasRenderingContext2D, scene: Scene): void {
   const zoom = zoomOf(scene)
   for (const dso of scene.data.dsos) {
     const sky = frame.fromJ2000(dso.ra, dso.dec)
+    if (sky.alt < HORIZON_FLOOR) continue
     // Wide: Andromeda is three degrees across, which is the whole of the narrowest field,
     // so its mark has to be drawn from a middle that is off the canvas.
     const point = projectWide(view, sky.alt, sky.az)
@@ -528,6 +567,7 @@ function datedMarks(scene: Scene): { at: { x: number; y: number }; label: string
   let last: { x: number; y: number } | null = null
   for (const mark of track.marks) {
     const sky = frame.fromOfDate(mark.ra, mark.dec)
+    if (sky.alt < HORIZON_FLOOR) continue
     const point = project(view, sky.alt, sky.az)
     if (point === null) continue
     if (last !== null && Math.hypot(point.x - last.x, point.y - last.y) < DATE_APART) continue
@@ -552,7 +592,8 @@ function planetPath(ctx: CanvasRenderingContext2D, scene: Scene): void {
   let run: { x: number; y: number; k: number }[] = []
   for (const step of track.path) {
     const sky = frame.fromOfDate(step.ra, step.dec)
-    const point = project(view, sky.alt, sky.az, true)
+    // The planet's road, where the sky is: under the horizon there is none to draw it on.
+    const point = sky.alt < HORIZON_FLOOR ? null : project(view, sky.alt, sky.az, true)
     if (point === null) {
       if (run.length > 1) runs.push(run)
       run = []
@@ -816,6 +857,9 @@ function starNames(
       scene.vectors[i * 3 + 1] ?? 0,
       scene.vectors[i * 3 + 2] ?? 0,
     ])
+    // The star itself is not drawn under the horizon (`stars`), and a name floating where
+    // its star is not reads as a chart that has lost its stars (section 17.28).
+    if (sky.alt < HORIZON_FLOOR) continue
     const point = project(view, sky.alt, sky.az)
     if (point === null) continue
     place(name.proper, point.x, point.y, starRadius(mag, limit, zoom) + 5, palette.text, font)
@@ -830,6 +874,7 @@ function dsoNames(scene: Scene, place: Placer): void {
   for (const dso of data.dsos) {
     if ((dso.mag ?? 99) > 7) continue
     const sky = frame.fromJ2000(dso.ra, dso.dec)
+    if (sky.alt < HORIZON_FLOOR) continue
     const point = project(view, sky.alt, sky.az)
     if (point === null) continue
     place(dso.name, point.x, point.y, 7, ink, font)
@@ -845,6 +890,7 @@ function constellationNames(scene: Scene, place: Placer): void {
     // On the whole sky only the large ones: the small ones have no room for a name.
     if (constellation.rank > 2 && view.mode === 'all') continue
     const sky = frame.fromJ2000(constellation.ra, constellation.dec)
+    if (sky.alt < HORIZON_FLOOR) continue
     const point = project(view, sky.alt, sky.az)
     if (point === null) continue
     place(constellation.name.toUpperCase(), point.x, point.y, 0, ink, font)

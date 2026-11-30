@@ -1,6 +1,6 @@
-import { galToEq, norm360 } from './astro.js'
+import { crossing, galToEq, norm360 } from './astro.js'
 import type { SkyFrame } from './frame.js'
-import { type Projected, project, projectWide, type SkyView } from './projection.js'
+import { HORIZON_FLOOR, type Projected, project, projectWide, type SkyView } from './projection.js'
 
 /**
  * The lines that are not in any catalogue: the two coordinate grids, the ecliptic, the
@@ -26,7 +26,16 @@ export function obliquity(at: Date): number {
   return 23.439291 - 0.0130042 * t - 1.64e-7 * t * t
 }
 
-/** A great or small circle, walked in two-degree steps and cut where it leaves the canvas. */
+/**
+ * A great or small circle, walked in two-degree steps and cut at the horizon.
+ *
+ * The cut is searched between the two steps either side of it, not taken at the step
+ * itself (docs/sky.md section 5.5: a line that crosses the horizon is cut there, not
+ * dropped and not left short of it). Two degrees is eight pixels on the whole-sky chart
+ * and most of the canvas in the narrowest view, so the difference is the difference
+ * between a grid that meets the skyline and one that stops wherever a step happened to
+ * land.
+ */
 function walk(
   view: SkyView,
   at: (step: number) => { alt: number; az: number } | null,
@@ -34,16 +43,32 @@ function walk(
 ): Path[] {
   const paths: Path[] = []
   let run: Path = []
+  // Wide: a line is clipped by the canvas, not cut short by it (projection.ts).
+  const put = (sky: { alt: number; az: number }): void => {
+    const point = projectWide(view, sky.alt, sky.az)
+    if (point !== null) run.push(point)
+  }
+  const altAt = (t: number): number => at(t)?.alt ?? Number.NaN
+  let before: { alt: number; az: number } | null = null
   for (let i = 0; i <= steps; i++) {
     const sky = at(i)
-    // Wide: a line is clipped by the canvas, not cut short by it (projection.ts).
-    const point = sky === null ? null : projectWide(view, sky.alt, sky.az)
-    if (point === null) {
+    const up = sky !== null && sky.alt >= HORIZON_FLOOR
+    if (up && before === null && i > 0 && at(i - 1) !== null) {
+      // Coming up out of the ground: start the run at the skyline.
+      const cut = at(crossing((t) => -altAt(t), i - 1, i, -HORIZON_FLOOR))
+      if (cut !== null) put(cut)
+    }
+    if (up && sky !== null) put(sky)
+    if (!up) {
+      // Going into the ground: end the run there, and keep what came before.
+      if (before !== null && sky !== null) {
+        const cut = at(crossing(altAt, i - 1, i, HORIZON_FLOOR))
+        if (cut !== null) put(cut)
+      }
       if (run.length > 1) paths.push(run)
       run = []
-      continue
     }
-    run.push(point)
+    before = up ? sky : null
   }
   if (run.length > 1) paths.push(run)
   return paths

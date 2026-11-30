@@ -261,7 +261,8 @@ test.describe('pointing at the sky', () => {
       await expect(page.getByTestId('sky-card-off')).toHaveCount(1)
       const box = (await canvas.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 }
       // Where it parked, and how far it has moved since: a card that follows the pointer
-      // moves as far as the pointer does, while a row growing a digit moves it a pixel.
+      // moves as far as the pointer does - hundreds of pixels here - while a row growing a
+      // digit as the minute turns moves it a few.
       const parked = (await card.boundingBox()) ?? { x: 0, y: 0 }
       const moved = async (): Promise<number> => {
         const now = (await card.boundingBox()) ?? { x: 0, y: 0 }
@@ -269,10 +270,10 @@ test.describe('pointing at the sky', () => {
       }
       await page.mouse.move(box.x + 200, box.y + 180)
       await expect(card).toContainText('Vega')
-      expect(await moved()).toBeLessThan(4)
+      expect(await moved()).toBeLessThan(20)
       await page.mouse.move(box.x + box.width - 120, box.y + box.height - 120)
       await expect(card).toContainText('Vega')
-      expect(await moved()).toBeLessThan(4)
+      expect(await moved()).toBeLessThan(20)
     } finally {
       await close()
     }
@@ -316,6 +317,56 @@ test.describe('pointing at the sky', () => {
         return 1
       })
       expect(from).toBeLessThan(0.05)
+    } finally {
+      await close()
+    }
+  })
+
+  test('a view that looks into the ground draws nothing at all', async () => {
+    // The chart draws the sky above the horizon. Looking down used to show the whole
+    // southern wireframe - constellation lines and names, star names, deep sky marks -
+    // with no stars among them, because only the stars were cut at the skyline
+    // (docs/sky.md section 17.28).
+    const { app, page, close } = await launch(undefined, {
+      layout: single('sky', {
+        id: 'sky',
+        state: {
+          observer: TOKYO,
+          at: AT,
+          mode: 'view',
+          fov: 60,
+          az0: 180,
+          alt0: -45,
+          grid: 'equatorial',
+          show: { lines: true, names: true, mw: true, dso: true, ecliptic: true },
+        },
+      }),
+    })
+    try {
+      await sizeWindow(app, 1500, 900)
+      await expect(page.getByTestId('sky-canvas')).toBeVisible()
+      // Nothing but the sky's own colour, anywhere but the corners the credit and the
+      // field readout are written in.
+      await expect
+        .poll(
+          () =>
+            page.getByTestId('sky-canvas').evaluate((el) => {
+              const canvas = el as HTMLCanvasElement
+              const ctx = canvas.getContext('2d')
+              if (ctx === null) return 1
+              const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height)
+              const sky = `${data[0]},${data[1]},${data[2]}`
+              let drawn = 0
+              for (let y = Math.round(height * 0.08); y < height * 0.92; y += 2)
+                for (let x = Math.round(width * 0.04); x < width * 0.96; x += 2) {
+                  const i = (y * width + x) * 4
+                  if (`${data[i]},${data[i + 1]},${data[i + 2]}` !== sky) drawn++
+                }
+              return drawn
+            }),
+          { timeout: 20_000 },
+        )
+        .toBe(0)
     } finally {
       await close()
     }

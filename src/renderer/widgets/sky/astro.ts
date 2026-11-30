@@ -379,3 +379,58 @@ export function minutesToRise(
   // Degrees of hour angle into minutes of clock: the sky turns 360.9856 degrees a day.
   return (away / 360.9856) * 1440
 }
+
+/**
+ * A direction `t` of the way from `a` to `b` along the short arc between them (slerp of
+ * the two unit vectors). Interpolating the two altitudes and azimuths instead would cut
+ * the corner badly near the pole, where every azimuth meets.
+ */
+export function between(a: AltAz, b: AltAz, t: number): AltAz {
+  const vec = ({ alt, az }: AltAz): Vec3 => {
+    const c = Math.cos(alt * RAD)
+    return [c * Math.sin(az * RAD), c * Math.cos(az * RAD), Math.sin(alt * RAD)]
+  }
+  const [ax, ay, az0] = vec(a)
+  const [bx, by, bz] = vec(b)
+  const dot = Math.min(1, Math.max(-1, ax * bx + ay * by + az0 * bz))
+  const angle = Math.acos(dot)
+  // Two directions all but on top of each other: the arc is a straight line, and the
+  // weights below divide by the sine of nothing.
+  const [wa, wb] =
+    angle < 1e-9
+      ? [1 - t, t]
+      : [Math.sin((1 - t) * angle) / Math.sin(angle), Math.sin(t * angle) / Math.sin(angle)]
+  const x = ax * wa + bx * wb
+  const y = ay * wa + by * wb
+  const z = az0 * wa + bz * wb
+  const r = Math.hypot(x, y, z) || 1
+  return {
+    alt: (Math.asin(Math.min(1, Math.max(-1, z / r))) * 180) / Math.PI,
+    az: norm360((Math.atan2(x / r, y / r) * 180) / Math.PI),
+  }
+}
+
+/**
+ * Where a line crosses an altitude, as a parameter between `lo` and `hi`: a line that
+ * leaves the sky is CUT AT THE HORIZON, not dropped and not drawn under it (docs/sky.md
+ * section 5.5). Twelve halvings put the cut within a four-thousandth of the span, which on
+ * a two-degree step of the grid is well under a pixel in the narrowest field.
+ *
+ * `altAt` must be above `floor` at `lo` and below it at `hi`, or the answer is `hi`.
+ */
+export function crossing(
+  altAt: (t: number) => number,
+  lo: number,
+  hi: number,
+  floor: number,
+): number {
+  if (altAt(lo) < floor || altAt(hi) >= floor) return hi
+  let low = lo
+  let high = hi
+  for (let turn = 0; turn < 12; turn++) {
+    const mid = (low + high) / 2
+    if (altAt(mid) >= floor) low = mid
+    else high = mid
+  }
+  return low
+}
