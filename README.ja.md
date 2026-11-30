@@ -40,9 +40,7 @@ elecdex は、組み込みの 44 種のペインを分割とタブで 1 つの�
 - **シェル**: PowerShell、bash、zsh、fish を node-pty でタブと分割に。シェル統合（OSC 7 / OSC 9;9）で、Windows でも各シェルの作業フォルダ（カレントディレクトリ）を追従します。
 - **ペイン**: 組み込みのペイン 44 種と Web ペイン（Browser、YouTube、X）を、状態が保存される分割とタブのツリー構造で並べます。レイアウトのプリセット 11 個、保存したレイアウト、アクションパレット。
 - **システムとネットワーク**: CPU、メモリ、GPU、ディスク、プロセス、プログラムごとの TCP ソケット、Wi-Fi とイーサネットの診断。Windows では読み取りのたびにプロセスを起動しません（常駐する 1 つのサンプラーが読みます）。
-- **外の世界**: 天気（気象庁、NWS、MET Norway）、マーケット、RSS、地震と津波、手元で計算する衛星（SGP4）、通信先の国を同梱の GeoIP データベースで調べて示す地球儀。
-| 星表（SKY） | [HYG データベース](https://codeberg.org/astronexus/hyg) v4.4、David Nash 氏による | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。同梱の `stars.bin` と `names.json`（`npm run gen:sky` で生成）も CC BY-SA 4.0 です。ペイン内に出典を表示し、`data/LICENSE-HYG.txt` を同じ場所に置いています |
-| 星座線・天の川・星雲星団（SKY） | [d3-celestial](https://github.com/ofrohn/d3-celestial) のデータ、Olaf Frohn 氏による | BSD-3-Clause。`lines.json`・`mw.json`・`dsos.json` として同梱し、ペイン内に出典を表示 |
+- **外の世界**: 天気（気象庁、NWS、MET Norway）、マーケット、RSS、地震と津波、手元で計算する衛星（SGP4）、通信先の国を同梱の GeoIP データベースで調べて示す地球儀、そして観測地の空を描く星図（同梱の星表から 6.5 等までの 8,920 星。太陽・月・惑星はページ内で計算）。
 - **仕事と AI**: Git（読み取りと FETCH/PULL/PUSH）、Docker、Log Watch、Claude Code のセッション、それぞれの CLI を通して読む AWS のアカウントと GitHub、OpenAI 互換または Anthropic の API への AI チャット（鍵は OS で暗号化して保存）、この PC で動かす PLaMo 3 Translate での翻訳。
 - **デスクとメディア**: メモ、タスク、タイマー、クリップボード、カレンダー、電卓。音のスペクトラム、ミキサー、再生中の曲（Now Playing）。
 - **独自の機械**: CHIP-8 のエミュレータと、オリジナルの 16 ビットのポケコン ELEC-16（BASIC、ゲーム機のモデル、関数電卓）。
@@ -92,6 +90,11 @@ elecdex は、組み込みの 44 種のペインを分割とタブで 1 つの�
 | デスク | Calculator、Notes、Tasks、Timer、Clipboard、Calendar、Utility | [デスクのペイン](docs/guide/panes-desk.ja.md) |
 | メディア | Spectrum、Browser、YouTube、X、Mixer、Now playing | [メディアのペイン](docs/guide/panes-media.ja.md) |
 | レトロ | CHIP-8、ELEC-16（POCKET、HANDHELD、PLAY-320、SCI-128） | [レトロのペイン](docs/guide/panes-retro.ja.md) |
+
+<p align="center">
+  <a href="docs/guide/panes-world.ja.md#sky"><img src="./docs/screenshots/pane-sky.jpg" width="880" alt="The Sky pane filling the screen: the whole sky over Tokyo drawn as a circle with the constellation lines and names, the Milky Way, the horizon grid and the planets marked; beside it a panel with the Sun and Moon times, the planets, what is coming, and ASK"></a>
+  <br><sub><b>Sky</b>・ある場所の空を、同梱の星表からお使いのコンピューター上で計算して描きます。6.5 等までの 8,920 星、星座、天の川、131 個の星雲星団、そして太陽・月・惑星。ネットワークへは出ず、現在地も尋ねません。</sub>
+</p>
 
 ## インストール
 
@@ -214,6 +217,8 @@ npm run dev -- -- --windowed --no-intro
 | マーケットデータのクライアント | [yahoo-finance2](https://github.com/gadicc/yahoo-finance2) | MIT（メインプロセスにバンドル） |
 | タイムゾーンの境界（ORBIT） | [timezone-boundary-builder](https://github.com/evansiroky/timezone-boundary-builder) 2026d（OpenStreetMap のデータから作成） | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)、© OpenStreetMap contributors。`src/renderer/widgets/orbit/tz-lines.json` にある派生した線（`npm run gen:orbit-map` で生成）も ODbL のもとにあり、ペインにクレジットを表示します。 |
 | ORBIT 地図の陸地 | [Natural Earth](https://www.naturalearthdata.com/) 50m の陸地（world-atlas 経由） | パブリックドメイン（"Made with Natural Earth"、ペインにクレジットを表示） |
+| 星表（SKY） | [HYG データベース](https://codeberg.org/astronexus/hyg) v4.4、David Nash 氏による | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。同梱の `stars.bin` と `names.json`（`npm run gen:sky` で生成）も CC BY-SA 4.0 です。ペイン内に出典を表示し、`data/LICENSE-HYG.txt` を同じ場所に置いています |
+| 星座線・天の川・星雲星団（SKY） | [d3-celestial](https://github.com/ofrohn/d3-celestial) のデータ、Olaf Frohn 氏による | BSD-3-Clause。`lines.json`・`mw.json`・`dsos.json` として同梱し、ペイン内に出典を表示 |
 | 軌道の伝播計算（SGP4） | [satellite.js](https://github.com/shashwatak/satellite-js) | MIT |
 | git ペインの差分のシンタックスカラー | [highlight.js](https://highlightjs.org/) | BSD-3-Clause |
 | 電卓の式評価器 | [elecxzy](https://github.com/kurouna/elecxzy) の `src/utils/calc` を無修正で `src/shared/calc/vendor` にコピー | MIT |

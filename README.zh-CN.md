@@ -39,9 +39,7 @@ elecdex 是一款桌面应用，用分屏和标签页把 44 种内置窗格排�
 - **终端**：通过 node-pty 在标签页和分屏中运行 PowerShell、bash、zsh 和 fish；借助 shell 集成（OSC 7 / OSC 9;9）跟随每个 shell 的目录，Windows 上也一样。
 - **窗格**：44 种内置窗格加上网页窗格（Browser、YouTube、X），排列在一棵会被保存的分屏与标签页树中；11 个布局预设、已保存的布局、操作面板。
 - **系统与网络**：CPU、内存、GPU、磁盘、进程、按程序分组的每个 TCP 套接字、Wi-Fi 与以太网诊断；在 Windows 上读取时不会每次启动新进程。
-- **外部世界**：天气（日本气象厅、NWS、MET Norway）、市场行情、RSS、地震与海啸、在本地计算的卫星位置（SGP4）、用内置 GeoIP 数据库定位的连接地球视图。
-| 星表（SKY） | [HYG 星表数据库](https://codeberg.org/astronexus/hyg) v4.4，作者 David Nash | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。内置的 `stars.bin` 与 `names.json`（由 `npm run gen:sky` 生成）同样采用 CC BY-SA 4.0；在面板中标注出处，并随附 `data/LICENSE-HYG.txt` |
-| 星座连线、银河与深空天体（SKY） | [d3-celestial](https://github.com/ofrohn/d3-celestial) 的数据，作者 Olaf Frohn | BSD-3-Clause；以 `lines.json`、`mw.json`、`dsos.json` 内置，在面板中标注出处 |
+- **外部世界**：天气（日本气象厅、NWS、MET Norway）、市场行情、RSS、地震与海啸、在本地计算的卫星位置（SGP4）、用内置 GeoIP 数据库定位的连接地球视图，以及描绘某地天空的星图（内置星表中 6.5 等以内的 8,920 颗恒星，太阳、月亮和行星在页面内计算）。
 - **工作与 AI**：Git（读取以及 FETCH/PULL/PUSH）、Docker、Log Watch、Claude Code 会话；通过各自的 CLI 读取的 AWS 账户和 GitHub；可连接任何 OpenAI 兼容或 Anthropic 端点的 AI 聊天，密钥由操作系统加密保存；在本机运行 PLaMo 3 Translate 的翻译。
 - **桌面与媒体**：笔记、任务、计时器、剪贴板、日历和计算器；声音频谱、混音器和正在播放（Now Playing）。
 - **自有的机器**：CHIP-8 模拟器，以及原创的 16 位袖珍电脑 ELEC-16（BASIC、游戏机型号、科学计算器）。
@@ -91,6 +89,11 @@ elecdex 是一款桌面应用，用分屏和标签页把 44 种内置窗格排�
 | 桌面 | Calculator、Notes、Tasks、Timer、Clipboard、Calendar、Utility | [桌面窗格](docs/guide/panes-desk.zh-CN.md) |
 | 媒体 | Spectrum、Browser、YouTube、X、Mixer、Now playing | [媒体窗格](docs/guide/panes-media.zh-CN.md) |
 | 复古 | CHIP-8、ELEC-16（POCKET、HANDHELD、PLAY-320、SCI-128） | [复古窗格](docs/guide/panes-retro.zh-CN.md) |
+
+<p align="center">
+  <a href="docs/guide/panes-world.zh-CN.md#sky"><img src="./docs/screenshots/pane-sky.jpg" width="880" alt="The Sky pane filling the screen: the whole sky over Tokyo drawn as a circle with the constellation lines and names, the Milky Way, the horizon grid and the planets marked; beside it a panel with the Sun and Moon times, the planets, what is coming, and ASK"></a>
+  <br><sub><b>Sky</b>·某地的整片天空，使用内置星表在你自己的电脑上计算绘制：8,920 颗恒星、星座、银河与 131 个深空天体，以及太阳、月亮和行星。不联网，也不询问你的位置。</sub>
+</p>
 
 ## 安装
 
@@ -207,6 +210,8 @@ npm run dev -- -- --windowed --no-intro
 | 行情数据客户端 | [yahoo-finance2](https://github.com/gadicc/yahoo-finance2) | MIT（打包进主进程） |
 | 时区边界（ORBIT） | [timezone-boundary-builder](https://github.com/evansiroky/timezone-boundary-builder) 2026d，基于 OpenStreetMap 数据 | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)，© OpenStreetMap contributors。由其派生、存放在 `src/renderer/widgets/orbit/tz-lines.json` 中的线条（由 `npm run gen:orbit-map` 生成）同样采用 ODbL；在窗格中署名。 |
 | ORBIT 地图的陆地 | [Natural Earth](https://www.naturalearthdata.com/) 50m 陆地数据，经由 world-atlas | 公有领域（"Made with Natural Earth"，在窗格中署名） |
+| 星表（SKY） | [HYG 星表数据库](https://codeberg.org/astronexus/hyg) v4.4，作者 David Nash | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。内置的 `stars.bin` 与 `names.json`（由 `npm run gen:sky` 生成）同样采用 CC BY-SA 4.0；在面板中标注出处，并随附 `data/LICENSE-HYG.txt` |
+| 星座连线、银河与深空天体（SKY） | [d3-celestial](https://github.com/ofrohn/d3-celestial) 的数据，作者 Olaf Frohn | BSD-3-Clause；以 `lines.json`、`mw.json`、`dsos.json` 内置，在面板中标注出处 |
 | 轨道外推（SGP4） | [satellite.js](https://github.com/shashwatak/satellite-js) | MIT |
 | git 窗格 diff 的语法高亮 | [highlight.js](https://highlightjs.org/) | BSD-3-Clause |
 | 计算器的表达式求值器 | [elecxzy](https://github.com/kurouna/elecxzy) `src/utils/calc`，原样复制到 `src/shared/calc/vendor` | MIT |

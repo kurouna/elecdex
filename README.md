@@ -51,9 +51,9 @@ is built on Electron 45, Svelte 5 and TypeScript 7, and is released under the GP
 - **System and network**: CPU, memory, GPU, disks, processes, every TCP socket by program, Wi-Fi
   and Ethernet diagnostics - read without a process per reading on Windows.
 - **The world**: weather (JMA, NWS, MET Norway), markets, RSS, earthquakes and tsunamis, satellites
-  computed locally (SGP4), a globe of connections placed with a bundled GeoIP database.
-| Star catalogue (SKY) | [HYG database](https://codeberg.org/astronexus/hyg) v4.4 by David Nash | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The bundled `stars.bin` and `names.json` (made by `npm run gen:sky`) are under CC BY-SA 4.0 too; credited in the pane, with `data/LICENSE-HYG.txt` beside them |
-| Constellations, Milky Way and deep sky (SKY) | [d3-celestial](https://github.com/ofrohn/d3-celestial) data by Olaf Frohn | BSD-3-Clause; bundled as `lines.json`, `mw.json` and `dsos.json`, credited in the pane |
+  computed locally (SGP4), a globe of connections placed with a bundled GeoIP database, and a star
+  chart of the sky over one place - 8,920 stars from a bundled catalogue, with the Sun, the Moon
+  and the planets computed in the page.
 - **Work and AI**: Git (read, FETCH/PULL/PUSH), Docker, Log Watch, Claude Code sessions, an AWS
   account and GitHub read through their own CLIs, AI chat over
   any OpenAI-compatible or Anthropic endpoint with keys kept encrypted by the OS; translation with
@@ -112,6 +112,11 @@ details are in [Layout presets](docs/guide/presets.md).
 | Desk | Calculator, Notes, Tasks, Timer, Clipboard, Calendar, Utility | [Desk panes](docs/guide/panes-desk.md) |
 | Media | Spectrum, Browser, YouTube, X, Mixer, Now playing | [Media panes](docs/guide/panes-media.md) |
 | Retro | CHIP-8, ELEC-16 (POCKET, HANDHELD, PLAY-320, SCI-128) | [Retro panes](docs/guide/panes-retro.md) |
+
+<p align="center">
+  <a href="docs/guide/panes-world.md#sky"><img src="./docs/screenshots/pane-sky.jpg" width="880" alt="The Sky pane filling the screen: the whole sky over Tokyo drawn as a circle with the constellation lines and names, the Milky Way, the horizon grid and the planets marked; beside it a panel with the Sun and Moon times, the planets, what is coming, and ASK"></a>
+  <br><sub><b>Sky</b> · the whole sky over one place, computed on your own computer from a bundled catalogue: 8,920 stars, the constellations, the Milky Way and 131 deep-sky objects, with the Sun, the Moon and the planets. Nothing is fetched and no location is asked for.</sub>
+</p>
 
 ## Install
 
@@ -235,6 +240,8 @@ Every shortcut can be rebound in *Settings → Keyboard*; the full list is in
 | Market data client | [yahoo-finance2](https://github.com/gadicc/yahoo-finance2) | MIT (bundled into the main process) |
 | Time zone boundaries (ORBIT) | [timezone-boundary-builder](https://github.com/evansiroky/timezone-boundary-builder) 2026d, from OpenStreetMap data | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), © OpenStreetMap contributors. The derived lines in `src/renderer/widgets/orbit/tz-lines.json` (made by `npm run gen:orbit-map`) are under the ODbL too; credited in the pane. |
 | Land for the ORBIT map | [Natural Earth](https://www.naturalearthdata.com/) 50m land via world-atlas | Public domain ("Made with Natural Earth", credited in the pane) |
+| Star catalogue (SKY) | [HYG database](https://codeberg.org/astronexus/hyg) v4.4 by David Nash | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The bundled `stars.bin` and `names.json` (made by `npm run gen:sky`) are under CC BY-SA 4.0 too; credited in the pane, with `data/LICENSE-HYG.txt` beside them |
+| Constellations, Milky Way and deep sky (SKY) | [d3-celestial](https://github.com/ofrohn/d3-celestial) data by Olaf Frohn | BSD-3-Clause; bundled as `lines.json`, `mw.json` and `dsos.json`, credited in the pane |
 | Orbit propagation (SGP4) | [satellite.js](https://github.com/shashwatak/satellite-js) | MIT |
 | Syntax colours in the git pane's diffs | [highlight.js](https://highlightjs.org/) | BSD-3-Clause |
 | Calculator's expression evaluator | [elecxzy](https://github.com/kurouna/elecxzy) `src/utils/calc`, copied unmodified into `src/shared/calc/vendor` | MIT |
