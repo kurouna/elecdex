@@ -65,7 +65,7 @@ the files above is read or edited.
   slides rather than the chart spinning (§17.29).
 - **The field changes by a ratio, not by degrees** (`ZOOM_STEP`, `zoomAt`): ten degrees is a
   fifteenth of the widest view and three times the narrowest. The wheel keeps the sky under
-  the pointer where it is, as a drag keeps it under the finger, and 3°-140° is the range
+  the pointer where it is, as a drag keeps it under the finger, and 1°-180° is the range
   (`FOV_MIN`, `FOV_MAX`). ALL SKY stays fixed: no drag, no wheel (§2.1, a user decision).
 - **Night vision is measured, not eyeballed** (night-vision.ts): red carries a fifth of what
   the eye reads as brightness, so the matrix and the line after it are numbers a unit test

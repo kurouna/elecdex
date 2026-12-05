@@ -399,12 +399,12 @@ test.describe('pointing at the sky', () => {
       // And the view went toward what the pointer was on, as the hand takes the sky with it.
       expect((await view()).az0).toBeGreaterThan(121)
 
-      // All the way in: three degrees, where the Moon is a third of the long side.
-      for (let notch = 0; notch < 20; notch++) await page.mouse.wheel(0, -100)
-      await expect.poll(async () => (await view()).fov, { timeout: 8000 }).toBe(3)
-      // And all the way out again, where ALL SKY takes over.
-      for (let notch = 0; notch < 40; notch++) await page.mouse.wheel(0, 100)
-      await expect.poll(async () => (await view()).fov, { timeout: 8000 }).toBe(140)
+      // All the way in: one degree, where the Moon fills half the long side.
+      for (let notch = 0; notch < 24; notch++) await page.mouse.wheel(0, -100)
+      await expect.poll(async () => (await view()).fov, { timeout: 8000 }).toBe(1)
+      // And all the way out again: a hemisphere, the whole sky above the horizon.
+      for (let notch = 0; notch < 36; notch++) await page.mouse.wheel(0, 100)
+      await expect.poll(async () => (await view()).fov, { timeout: 8000 }).toBe(180)
     } finally {
       await close()
     }
@@ -476,6 +476,52 @@ test.describe('pointing at the sky', () => {
       const turned = ((az - 120 + 540) % 360) - 180
       expect(turned).toBeLessThan(-2)
       expect(turned).toBeGreaterThan(-20)
+    } finally {
+      await close()
+    }
+  })
+
+  test('the strip reads the sky under the hand, and no card rides along, while it drags', async () => {
+    // Two things found by dragging the built app (docs/sky.md section 17.29): the readout was
+    // worked out before the view moved, so it showed the sky that had been under the hand one
+    // move ago - two degrees at a sixty-degree field - and a card opened by resting before the
+    // press hung on the pointer for the whole drag.
+    const { page, close } = await launch(undefined, {
+      layout: single('sky', {
+        id: 'sky',
+        // Aimed at Capella, so it is in the middle of the chart and the hand grabs it there.
+        state: { observer: TOKYO, at: AT, mode: 'view', az0: 58.541, alt0: 50.38, fov: 60 },
+      }),
+    })
+    try {
+      await expect.poll(() => inked(page), { timeout: 20_000 }).toBeGreaterThan(0.01)
+      const canvas = page.getByTestId('sky-canvas')
+      const box = (await canvas.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 }
+      const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+      /** The altitude and azimuth the strip says the pointer is over. */
+      const under = async (): Promise<{ alt: number; az: number }> => {
+        const text = await page.getByTestId('sky-pointer').innerText()
+        const [alt, az] = [...text.matchAll(/(-?[0-9.]+)°/g)].map((m) => Number(m[1]))
+        return { alt: alt ?? Number.NaN, az: az ?? Number.NaN }
+      }
+
+      // Rest on the chart until a card opens, then drag: the card goes, and the sky the strip
+      // reads out stays the sky that was grabbed.
+      await page.mouse.move(middle.x, middle.y)
+      await expect(page.getByTestId('sky-card')).toContainText('Capella', { timeout: 10_000 })
+      const grabbed = await under()
+      await page.mouse.down()
+      for (let step = 1; step <= 6; step++) {
+        await page.mouse.move(middle.x + step * 40, middle.y + step * 25)
+        // wait: the strip is written as the chart is drawn again, on the shared ten-frames-a-second
+        // loop, and nothing in the page says which frame carried this move.
+        await page.waitForTimeout(120)
+        const now = await under()
+        expect(Math.abs(now.alt - grabbed.alt), `alt at step ${step}`).toBeLessThan(0.6)
+        expect(Math.abs(now.az - grabbed.az), `az at step ${step}`).toBeLessThan(0.6)
+      }
+      await expect(page.getByTestId('sky-card')).toHaveCount(0)
+      await page.mouse.up()
     } finally {
       await close()
     }

@@ -448,11 +448,15 @@ function onPointerMove(event: PointerEvent): void {
   const point = at(event)
   if (point === null) return
   pointer = point
-  readPointer(point)
   if (drag !== null) {
+    // The view first, the reading after it: read before the drag, the strip showed the sky
+    // that was under the hand one move ago - about two degrees behind at a sixty-degree
+    // field (docs/sky.md section 17.29).
     dragView(point)
+    readPointer(point)
     return
   }
+  readPointer(point)
   const picked = pickFrom(point)
   if (picked === null) {
     rest.leave()
@@ -612,6 +616,9 @@ function onPointerDown(event: PointerEvent): void {
   const point = at(event)
   if (point === null) return
   drag = { ...point, az0: aimed?.az0 ?? az0, alt0: aimed?.alt0 ?? alt0 }
+  // A card opened by resting here would hang on the pointer for the whole drag, which is
+  // the one thing a held card is not allowed to do (section 17.26).
+  rest.leave()
   ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
 }
 

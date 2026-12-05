@@ -20,14 +20,19 @@ const DEG = 180 / Math.PI
 export const HORIZON_FLOOR = -0.5
 
 /**
- * The narrowest and widest VIEW, in degrees across the long side. The narrow end is where
- * the Moon and the planets are drawn at their true size: at 3 degrees the Moon is a third
- * of the long side and its terminator is a curve, where at 12 it was a 50px counter
- * (measured, docs/sky.md section 17.26). The wide end stops at 140: the whole sky is ALL
- * SKY's, and stereographic past that smears the horizon into the corners.
+ * The narrowest and widest VIEW, in degrees across the long side.
+ *
+ * The narrow end is where the Moon and the planets are drawn at their true size: at 3
+ * degrees the Moon is a third of the long side, at 1 it is half of it and the terminator
+ * is a great curve across the chart; under a degree the frame is inside the disc and there
+ * is nothing left to see (measured, docs/sky.md sections 17.26 and 17.30).
+ *
+ * The wide end is a hemisphere: at 180 the whole sky above the horizon is in the frame with
+ * the skyline an arc across it. Stereographic draws more than that happily, but a view
+ * wider than the sky is ALL SKY's job, and it reads the altitudes off with a ruler.
  */
-export const FOV_MIN = 3
-export const FOV_MAX = 140
+export const FOV_MIN = 1
+export const FOV_MAX = 180
 
 export interface SkyView {
   mode: 'all' | 'view'
