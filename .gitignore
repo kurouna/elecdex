@@ -2,12 +2,14 @@ node_modules/
 out/
 dist/
 release/
+release-*/
 .vite/
 *.tsbuildinfo
 .svelte-check/
 
 # test output
 coverage/
+recordings/
 test-results/
 playwright-report/
 blob-report/

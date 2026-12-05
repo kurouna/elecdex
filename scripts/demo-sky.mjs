@@ -24,13 +24,13 @@
  * Windows only, like the other takes. Run `npm run build` first, then `npm run demo:sky`. The
  * window is 1600x900, a 16:9 frame; record the window. The take starts after the lead
  * (`--lead`, 8 s) and ends by itself in about 70 s; pass `--exit` to close the window when it
- * is over. The options are demo-take.mjs's (`takeOptions`): `--pace`, `--theme`, `--shots=<dir>`,
- * `--no-captions`.
+ * is over, and `--record` to record it from inside the app (scripts/demo-record.mjs; the file
+ * lands in recordings/). The options are demo-take.mjs's (`takeOptions`): `--pace`, `--theme`,
+ * `--shots=<dir>`, `--no-captions`.
  */
 import { openTake, prepareData, say, takeOptions } from './demo-take.mjs'
 
 const options = takeOptions({ width: 1600, height: 900, lead: 8 })
-const exit = process.argv.includes('--exit')
 
 /** The observer: a city from the bundled list, as the pane's own picker offers it. */
 const TOKYO = {
@@ -59,7 +59,7 @@ const tree = {
 }
 
 const { standIn } = await prepareData()
-const { app, page, wait, settled, run, caption } = await openTake({
+const { page, wait, settled, run, caption } = await openTake({
   items: [{ id: 'sky', name: 'sky', tree }],
   options,
   standIn,
@@ -279,5 +279,4 @@ await run(async () => {
   await night()
   await ask()
   say(`take: ${((Date.now() - started) / 1000).toFixed(1)} s`)
-  if (exit) await app.close().catch(() => {})
 })

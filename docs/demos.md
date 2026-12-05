@@ -8,6 +8,32 @@
 
 Windows でだけ動く（README のスクリーンショットと同じく、Windows のスタブと PowerShell を前提にしている）。
 
+**アプリの中から録る（`--record`、おすすめ）**: 画面録画ソフトも、窓を手で合わせる作業も要らない。
+
+```
+npm run build
+npm run demo:sky -- --record --lead=2 --exit
+```
+
+`recordings/<デモ名>-<日付>-<時刻>.webm` が書かれる（`--record=<ファイル>` で場所を指定）。録るのは
+Electron 自身（`desktopCapturer` → `getDisplayMedia` → `MediaRecorder`）で、**別の Electron アプリ**
+（scripts/demo-recorder.mjs）がテイクの窓を名前で見つけて捉える。elecdex 本体には何も足していない:
+ページはサンドボックスで画面を捉える手段を持たず、唯一捉える隠し窓（main/audio/capture-window.ts）は
+音のためのもの。録画は窓が出て落ち着いてから始まり、テイクが終わると止まるので、`--lead` は 2 秒で足りる。
+
+| オプション | 意味 |
+|---|---|
+| `--record` / `--record=<file>` | テイク自身が録る（既定は `recordings/` に日時の名前で） |
+| `--fps=30` | 録画のフレームレート |
+
+書き出しは WebM（VP9）。YouTube とたいていの編集ソフトはそのまま読む。X は MP4 なので変換する:
+`ffmpeg -i demo.webm -c:v libx264 -crf 18 -pix_fmt yuv420p demo.mp4`。
+
+録れたものを見るには `npx electron scripts/demo-recorder.mjs --check=<file>`: 長さ・大きさを言い、
+`<file>-frames/` に等間隔のコマを PNG で書く（プレイヤーを開かずに中身を確かめられる）。
+
+**画面録画ソフトで録る**（別のソフトの画面も一緒に入れたいときなど）:
+
 1. `npm run build`（デモは `out/` のビルドを動かす。ソースを変えたら必ずビルドし直す）
 2. 録画範囲を決める: `npm run demo:tour -- --probe` で窓だけを開き、大きさと位置を確かめる
 3. 本番: `npm run demo:tour`。窓は `--lead` 秒（既定 10 秒）たってから開くので、その間に録画を始める
@@ -61,6 +87,8 @@ Windows でだけ動く（README のスクリーンショットと同じく、Wi
 | `--pace=1` | すべての待ち時間に掛ける係数（1.5 でゆっくり、0.8 で速く） |
 | `--theme=tron` | 組み込みテーマのどれか |
 | `--shots=<dir>` | 2 秒ごとにスクリーンショットを保存する。撮れたものを確かめるため |
+| `--record` / `--record=<file>` | テイク自身が録画する（scripts/demo-record.mjs。既定は `recordings/`） |
+| `--fps=30` | `--record` のフレームレート |
 | `--exit` | 最後に窓を閉じる（tour、tour-shorts、cockpit、games、keystream、panes、snippets、whatsnew、translate など） |
 | `--no-intro` | 起動画面を飛ばす（tour、tour-shorts） |
 | `--no-captions` | 下の英語の字幕を出さない（字幕を付けたデモ: tour、tour-black、tour-shorts、devflow、translate など） |

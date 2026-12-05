@@ -7,7 +7,9 @@ paths:
 # Generators and demo scripts
 
 The asset generators and the demo recordings (docs/demos.md says how a demo is made, changed and
-recorded). Every demo is Windows-only and needs `npm run build` first.
+recorded). Every demo is Windows-only and needs `npm run build` first. Any demo records itself with
+`--record` (scripts/demo-record.mjs starts scripts/demo-recorder.mjs, an Electron app of its own
+that captures the take's window; nothing is added to elecdex). docs/demos.md section 1.
 The always-loaded rules in [CLAUDE.md](../../CLAUDE.md) apply as well; this file loads when one of
 the files above is read or edited.
 
@@ -64,6 +66,7 @@ node scripts/elecfighter-art.mjs [stage|title|screens]  # ELECFIGHTER's pictures
 node scripts/elecfighter/serve.mjs       # ELECFIGHTER's design viewer (viewer.html): the same three.js scene the bitmaps come from
 node scripts/sync-calc.mjs <elecxzy>  # overwrite the vendored calculator from an elecxzy checkout
 node scripts/instruments-wav.mjs [dir] [voice]  # the plugins' instruments to WAV files, to listen to
+npx electron scripts/demo-recorder.mjs --check=<file>  # what a recording holds: its length, size and frames as PNGs beside it
 node scripts/log-feed.mjs [file] [--format=jsonl|logfmt|generic|syslog|clf|plain] [--rate=20] [--encoding=utf-8|utf-16le|shift_jis] [--rotate=60]  # a made-up log for LOG WATCH
 node scripts/elec16-guide-shots.mjs [pocket] [sci]  # the ELEC-16 guides' pictures (docs/elec16-guide/shots), new units on a demo profile (Windows; build first)
 ```

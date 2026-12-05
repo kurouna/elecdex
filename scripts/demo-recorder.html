@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>elecdex demo recorder</title>
+  </head>
+  <body>
+    <script>
+      // The recorder's page (demo-recorder.mjs starts it): it asks for the one source its
+      // session hands back, records it, and sends every chunk to main, which writes the file.
+      // No network, no styles, nothing to see - the window is never shown.
+      const { ipcRenderer } = require('electron')
+
+      let recorder = null
+
+      ipcRenderer.on('start', async (_event, { fps, bitrate }) => {
+        try {
+          const stream = await navigator.mediaDevices.getDisplayMedia({
+            video: { frameRate: fps },
+            audio: false,
+          })
+          // VP9 in WebM: what Chromium records without any other codec installed. A take is
+          // mostly still, so the bitrate is spent on the moments that move.
+          const type = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+            ? 'video/webm;codecs=vp9'
+            : 'video/webm'
+          recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: bitrate })
+          recorder.ondataavailable = async (event) => {
+            if (event.data.size === 0) return
+            const bytes = new Uint8Array(await event.data.arrayBuffer())
+            ipcRenderer.send('chunk', bytes)
+          }
+          recorder.onstop = () => {
+            for (const track of stream.getTracks()) track.stop()
+            ipcRenderer.send('over')
+          }
+          // A second at a time: a chunk reaches the file while the take runs, so a recording
+          // that is cut short is still a video of what happened up to then.
+          recorder.start(1000)
+        } catch (error) {
+          ipcRenderer.send('fault', String(error && error.message ? error.message : error))
+        }
+      })
+
+
+      // --check: the recording looked at rather than made. A WebM written in chunks carries
+      // no duration in its header and a player finds it by playing to the end, so the page
+      // plays the file fast and draws frames as they go by - no seeking, which hangs on a
+      // file whose length nothing knows.
+      ipcRenderer.on('check', async (_event, { file, frames: want, rate }) => {
+        try {
+          const video = document.createElement('video')
+          video.src = file
+          video.muted = true
+          await new Promise((resolve, reject) => {
+            video.onloadeddata = resolve
+            video.onerror = () => reject(new Error('the file would not decode'))
+            setTimeout(() => reject(new Error('no frames after 20 s')), 20_000)
+          })
+          const canvas = document.createElement('canvas')
+          canvas.width = video.videoWidth
+          canvas.height = video.videoHeight
+          const ctx = canvas.getContext('2d')
+          const frames = []
+          const over = new Promise((resolve) => {
+            video.onended = resolve
+          })
+          video.playbackRate = rate
+          await video.play()
+          const take = () => {
+            ctx.drawImage(video, 0, 0)
+            frames.push({ at: video.currentTime, png: canvas.toDataURL('image/png') })
+          }
+          // Every so often, and when there are too many, every other one is dropped and the
+          // gap doubles: the frames stay spread over the whole recording however long it is,
+          // without knowing its length first (a WebM written in chunks does not say).
+          let gap = 600
+          let every = 0
+          const tick = () => {
+            take()
+            if (frames.length >= want * 2) {
+              for (let i = frames.length - 2; i >= 0; i -= 2) frames.splice(i, 1)
+              gap *= 2
+              clearInterval(every)
+              every = setInterval(tick, gap)
+            }
+          }
+          every = setInterval(tick, gap)
+          await over
+          clearInterval(every)
+          take()
+          ipcRenderer.send('checked', {
+            seconds: video.currentTime,
+            width: video.videoWidth,
+            height: video.videoHeight,
+            frames,
+          })
+        } catch (error) {
+          ipcRenderer.send('fault', String(error && error.message ? error.message : error))
+        }
+      })
+
+      ipcRenderer.on('stop', () => {
+        if (recorder !== null && recorder.state !== 'inactive') recorder.stop()
+        else ipcRenderer.send('over')
+      })
+    </script>
+  </body>
+</html>

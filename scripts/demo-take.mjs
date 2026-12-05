@@ -27,6 +27,7 @@ import {
 } from './demo-fixtures.mjs'
 import { LOG_ID, logFiles } from './demo-logfeed.mjs'
 import { noGamepads } from './demo-play-kit.mjs'
+import { recordingPath, startRecording } from './demo-record.mjs'
 import { deskFiles, mediaStandIn, withState } from './preset-shots.mjs'
 
 export const MAIN = path.resolve('out/main/index.js')
@@ -67,6 +68,10 @@ export function takeOptions(defaults) {
     theme: option('theme') ?? defaults.theme ?? 'tron',
     shots: option('shots'),
     captions: !process.argv.includes('--no-captions'),
+    // --record, or --record=<file>: the take records itself (demo-record.mjs).
+    record: process.argv.includes('--record') ? '' : option('record'),
+    exit: process.argv.includes('--exit'),
+    fps: number('fps', 30),
   }
 }
 
@@ -368,6 +373,9 @@ export async function openTake({
       return false
     }
     keepShots(options.shots)
+    // The window is up and settled: the recorder opens on it, and the lead runs after, so
+    // the first frames are the take's own, not a window still powering on.
+    await startRecorder()
     say(`window up - the take starts in ${options.lead} s`)
     await wait((options.lead * 1000) / pace)
     if (intro) await bootPlays()
@@ -380,17 +388,42 @@ export async function openTake({
     return true
   }
 
+  /** Recording, while one is asked for: started on the settled window, stopped with the take. */
+  let recorder = null
+  const startRecorder = async () => {
+    if (options.record === undefined) return
+    const name = path.basename(process.argv[1] ?? 'demo', '.mjs').replace(/^demo-/, '')
+    const file = recordingPath(name, options.record)
+    say(`recording to ${file}`)
+    recorder = await startRecording({ out: file, fps: options.fps })
+  }
+  const stopRecorder = async () => {
+    if (recorder === null) return
+    const over = recorder
+    recorder = null
+    await over.stop()
+    say(over.said())
+  }
+
   /** Runs the take, then waits for the window to be closed. */
   const run = async (take) => {
     if (await ready()) {
       try {
         await take()
-        say('done - close the window to end')
-        await closed
+        // The recorder first, the window after: a window closed under a recording that is
+        // still running loses the last chunk, and the capture complains to stderr.
+        await stopRecorder()
+        if (options.exit) {
+          say('done')
+        } else {
+          say('done - close the window to end')
+          await closed
+        }
       } catch (error) {
         say(`ended: ${error.message.split('\n')[0]}`)
       }
     }
+    await stopRecorder()
     end()
     await app.close().catch(() => {})
     // Their orbits kept (end), the profile and the Claude folder made here go.
