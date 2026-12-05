@@ -481,6 +481,40 @@ test.describe('pointing at the sky', () => {
     }
   })
 
+  test('a hand dragged off the chart goes on dragging, rather than sending the sky home', async () => {
+    // The pointer keeps its capture outside the canvas and goes on sending moves; the view
+    // answered for a point off the drawing used to be the view the drag STARTED from, so the
+    // sky jumped home in the middle of a drag (docs/sky.md section 17.29).
+    const { page, close } = await launch(undefined, {
+      layout: single('sky', {
+        id: 'sky',
+        state: { observer: TOKYO, at: AT, mode: 'view', az0: 120, alt0: 40, fov: 60 },
+      }),
+    })
+    try {
+      await expect.poll(() => inked(page), { timeout: 20_000 }).toBeGreaterThan(0.01)
+      const canvas = page.getByTestId('sky-canvas')
+      const box = (await canvas.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 }
+      const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+      await page.mouse.move(middle.x, middle.y)
+      await page.mouse.down()
+      // Down to the middle of the chart's lower half, then on past its bottom edge.
+      await page.mouse.move(middle.x, box.y + box.height - 8, { steps: 10 })
+      await page.mouse.move(middle.x, box.y + box.height + 220, { steps: 10 })
+      await page.mouse.up()
+      const altitude = async (): Promise<number | null> =>
+        await page.evaluate(async () => {
+          const tree = await window.elecdex.layout.load()
+          const root = tree.root as { state?: { alt0?: unknown } }
+          return typeof root.state?.alt0 === 'number' ? root.state.alt0 : null
+        })
+      // The sky went up with the hand and stayed there: well past where the drag began.
+      await expect.poll(altitude, { timeout: 8000 }).toBeGreaterThan(50)
+    } finally {
+      await close()
+    }
+  })
+
   test('still answers a click in ALL SKY after the view was dragged', async () => {
     // One moved drag in VIEW used to leave the pane thinking every later press was the end
     // of that drag, and nothing in ALL SKY could be picked again (phase 2 review).

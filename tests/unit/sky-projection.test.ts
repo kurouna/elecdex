@@ -254,3 +254,67 @@ describe('the wide projection, for a line that crosses the edge', () => {
     expect(projectWide(all, 30, 90)).toEqual(project(all, 30, 90))
   })
 })
+
+describe('dragging without the chart running away', () => {
+  const wide: SkyView = { mode: 'view', width: 1200, height: 800, az0: 180, alt0: 40, fov: 60 }
+  const middle = { x: 600, y: 400 }
+
+  /** Where the sky that was grabbed has got to, in pixels from the hand. */
+  const slip = (start: SkyView, from: { x: number; y: number }, to: { x: number; y: number }) => {
+    const grabbed = unproject(start, from.x, from.y) as { alt: number; az: number }
+    const moved = { ...start, ...dragTo(start, from, to) }
+    const landed = project(moved, grabbed.alt, grabbed.az) as Projected
+    return Math.hypot(landed.x - to.x, landed.y - to.y)
+  }
+
+  it('keeps the sky under the finger, to the pixel, where it can', () => {
+    expect(slip(wide, middle, { x: 900, y: 600 })).toBeLessThan(1)
+    expect(slip(wide, { x: 900, y: 250 }, { x: 400, y: 250 })).toBeLessThan(1)
+    expect(slip({ ...wide, fov: 140, alt0: 20 }, middle, { x: 300, y: 700 })).toBeLessThan(1)
+  })
+
+  it('goes on dragging at the edge when the hand leaves the canvas', () => {
+    // The pointer keeps its capture and goes on sending moves outside the canvas; unprojected
+    // it is nothing, and the answer used to be the view the drag STARTED from - the sky jumped
+    // home in the middle of a drag (docs/sky.md section 17.29).
+    const inside = dragTo(wide, middle, { x: 600, y: 799 })
+    const past = dragTo(wide, middle, { x: 600, y: 1400 })
+    expect(past.alt0).toBeCloseTo(inside.alt0, 6)
+    expect(past.alt0).toBeGreaterThan(wide.alt0 + 10)
+    // And sideways, past both edges.
+    expect(dragTo(wide, middle, { x: -600, y: 400 }).az0).toBeCloseTo(
+      dragTo(wide, middle, { x: 1, y: 400 }).az0,
+      6,
+    )
+  })
+
+  it('does not spin the chart when the zenith is dragged sideways', () => {
+    // Every azimuth meets at the zenith, so following the sky exactly turns the whole chart
+    // round: measured, 33 degrees of azimuth for 42 px with the view 85 degrees up.
+    const high = { ...wide, alt0: 85 }
+    const turn = Math.abs(
+      ((dragTo(high, middle, { x: 642, y: 400 }).az0 - high.az0 + 540) % 360) - 180,
+    )
+    expect(turn).toBeGreaterThan(0)
+    expect(turn).toBeLessThan(12)
+  })
+
+  it('turns no further than the drag itself asks for, scaled', () => {
+    // The cap is the drag's own size on the sky, at the altitude the sky is followed to.
+    const high = { ...wide, alt0: 88, fov: 30 }
+    for (const to of [
+      { x: 700, y: 400 },
+      { x: 500, y: 420 },
+      { x: 900, y: 300 },
+    ]) {
+      const turn = Math.abs(((dragTo(high, middle, to).az0 - high.az0 + 540) % 360) - 180)
+      const span = Math.hypot(to.x - middle.x, to.y - middle.y) * degreesPerPixel(high)
+      expect(turn, `${to.x},${to.y}`).toBeLessThan(span * 4.5)
+    }
+  })
+
+  it('never tips past the poles, however far the hand goes', () => {
+    expect(dragTo(wide, { x: 600, y: 790 }, { x: 600, y: -4000 }).alt0).toBeGreaterThanOrEqual(-89)
+    expect(dragTo(wide, { x: 600, y: 10 }, { x: 600, y: 4000 }).alt0).toBeLessThanOrEqual(89)
+  })
+})

@@ -11,6 +11,8 @@
  * drawing - so one test can walk a view both ways and see that it comes back.
  */
 
+import { separationAltAz } from './astro.js'
+
 const RAD = Math.PI / 180
 const DEG = 180 / Math.PI
 
@@ -159,11 +161,37 @@ export function unproject(view: SkyView, x: number, y: number): { alt: number; a
   }
 }
 
+/** A point held inside the drawing: a hand that has left the canvas still drags at its edge. */
+const onCanvas = (view: SkyView, point: { x: number; y: number }): { x: number; y: number } => ({
+  x: Math.min(view.width - 1, Math.max(1, point.x)),
+  y: Math.min(view.height - 1, Math.max(1, point.y)),
+})
+
+/**
+ * The altitude up to which the sky is followed exactly, and what that costs in azimuth: at
+ * the zenith every azimuth meets, so holding a point under the finger there turns the whole
+ * chart round (docs/sky.md section 17.29).
+ */
+const SPIN_ALT = 75
+const SPIN_GAIN = 1 / Math.cos(SPIN_ALT * RAD)
+
 /**
  * Where the view goes when a grab at one point of the canvas is dragged to another: the two
  * points are unprojected and the difference taken, so the sky stays under the finger. A fixed
  * number of degrees per pixel does not - the wider the field and the further from the middle,
  * the further the sky slides away from the hand.
+ *
+ * Two things keep a drag from running away with the chart:
+ *
+ * - the hand is held to the canvas. A pointer dragged past the edge keeps its capture and goes
+ *   on sending moves; unprojected it is nothing, and the view answered was the view the drag
+ *   STARTED from - the sky jumped home mid-drag and stayed there (measured: 23 degrees of
+ *   altitude in one step, section 17.29).
+ * - the turn is capped. Near the zenith a small sideways drag asks for an enormous turn of the
+ *   azimuth (measured: 33 degrees for 42 px with the view 85 degrees up), and the chart spins
+ *   round under the hand. The view may turn by what the same drag would need at SPIN_ALT and
+ *   no further: below that altitude nothing changes, above it the grabbed point slides rather
+ *   than the chart spinning.
  *
  * Within two degrees of the zenith the azimuth of the grabbed point means nothing - every
  * direction meets there - so the turn is left alone and only the altitude follows the hand.
@@ -173,8 +201,13 @@ export function dragTo(
   from: { x: number; y: number },
   to: { x: number; y: number },
 ): { az0: number; alt0: number } {
-  const grabbed = unproject(view, from.x, from.y)
+  const hand = onCanvas(view, from)
+  const target = onCanvas(view, to)
+  const grabbed = unproject(view, hand.x, hand.y)
   if (grabbed === null) return { az0: view.az0, alt0: view.alt0 }
+  const asked = unproject(view, target.x, target.y)
+  // How far the hand has taken the sky, and so how far the view may turn to follow it.
+  const maxTurn = asked === null ? 360 : Math.max(separationAltAz(grabbed, asked) * SPIN_GAIN, 0.01)
   let az0 = view.az0
   let alt0 = view.alt0
   // Corrected over and over, not once. Taking the difference of the two directions a single
@@ -187,7 +220,7 @@ export function dragTo(
   for (let turn = 0; turn < 8; turn++) {
     const here = { ...view, az0, alt0 }
     const at = project(here, grabbed.alt, grabbed.az)
-    const want = unproject(here, to.x, to.y)
+    const want = unproject(here, target.x, target.y)
     const has = at === null ? null : unproject(here, at.x, at.y)
     if (want === null || has === null) break
     // Near the pole the azimuth of a direction means nothing, and no turn of the view can
@@ -203,6 +236,10 @@ export function dragTo(
     }
     alt0 = nextAlt
     az0 = nextAz
+  }
+  const turned = ((az0 - view.az0 + 540) % 360) - 180
+  if (Math.abs(turned) > maxTurn) {
+    az0 = (((view.az0 + Math.sign(turned) * maxTurn) % 360) + 360) % 360
   }
   return { az0, alt0 }
 }

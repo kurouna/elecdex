@@ -58,6 +58,11 @@ the files above is read or edited.
   it is about, and where that is not on the chart - turned away from, or under the horizon -
   it parks in the chart's corner and says so. The pointer is the anchor for a HOVERED card
   only (§17.26).
+- **A drag never sends the sky home or spins the chart** (`dragTo`): the hand is held to the
+  canvas, since a pointer that keeps its capture outside it used to answer with the view the
+  drag STARTED from, and the turn is capped at the drag's own size scaled by 1/cos(SPIN_ALT) -
+  below that altitude the sky stays under the finger to the pixel, above it the grabbed point
+  slides rather than the chart spinning (§17.29).
 - **The field changes by a ratio, not by degrees** (`ZOOM_STEP`, `zoomAt`): ten degrees is a
   fifteenth of the widest view and three times the narrowest. The wheel keeps the sky under
   the pointer where it is, as a drag keeps it under the finger, and 3°-140° is the range
