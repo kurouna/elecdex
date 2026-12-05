@@ -6,42 +6,66 @@
   </head>
   <body>
     <script>
-      // The recorder's page (demo-recorder.mjs starts it): it asks for the one source its
-      // session hands back, records it, and sends every chunk to main, which writes the file.
-      // No network, no styles, nothing to see - the window is never shown.
+      // The recorder's page (demo-recorder.mjs starts it): it takes the one window main
+      // picked, records it, and hands the whole recording back at the end. No network, no
+      // styles, nothing to see - the window is never shown.
       const { ipcRenderer } = require('electron')
+
+      // MP4 first: Chromium records H.264 itself now, so a take is ready for anywhere a video
+      // goes without ffmpeg in between. WebM is the fallback on a build without the codec.
+      const TYPES = [
+        'video/mp4;codecs=avc1.640033',
+        'video/mp4;codecs=avc1',
+        'video/mp4',
+        'video/webm;codecs=vp9',
+        'video/webm',
+      ]
 
       let recorder = null
 
-      ipcRenderer.on('start', async (_event, { fps, bitrate }) => {
+      ipcRenderer.on('start', async (_event, { sourceId, fps, bitrate, width, height }) => {
         try {
-          const stream = await navigator.mediaDevices.getDisplayMedia({
-            video: { frameRate: fps },
+          // The size is pinned to the window's own pixels: left to itself the capture is
+          // stretched to its limit (3840x2160), and H.264 wants both sides even.
+          const size =
+            width && height
+              ? { minWidth: width, maxWidth: width, minHeight: height, maxHeight: height }
+              : {}
+          const stream = await navigator.mediaDevices.getUserMedia({
             audio: false,
+            video: {
+              mandatory: {
+                chromeMediaSource: 'desktop',
+                chromeMediaSourceId: sourceId,
+                maxFrameRate: fps,
+                ...size,
+              },
+            },
           })
-          // VP9 in WebM: what Chromium records without any other codec installed. A take is
-          // mostly still, so the bitrate is spent on the moments that move.
-          const type = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-            ? 'video/webm;codecs=vp9'
-            : 'video/webm'
-          recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: bitrate })
-          recorder.ondataavailable = async (event) => {
-            if (event.data.size === 0) return
-            const bytes = new Uint8Array(await event.data.arrayBuffer())
-            ipcRenderer.send('chunk', bytes)
+          const mimeType = TYPES.find((type) => MediaRecorder.isTypeSupported(type))
+          recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: bitrate })
+          // Kept until the end and written once: an MP4 put down a chunk at a time is the
+          // fragmented kind, which some players seek through badly. A take is a minute or
+          // two, so the whole of it fits in memory with room to spare.
+          const chunks = []
+          recorder.ondataavailable = (event) => {
+            if (event.data.size > 0) chunks.push(event.data)
           }
-          recorder.onstop = () => {
+          recorder.onstop = async () => {
             for (const track of stream.getTracks()) track.stop()
-            ipcRenderer.send('over')
+            const whole = new Blob(chunks, { type: mimeType })
+            ipcRenderer.send('over', {
+              mimeType,
+              bytes: new Uint8Array(await whole.arrayBuffer()),
+            })
           }
-          // A second at a time: a chunk reaches the file while the take runs, so a recording
-          // that is cut short is still a video of what happened up to then.
           recorder.start(1000)
+          const settings = stream.getVideoTracks()[0].getSettings()
+          ipcRenderer.send('going', { mimeType, width: settings.width, height: settings.height })
         } catch (error) {
           ipcRenderer.send('fault', String(error && error.message ? error.message : error))
         }
       })
-
 
       // --check: the recording looked at rather than made. A WebM written in chunks carries
       // no duration in its header and a player finds it by playing to the end, so the page
@@ -102,7 +126,7 @@
 
       ipcRenderer.on('stop', () => {
         if (recorder !== null && recorder.state !== 'inactive') recorder.stop()
-        else ipcRenderer.send('over')
+        else ipcRenderer.send('over', { mimeType: '', bytes: new Uint8Array() })
       })
     </script>
   </body>

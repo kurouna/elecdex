@@ -3,12 +3,13 @@
  * scripts/demo-recorder.mjs, an Electron app of its own that captures the take's window with
  * Electron's own capture (desktopCapturer, getDisplayMedia, MediaRecorder) and writes a WebM.
  *
- * No screen recorder, no window to aim by hand, and the same video every run. The take still
+ * No screen recorder, no window to aim by hand, no ffmpeg, and the same video every run. The take still
  * waits out its `--lead` first, so the recording opens on a settled window; `--lead=2` is
  * plenty when nobody has to press anything.
  *
- * WebM (VP9) is what Chromium records. YouTube and most editors take it as it is; X wants MP4,
- * so convert there (`ffmpeg -i demo.webm -c:v libx264 -crf 18 -pix_fmt yuv420p demo.mp4`).
+ * The file is MP4 (H.264): Chromium records it itself, so a take is ready for X, YouTube or a
+ * slide without ffmpeg anywhere. A build without the codec falls back to WebM (VP9) and the
+ * name follows what was recorded.
  */
 import { spawn } from 'node:child_process'
 import { rmSync, writeFileSync } from 'node:fs'
@@ -23,20 +24,31 @@ const RECORDER = fileURLToPath(new URL('./demo-recorder.mjs', import.meta.url))
 export function recordingPath(name, given) {
   if (given !== undefined && given !== '') return path.resolve(given)
   const when = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)
-  return path.resolve('recordings', `${name}-${when}.webm`)
+  return path.resolve('recordings', `${name}-${when}.mp4`)
 }
 
 /**
  * Starts the recorder on the window called `title` and waits until it is recording. Answers
  * what stops it; stopping waits for the file to be closed and tells how big it is.
  */
-export async function startRecording({ out, title = 'elecdex', fps = 30, bitrate = 12_000_000 }) {
+export async function startRecording({
+  out,
+  title = 'elecdex',
+  source = '',
+  width = 0,
+  height = 0,
+  fps = 30,
+  bitrate = 12_000_000,
+}) {
   const child = spawn(
     require('electron'),
     [
       RECORDER,
       `--out=${out}`,
       `--title=${title}`,
+      `--handle=${source}`,
+      `--width=${width}`,
+      `--height=${height}`,
       `--fps=${fps}`,
       `--bitrate=${bitrate}`,
       '--max-seconds=900',

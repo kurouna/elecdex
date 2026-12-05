@@ -13,7 +13,7 @@
 // any kind, and the one hidden window that does capture (main/audio/capture-window.ts) is
 // the sound's. Nothing here is built into the app or reachable from it - the recorder is a
 // tool in scripts/, like the takes it records.
-import { createWriteStream, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, desktopCapturer, ipcMain, session } from 'electron'
@@ -23,11 +23,19 @@ const option = (name, fallback) => {
   return found === undefined ? fallback : found.slice(name.length + 3)
 }
 
-const out = path.resolve(option('out', 'recordings/demo.webm'))
+const out = path.resolve(option('out', 'recordings/demo.mp4'))
 const title = option('title', 'elecdex')
+// The window to record, said exactly: the middle field of the source id the app that opened
+// it gave (`BrowserWindow.getMediaSourceId()` - on Windows the window's handle). The field
+// after it counts sources within one process and is not the same here, so only the handle is
+// matched. Without it the title is, which another copy of the same app answers to as well.
+const handle = option('handle', '')
 const fps = Number(option('fps', '30'))
 const bitrate = Number(option('bitrate', '12000000'))
 const maxSeconds = Number(option('max-seconds', '600'))
+// The window's own pixels. Left to itself the capture is stretched to its limit (3840x2160).
+const width = Number(option('width', '0'))
+const height = Number(option('height', '0'))
 // Electron's main process is a GUI program on Windows and never sees its standard input, so
 // the word to stop comes as a file beside the recording (demo-record.mjs writes it).
 const stopFile = option('stop', `${out}.stop`)
@@ -36,10 +44,11 @@ const PAGE = fileURLToPath(new URL('./demo-recorder.html', import.meta.url))
 const PARTITION = 'elecdex-demo-recorder'
 
 const say = (text) => {
-  process.stdout.write(`${text}\n`)
+  process.stdout.write(`${text}
+`)
 }
 
-/** The window to record, by its title, waited for: the take opens it after we start. */
+/** The window to record, waited for: the take may still be opening it. */
 async function windowSource() {
   const until = Date.now() + 60_000
   for (;;) {
@@ -47,9 +56,14 @@ async function windowSource() {
       types: ['window'],
       thumbnailSize: { width: 0, height: 0 },
     })
-    const found = sources.find((source) => source.name === title)
+    const found =
+      handle === ''
+        ? sources.find((source) => source.name === title)
+        : sources.find((source) => source.id.startsWith(`window:${handle}:`))
     if (found !== undefined) return found
-    if (Date.now() > until) throw new Error(`no window called "${title}" after 60 s`)
+    if (Date.now() > until) {
+      throw new Error(`no window ${handle === '' ? `called "${title}"` : handle} after 60 s`)
+    }
     await new Promise((resolve) => setTimeout(resolve, 250))
   }
 }
@@ -57,21 +71,15 @@ async function windowSource() {
 async function record() {
   const source = await windowSource()
   mkdirSync(path.dirname(out), { recursive: true })
-  const file = createWriteStream(out)
-  let bytes = 0
-  let started = false
 
   // Capture is granted to this window alone, as the app grants it to its sound window: a
-  // session of our own, and a handler that hands back the one source we were asked for.
+  // session of our own, with the handlers that go with it.
   const ses = session.fromPartition(PARTITION)
   const allowed = new Set(['media', 'display-capture'])
   ses.setPermissionRequestHandler((_contents, permission, callback) =>
     callback(allowed.has(permission)),
   )
   ses.setPermissionCheckHandler((_contents, permission) => allowed.has(permission))
-  ses.setDisplayMediaRequestHandler((_request, callback) => callback({ video: source }), {
-    useSystemPicker: false,
-  })
 
   const win = new BrowserWindow({
     show: false,
@@ -87,28 +95,24 @@ async function record() {
   })
 
   const done = new Promise((resolve) => {
-    ipcMain.on('chunk', (_event, data) => {
-      bytes += data.byteLength
-      if (!started) {
-        started = true
-        say('recording')
-      }
-      file.write(Buffer.from(data))
+    ipcMain.on('going', (_event, { mimeType, width: w, height: h }) => {
+      say(`recording ${mimeType} ${w}x${h}`)
     })
-    ipcMain.on('over', () => {
-      file.end(() => {
-        say(`wrote ${out} ${bytes}`)
-        resolve()
-      })
+    ipcMain.on('over', (_event, { mimeType, bytes }) => {
+      // The name follows what was recorded: H.264 in MP4 where Chromium can, WebM where not.
+      const file = `${out.replace(/.(mp4|webm)$/i, '')}${mimeType.startsWith('video/mp4') ? '.mp4' : '.webm'}`
+      if (bytes.byteLength > 0) writeFileSync(file, Buffer.from(bytes))
+      say(`wrote ${file} ${bytes.byteLength}`)
+      resolve()
     })
     ipcMain.on('fault', (_event, message) => {
       say(`fault ${message}`)
-      file.end(() => resolve())
+      resolve()
     })
   })
 
   await win.loadFile(PAGE)
-  win.webContents.send('start', { fps, bitrate })
+  win.webContents.send('start', { sourceId: source.id, fps, bitrate, width, height })
 
   let stopping = false
   const stop = () => {
@@ -154,7 +158,7 @@ async function check(file) {
   say(
     `${path.basename(file)}: ${seconds.toFixed(1)} s, ${width}x${height}, ${frames.length} frames`,
   )
-  const dir = `${file.slice(0, -5)}-frames`
+  const dir = path.join(path.dirname(file), `${path.basename(file, path.extname(file))}-frames`)
   mkdirSync(dir, { recursive: true })
   for (const [i, frame] of frames.entries()) {
     const png = Buffer.from(frame.png.split(',')[1], 'base64')

@@ -15,22 +15,32 @@ npm run build
 npm run demo:sky -- --record --lead=2 --exit
 ```
 
-`recordings/<デモ名>-<日付>-<時刻>.webm` が書かれる（`--record=<ファイル>` で場所を指定）。録るのは
-Electron 自身（`desktopCapturer` → `getDisplayMedia` → `MediaRecorder`）で、**別の Electron アプリ**
-（scripts/demo-recorder.mjs）がテイクの窓を名前で見つけて捉える。elecdex 本体には何も足していない:
-ページはサンドボックスで画面を捉える手段を持たず、唯一捉える隠し窓（main/audio/capture-window.ts）は
-音のためのもの。録画は窓が出て落ち着いてから始まり、テイクが終わると止まるので、`--lead` は 2 秒で足りる。
+`recordings/<デモ名>-<日付>-<時刻>.mp4` が書かれる（`--record=<ファイル>` で場所を指定）。録るのは
+Electron 自身（`desktopCapturer` → `getUserMedia` → `MediaRecorder`）で、**別の Electron アプリ**
+（scripts/demo-recorder.mjs）がテイクの窓だけを捉える。elecdex 本体には何も足していない: ページは
+サンドボックスで画面を捉える手段を持たず、唯一捉える隠し窓（main/audio/capture-window.ts）は音のため
+のもの。録画は窓が出て落ち着いてから始まり、テイクが終わってから窓が閉じるので、`--lead` は 2 秒で足り、
+最後の 1 秒も残る。
+
+- **出力は MP4（H.264、30 fps、窓の実ピクセル）**。Chromium 自身が H.264 を書けるので **ffmpeg は要らない**。
+  コーデックの無いビルドでは WebM（VP9）になり、ファイル名もそれに合わせる。`MediaRecorder` の MP4 は
+  分割形式（fragmented MP4）なので、プレイヤーによってはシークが遅いことがある。
+- **窓は名前ではなくハンドルで指す**（テイクのアプリの `getMediaSourceId()` の真ん中の値）。同じ名前の
+  elecdex がほかに開いていても、映るのはテイクの窓だけ。
+- **大きさは窓の実ピクセルに固定する**（渡さないと取り込みの上限 3840×2160 まで引き伸ばされる。H.264 は
+  縦横とも偶数が要る）。
+- **マウスのポインターも映る**（デモでは見せたいもの）。録画中はほかの窓を前に出さないこと。
+- 録れたものは最後にまとめて 1 本のファイルとして書く（分割形式を避けるため）。途中で落ちたテイクの
+  録画は残らない。
 
 | オプション | 意味 |
 |---|---|
 | `--record` / `--record=<file>` | テイク自身が録る（既定は `recordings/` に日時の名前で） |
 | `--fps=30` | 録画のフレームレート |
 
-書き出しは WebM（VP9）。YouTube とたいていの編集ソフトはそのまま読む。X は MP4 なので変換する:
-`ffmpeg -i demo.webm -c:v libx264 -crf 18 -pix_fmt yuv420p demo.mp4`。
-
 録れたものを見るには `npx electron scripts/demo-recorder.mjs --check=<file>`: 長さ・大きさを言い、
-`<file>-frames/` に等間隔のコマを PNG で書く（プレイヤーを開かずに中身を確かめられる）。
+`<file>-frames/` に等間隔のコマを PNG で書く（プレイヤーを開かずに中身を確かめられる。分割形式の MP4 は
+`currentTime` でのシークが止まりやすいので、4 倍速で再生しながらコマを拾う）。
 
 **画面録画ソフトで録る**（別のソフトの画面も一緒に入れたいときなど）:
 

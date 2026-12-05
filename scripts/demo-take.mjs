@@ -394,8 +394,24 @@ export async function openTake({
     if (options.record === undefined) return
     const name = path.basename(process.argv[1] ?? 'demo', '.mjs').replace(/^demo-/, '')
     const file = recordingPath(name, options.record)
+    // The window said exactly, and its own pixels: another copy of elecdex would answer to
+    // the title, and a capture with no size is stretched to the limit (docs/demos.md 1).
+    const where = await app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.isVisible())
+      if (win === undefined) return { source: '', width: 0, height: 0 }
+      const [w, h] = win.getSize()
+      // `window:<handle>:<n>`: the handle is what another process can find it by.
+      return { source: win.getMediaSourceId().split(':')[1] ?? '', width: w, height: h }
+    })
+    const even = (n) => Math.max(2, Math.floor(n / 2) * 2)
     say(`recording to ${file}`)
-    recorder = await startRecording({ out: file, fps: options.fps })
+    recorder = await startRecording({
+      out: file,
+      fps: options.fps,
+      source: where.source,
+      width: even(where.width * (await page.evaluate(() => devicePixelRatio))),
+      height: even(where.height * (await page.evaluate(() => devicePixelRatio))),
+    })
   }
   const stopRecorder = async () => {
     if (recorder === null) return
