@@ -67,8 +67,26 @@ npm run test:packaged  # the packaged app from release/ started once over CDP (a
 npm run package:dir    # unpacked app in release/win-unpacked (or mac/linux equivalent)
 ```
 
-The asset generators (`gen:*`) and the demo recordings (`demo:*`) are listed, with what each makes,
-in [.claude/rules/scripts.md](.claude/rules/scripts.md).
+The asset generators (`gen:*`) and the demos (`demo:*`) are listed, with what each makes, in
+[.claude/rules/scripts.md](.claude/rules/scripts.md).
+
+**Demos and their videos** (docs/demos.md; Windows, `npm run build` first). A demo is a script
+that drives the built app with Playwright (scripts/demo-*.mjs, the shared stage in
+demo-take.mjs), so the same film comes out every time. Every one of them **records itself**:
+
+```bash
+npm run demo:sky -- --record --lead=2 --exit   # recordings/sky-<when>.mp4, 1600x900, H.264
+npx electron scripts/demo-recorder.mjs --check=<file>  # its length and size, frames as PNGs
+```
+
+The recording is Electron's own (`desktopCapturer` → `getUserMedia` → `MediaRecorder`) in an
+Electron app of its own (scripts/demo-recorder.mjs), so **no screen recorder and no ffmpeg**, and
+**nothing is added to the app**: elecdex's page is sandboxed with no capture, and its one hidden
+capture window is the sound's. Three things that are easy to get wrong, each measured: the window
+is taken by the handle in its source id (another copy answers to the title), the capture size is
+pinned to the window's own pixels and even (unpinned it stretches to 3840x2160, and H.264 wants
+even sides), and the file is written whole at the end (a chunk at a time makes a fragmented MP4).
+Check a new take with `--shots=<dir>` before recording it.
 
 Single tests: `npx vitest run tests/unit/<file>.test.ts`,
 `npx playwright test tests/e2e/<folder>/<file>.spec.ts -g "<name>"` (folders: app, workspace,
