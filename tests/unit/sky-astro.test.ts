@@ -5,6 +5,7 @@ import {
   altAzOf,
   altAzOfVector,
   compose,
+  eqToEcl,
   eqToGal,
   fromVector,
   galToEq,
@@ -14,6 +15,7 @@ import {
   julianDay,
   lstDegrees,
   minutesToRise,
+  obliquity,
   precessionMatrix,
   raDecOf,
   refraction,
@@ -297,5 +299,51 @@ describe('the whole turn to the horizon as one matrix', () => {
     const inOne = altAzOfVector(rotate(whole, star))
     expect(inOne.alt).toBeCloseTo(stepByStep.alt, 9)
     expect(inOne.az).toBeCloseTo(stepByStep.az, 9)
+  })
+})
+
+describe('the ecliptic frame', () => {
+  // The obliquity of 2000.0, which is what the J2000 ecliptic is tilted by.
+  const EPS = 23.4392911
+
+  it('puts the equinox at the origin and the solstice at ninety degrees', () => {
+    // The two points where the ecliptic crosses the equator, and the two it is furthest
+    // from it: the frame is pinned by them, and nothing else has to be looked up.
+    const equinox = eqToEcl(0, 0, EPS)
+    expect(Math.abs(equinox.lambda)).toBeLessThan(1e-9)
+    expect(Math.abs(equinox.beta)).toBeLessThan(1e-9)
+    const solstice = eqToEcl(90, EPS, EPS)
+    expect(solstice.lambda).toBeCloseTo(90, 6)
+    expect(Math.abs(solstice.beta)).toBeLessThan(1e-6)
+    const autumn = eqToEcl(180, 0, EPS)
+    expect(autumn.lambda).toBeCloseTo(180, 6)
+    expect(Math.abs(autumn.beta)).toBeLessThan(1e-9)
+  })
+
+  it('puts the north ecliptic pole at ninety degrees of latitude', () => {
+    // 18h, 66 deg 34 min: in Draco, a quarter of a turn from the equator's pole.
+    expect(eqToEcl(270, 90 - EPS, EPS).beta).toBeCloseTo(90, 6)
+    expect(eqToEcl(90, EPS - 90, EPS).beta).toBeCloseTo(-90, 6)
+  })
+
+  it('agrees with the library for a star well off the ecliptic', () => {
+    // Regulus, which sits a third of a degree from the ecliptic, and Sirius, which is
+    // forty degrees south of it: the signs and the quadrant are what this catches.
+    const regulus = eqToEcl(152.0929655, 11.9671946, EPS)
+    expect(regulus.lambda).toBeCloseTo(149.84, 1)
+    expect(regulus.beta).toBeCloseTo(0.46, 1)
+    const sirius = eqToEcl(101.287155, -16.716116, EPS)
+    expect(sirius.lambda).toBeCloseTo(104.07, 1)
+    expect(sirius.beta).toBeCloseTo(-39.61, 1)
+  })
+
+  it('leans the ecliptic over as the obliquity shrinks', () => {
+    // The obliquity is one of this frame's two numbers, so it is passed in rather than
+    // taken from a date: the chart draws the ecliptic OF DATE, and the card must use the
+    // same tilt as the line it is drawn beside.
+    expect(obliquity(new Date('2026-11-29T00:00:00Z'))).toBeCloseTo(23.436, 2)
+    expect(obliquity(new Date('2126-11-29T00:00:00Z'))).toBeLessThan(
+      obliquity(new Date('2026-11-29T00:00:00Z')),
+    )
   })
 })

@@ -137,7 +137,7 @@ async function open() {
 
 async function cardOnCapella() {
   await caption(
-    'Rest the pointer on something: both coordinate systems, the airmass, the next transit',
+    'Rest the pointer on something: all four coordinate systems, the airmass, the next transit',
   )
   const place = await at(CAPELLA)
   await page.mouse.move(place.x, place.y, { steps: 24 })

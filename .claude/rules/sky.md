@@ -54,6 +54,17 @@ the files above is read or edited.
   - What the pane keeps between frames is keyed by **everything it depends on** - the thing, the
     place, the height and REFRACTION (`curveKey`, `factsKey`, the frame's own key) - or a pinned
     card shows one observer's figures over another's picture.
+- **A card carries all four frames, and no name that does not exist** (§8): `EQ (DATE)`,
+  `EQ (J2000)`, `ECL (DATE)` and `GAL (l, b)`. The ecliptic is of DATE, like the line the
+  chart draws - a J2000 longitude beside it is 0.37° from the line through the object. The
+  heading is a proper name, a Bayer or Flamsteed letter, a HIP number, or `STAR`: fifty of the
+  catalogue's stars carry no HIP number and the heading used to read `HIP 0`. The constellation
+  comes with the name, so an unnamed star's is looked up from its place (`eph.constellation`,
+  the same 1930 boundaries the `con` field holds), and the subtitle never repeats the heading.
+- **The key a kept frame is found by is written once** (`frameKey`, frame.ts): it names every
+  argument of `makeFrame`, and it is not spelled out again where it is used. Two copies of it
+  lived in the page, and a frame reused across a moment, an observer or an atmosphere it was
+  not built for puts the wrong figures beside the right picture.
 - **A held card never follows the pointer** (SkyWidget's `anchor`): it hangs beside the thing
   it is about, and where that is not on the chart - turned away from, or under the horizon -
   it parks in the chart's corner and says so. The pointer is the anchor for a HOVERED card

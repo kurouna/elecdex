@@ -325,3 +325,27 @@ describe('the searches at the edges', () => {
     expect(refracted.alt - airless.alt).toBeLessThan(0.05)
   })
 })
+
+describe('which constellation a place is in', () => {
+  const sky = wrap(Astronomy)
+
+  it('answers with the IAU abbreviation the catalogue uses', () => {
+    // The 1930 boundaries, which is what the catalogue's own `con` field holds: a star
+    // without a name is told its constellation this way, so the two must agree in form.
+    expect(sky.constellation(101.287155, -16.716116)).toBe('CMa')
+    expect(sky.constellation(79.172328, 45.997991)).toBe('Aur')
+    // Both poles, where the boundaries converge: the catalogue has stars there.
+    expect(sky.constellation(0, 89.9)).toBe('UMi')
+    expect(sky.constellation(0, -89.9)).toBe('Oct')
+  })
+
+  it('takes right ascension in degrees, as everything else here does', () => {
+    // The library's own call wants hours. Handing it degrees puts every answer in the
+    // wrong constellation, and the only thing that catches it is a star near 0h.
+    // One hour of right ascension on the equator: Cetus. Read as an hour count instead,
+    // fifteen of them land in Virgo - so either mistake shows here.
+    expect(sky.constellation(15, 0)).toBe('Cet')
+    expect(sky.constellation(225, 0)).toBe('Vir')
+    expect(sky.constellation(0, 0)).toBe('Psc')
+  })
+})

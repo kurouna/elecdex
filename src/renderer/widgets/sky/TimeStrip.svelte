@@ -109,7 +109,7 @@ const open = (): void => {
       DEC {reading.dec.toFixed(1)}°
     {/if}
   </span>
-  <span class="clocks">LST {siderealClock(lst)} · JD {julian.toFixed(3)}</span>
+  <span class="clocks">LST {siderealClock(lst)} · JD (UTC) {julian.toFixed(3)}</span>
 
   {#if typing}
     <!-- Any date at all: the observing night next month, or an eclipse years out. The field

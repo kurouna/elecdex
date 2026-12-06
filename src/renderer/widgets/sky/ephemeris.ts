@@ -91,6 +91,12 @@ export interface Ephemeris {
    */
   solarLongitude(at: Date): number
   /**
+   * Which constellation a J2000 place falls in, as the IAU abbreviation the catalogue's own
+   * `con` field holds ('CMa', 'Aur'). The boundaries are the 1930 ones, drawn on the equator
+   * of 1875, which is what every catalogue means by a constellation.
+   */
+  constellation(raDeg: number, decDeg: number): string
+  /**
    * The next rising or setting within two days of `at`, or null when the body does not do it
    * in that time (a polar day or night; nothing else). Two days, not one: successive
    * moonrises are about 24 h 50 m apart, so a one-day search calls a normal night at a middle
@@ -197,6 +203,10 @@ export function wrap(A: typeof Astronomy): Ephemeris {
     },
 
     siderealDegrees: (at) => A.SiderealTime(at) * 15,
+
+    // The library wants hours of right ascension here and degrees everywhere else; this pane
+    // speaks degrees throughout (astro.ts), so the conversion belongs on this side of the wall.
+    constellation: (raDeg, decDeg) => A.Constellation(raDeg / 15, decDeg).symbol,
 
     solarLongitude(at) {
       // Not SunPosition().elon: that is the longitude on the equinox OF DATE, and the showers'

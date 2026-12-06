@@ -68,6 +68,19 @@ export interface SkyFrame {
  * of date and the Earth's velocity come from it, so the stars sit in the frame the planets
  * are already in.
  */
+/**
+ * What a frame is made of, as one string: the moment, the place and the air. A frame costs
+ * about five milliseconds of ephemeris, so the page keeps the last one and reuses it while
+ * this is unchanged - and it must name EVERY argument of `makeFrame`, or a drag gets the
+ * figures of another moment, another observer or another atmosphere.
+ *
+ * It lives here rather than where it is used because it was written out twice in the page,
+ * and two copies of a key are two chances to leave one of them behind.
+ */
+export function frameKey(at: Date, place: Place, refract: boolean): string {
+  return `${at.getTime()}|${place.lat}|${place.lon}|${place.heightM}|${refract}`
+}
+
 export function makeFrame(eph: Ephemeris, at: Date, place: Place, refract: boolean): SkyFrame {
   const toDate: Mat3 = eph.equinoxOfDate(at)
   // Folded into 0..360: an hour angle only cares about the difference, but the strip prints

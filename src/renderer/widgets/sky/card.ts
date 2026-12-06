@@ -2,9 +2,11 @@ import { hourMinute } from '../common/observer.js'
 import type { SkyData } from './assets.js'
 import {
   airmass,
+  eqToEcl,
   eqToGal,
   fromVector,
   norm360,
+  obliquity,
   type RaDec,
   separation,
   type Vec3,
@@ -43,6 +45,17 @@ export interface CardContent {
 }
 
 const pad = (n: number, width = 2): string => Math.floor(n).toString().padStart(width, '0')
+
+/**
+ * The ecliptic row, taken from the place ON THE EQUATOR OF DATE with the obliquity of the
+ * same date: the chart draws the ecliptic of date, so a card beside it that gave J2000
+ * longitudes would disagree with the line through the object by the 0.37 degrees the two
+ * equinoxes are apart in 2026 (the same trap as the frames themselves, docs/sky.md 17.23).
+ */
+function eclipticRow(at: Date, ofDate: RaDec): CardRow {
+  const ecl = eqToEcl(ofDate.ra, ofDate.dec, obliquity(at))
+  return { label: 'ECL (DATE)', value: `${ecl.lambda.toFixed(2)}° ${ecl.beta.toFixed(2)}°` }
+}
 
 /** Right ascension as an astronomer writes it. */
 export function hms(degrees: number): string {
@@ -188,9 +201,18 @@ function starCard(
   const transit = nextTransit(frame, ofDate.ra, ofDate.dec)
   const hip = stars.hip[index] ?? 0
   const bayer = name === undefined ? '' : designation(name.bf)
+  // Fifty of the catalogue's stars carry no HIP number, and thirty-three of those no name or
+  // Bayer letter either: the heading used to read "HIP 0", an entry in no catalogue anywhere.
+  const number = hip > 0 ? `HIP ${hip}` : ''
+  const title = name?.proper !== undefined && name.proper !== '' ? name.proper : bayer || number
+  // The constellation comes with the name in the catalogue, so an unnamed star has none;
+  // the 1930 boundaries answer from the position, which is what the field itself holds.
+  const con = name?.con ?? eph.constellation(ra, dec)
   return {
-    title: name?.proper !== undefined && name.proper !== '' ? name.proper : bayer || `HIP ${hip}`,
-    subtitle: [bayer, name?.con, hip > 0 ? `HIP ${hip}` : ''].filter((s) => s).join(' · '),
+    title: title === '' ? 'STAR' : title,
+    // Never the heading again underneath it: with a HIP number and nothing else, the number
+    // was both lines.
+    subtitle: [bayer, con, number].filter((s) => s !== '' && s !== title).join(' · '),
     rows: [
       {
         label: 'MAG · B−V',
@@ -199,6 +221,7 @@ function starCard(
       ...placeRows(frame, here.alt, here.az),
       { label: 'EQ (DATE)', value: `${hms(ofDate.ra)} ${dms(ofDate.dec)}` },
       { label: 'EQ (J2000)', value: `${hms(ra)} ${dms(dec)}` },
+      eclipticRow(frame.at, ofDate),
       { label: 'GAL (l, b)', value: `${gal.l.toFixed(2)}° ${gal.b.toFixed(2)}°` },
       { label: 'HA', value: hourAngleText(frame.lst - ofDate.ra) },
       {
@@ -262,6 +285,7 @@ function dsoCard(
       // alone (docs/sky.md section 17.23).
       { label: 'EQ (DATE)', value: `${hms(ofDate.ra)} ${dms(ofDate.dec)}` },
       { label: 'EQ (J2000)', value: `${hms(dso.ra)} ${dms(dso.dec)}` },
+      eclipticRow(frame.at, ofDate),
       { label: 'GAL (l, b)', value: `${gal.l.toFixed(2)}° ${gal.b.toFixed(2)}°` },
       { label: 'HA', value: hourAngleText(frame.lst - ofDate.ra) },
       {
@@ -297,6 +321,9 @@ function bodyCard(
     // Topocentric and of date, which for the Moon is a degree away from the geocentric
     // place an almanac prints.
     { label: 'EQ (DATE)', value: `${hms(place.ra)} ${dms(place.dec)}` },
+    // The frame the planets' positions are published in: the Sun's latitude here is zero to
+    // the arcsecond, which is the whole of the check on it.
+    eclipticRow(frame.at, { ra: place.ra, dec: place.dec }),
     {
       label: 'TRANSIT',
       value: `${clock(transit.at, zone, frame.at)} · ${transit.alt.toFixed(1)}°`,

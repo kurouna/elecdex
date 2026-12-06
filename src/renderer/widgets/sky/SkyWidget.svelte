@@ -33,7 +33,7 @@ import { apart, type CardContent, cardFor } from './card.ts'
 import { starVectors } from './catalogue.ts'
 import { credit, drawSky, type Shown } from './draw.ts'
 import { type BodyName, type Ephemeris, ephemeris, PLANETS, type Place } from './ephemeris.ts'
-import { makeFrame } from './frame.ts'
+import { frameKey, makeFrame } from './frame.ts'
 import type { GridKind } from './grids.ts'
 import { eclipses, localDay, moonName, type PanelFacts, panelFacts } from './night.ts'
 import {
@@ -303,9 +303,9 @@ function draw(): void {
   // The frame holds the Sun, the Moon and the planets, which cost about five milliseconds
   // of ephemeris between them. Only the moment and the place change them - not the way the
   // view is turned - so a drag or the magnitude slider reuses the one already built.
-  const frameKey = `${at.getTime()}|${place.lat}|${place.lon}|${place.heightM}|${refract}`
+  const wanted = frameKey(at, place, refract)
   const frame =
-    lastFrame !== null && frameFor === frameKey ? lastFrame : makeFrame(library, at, place, refract)
+    lastFrame !== null && frameFor === wanted ? lastFrame : makeFrame(library, at, place, refract)
   // Proper motion is three arcminutes in a quarter of a century: the catalogue's vectors are
   // made once and again only when the date has moved a year, never in a frame.
   const year = at.getUTCFullYear()
@@ -356,7 +356,7 @@ function draw(): void {
   // Kept only now that the drawing has got through: set before it, a throw would leave the
   // next frame reading a cache that was never filled.
   lastFrame = frame
-  frameFor = frameKey
+  frameFor = wanted
   sunAlt = frame.body('Sun').alt
 }
 
@@ -1130,7 +1130,7 @@ function frameNow(): ReturnType<typeof makeFrame> | null {
   const library = eph
   if (library === null) return null
   const at = new Date(moment())
-  const key = `${at.getTime()}|${place.lat}|${place.lon}|${place.heightM}|${refract}`
+  const key = frameKey(at, place, refract)
   return lastFrame !== null && frameFor === key ? lastFrame : makeFrame(library, at, place, refract)
 }
 

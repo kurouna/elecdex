@@ -1,4 +1,4 @@
-import { crossing, galToEq, norm360 } from './astro.js'
+import { crossing, galToEq, norm360, obliquity } from './astro.js'
 import type { SkyFrame } from './frame.js'
 import { HORIZON_FLOOR, type Projected, project, projectWide, type SkyView } from './projection.js'
 
@@ -19,12 +19,6 @@ export type GridKind = 'horizon' | 'equatorial' | 'off'
 export type Path = Projected[]
 
 const STEP = 2
-
-/** The obliquity of the ecliptic at a date, in degrees (IAU 1976, enough for a line). */
-export function obliquity(at: Date): number {
-  const t = (at.getTime() / 86_400_000 + 2440587.5 - 2451545.0) / 36525
-  return 23.439291 - 0.0130042 * t - 1.64e-7 * t * t
-}
 
 /**
  * A great or small circle, walked in two-degree steps and cut at the horizon.

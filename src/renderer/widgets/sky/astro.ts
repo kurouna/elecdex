@@ -184,6 +184,42 @@ export function eqToGal(raDeg: number, decDeg: number): Galactic {
   return { l: norm360(l), b: b * DEG }
 }
 
+export interface Ecliptic {
+  /** Ecliptic longitude, degrees, counted from the equinox along the Sun's road. */
+  lambda: number
+  /** Ecliptic latitude, degrees. */
+  beta: number
+}
+
+/**
+ * The obliquity of the ecliptic at a date, in degrees (IAU 1976, enough for a line and for a
+ * card: it is right to a tenth of an arcsecond over the centuries this pane draws).
+ */
+export function obliquity(at: Date): number {
+  const t = (at.getTime() / 86_400_000 + 2440587.5 - 2451545.0) / 36525
+  return 23.439291 - 0.0130042 * t - 1.64e-7 * t * t
+}
+
+/**
+ * Equatorial to ecliptic, with the tilt passed in rather than taken from a date: the two
+ * frames differ by the obliquity alone, and the caller is the one that knows WHICH equator
+ * it holds. Of date for the chart and the cards, so that the figures agree with the ecliptic
+ * line drawn through them; the J2000 obliquity for anything on the J2000 equator.
+ *
+ * Longitude is where a planet's position is published (the almanacs' lambda), and latitude is
+ * how far off the ecliptic it is - under a degree for every planet but Mercury and Venus.
+ */
+export function eqToEcl(raDeg: number, decDeg: number, obliquityDeg: number): Ecliptic {
+  const ra = raDeg * RAD
+  const dec = decDeg * RAD
+  const e = obliquityDeg * RAD
+  const sd = Math.sin(dec)
+  const cd = Math.cos(dec)
+  const beta = Math.asin(clamp(sd * Math.cos(e) - cd * Math.sin(e) * Math.sin(ra), -1, 1))
+  const lambda = Math.atan2(sd * Math.sin(e) + cd * Math.cos(e) * Math.sin(ra), cd * Math.cos(ra))
+  return { lambda: norm360(lambda * DEG), beta: beta * DEG }
+}
+
 /** Galactic back to equatorial J2000: the galactic equator is drawn from it. */
 export function galToEq(l: number, b: number): RaDec {
   const pole = GAL_POLE_DEC * RAD

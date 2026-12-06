@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { norm360, refraction, separation } from '../../src/renderer/widgets/sky/astro.js'
 import type { Place } from '../../src/renderer/widgets/sky/ephemeris.js'
 import { wrap } from '../../src/renderer/widgets/sky/ephemeris.js'
-import { makeFrame } from '../../src/renderer/widgets/sky/frame.js'
-import { equatorialGrid, meridian, obliquity } from '../../src/renderer/widgets/sky/grids.js'
+import { frameKey, makeFrame } from '../../src/renderer/widgets/sky/frame.js'
+import { equatorialGrid, meridian } from '../../src/renderer/widgets/sky/grids.js'
 import type { SkyView } from '../../src/renderer/widgets/sky/projection.js'
 
 /**
@@ -146,12 +146,28 @@ describe('the lines the chart draws itself', () => {
     expect(grid.labels.some((l) => l.text === '0h')).toBe(true)
     expect(grid.labels.some((l) => l.text === '+30°' || l.text === '-30°')).toBe(true)
   })
+})
 
-  it('knows the slant of the ecliptic', () => {
-    // 23.44 degrees now, falling by about 47 arcseconds a century.
-    expect(obliquity(new Date('2026-11-29T00:00:00Z'))).toBeCloseTo(23.436, 2)
-    expect(obliquity(new Date('2126-11-29T00:00:00Z'))).toBeLessThan(
-      obliquity(new Date('2026-11-29T00:00:00Z')),
-    )
+describe('the key a kept frame is found by', () => {
+  const at = new Date('2026-11-29T12:00:00Z')
+
+  it('changes when any argument of makeFrame does', () => {
+    // The page keeps the last frame and reuses it while the key is the same. Leave one
+    // argument out of the key and a drag redraws with the figures of another moment,
+    // another observer or another atmosphere - the one the frame happened to be built for.
+    const base = frameKey(at, TOKYO, true)
+    const others = [
+      frameKey(new Date(at.getTime() + 1000), TOKYO, true),
+      frameKey(at, { ...TOKYO, lat: TOKYO.lat + 0.01 }, true),
+      frameKey(at, { ...TOKYO, lon: TOKYO.lon + 0.01 }, true),
+      frameKey(at, { ...TOKYO, heightM: 4205 }, true),
+      frameKey(at, TOKYO, false),
+    ]
+    for (const other of others) expect(other).not.toBe(base)
+    expect(new Set(others).size).toBe(others.length)
+  })
+
+  it('is the same key for the same frame', () => {
+    expect(frameKey(at, { ...TOKYO }, true)).toBe(frameKey(new Date(at.getTime()), TOKYO, true))
   })
 })

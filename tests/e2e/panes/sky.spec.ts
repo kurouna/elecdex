@@ -632,6 +632,9 @@ test.describe('the panel beside the chart', () => {
       await expect.poll(() => inked(page), { timeout: 20_000 }).toBeGreaterThan(0.02)
       const strip = page.getByTestId('sky-time')
       const shown = async () => (await strip.getByTestId('sky-when').textContent()) ?? ''
+      // Every figure on the strip says which frame it is in: the Julian day is counted
+      // from a UTC clock, and a bare `JD` could be any of three (docs/sky.md section 8).
+      await expect(strip).toContainText('JD (UTC)')
       const before = await shown()
       await strip.getByRole('button', { name: '+1d' }).click()
       await expect.poll(shown).not.toBe(before)

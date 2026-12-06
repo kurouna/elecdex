@@ -189,3 +189,131 @@ describe('the angles a card prints', () => {
     expect(hourAngleText(14.99)).toBe('+01h 00m')
   })
 })
+
+describe('a star the catalogue has no name for', () => {
+  const frame = makeFrame(sky, new Date('2026-11-29T12:00:00Z'), TOKYO, true)
+  // Capella's place, used for three stars that differ only in what is known about them:
+  // the fiftieth of the catalogue's stars carries no HIP number, and thirty-three of those
+  // carry no name or Bayer letter either.
+  const CAPELLA = { ra: 79.172328, dec: 45.997991 }
+
+  const catalogue = (hip: number) =>
+    ({
+      stars: {
+        count: 1,
+        ra: new Float32Array([(CAPELLA.ra * Math.PI) / 180]),
+        dec: new Float32Array([(CAPELLA.dec * Math.PI) / 180]),
+        mag: new Float32Array([6.21]),
+        bv: new Float32Array([0.45]),
+        hip: new Int32Array([hip]),
+        pmRa: new Float32Array([0]),
+        pmDec: new Float32Array([0]),
+      },
+      names: [],
+      figures: [],
+      constellations: [],
+      milkyWay: [],
+      dsos: [],
+    }) as unknown as Parameters<typeof cardFor>[3]
+
+  const vectors = new Float64Array([
+    Math.cos((CAPELLA.dec * Math.PI) / 180) * Math.cos((CAPELLA.ra * Math.PI) / 180),
+    Math.cos((CAPELLA.dec * Math.PI) / 180) * Math.sin((CAPELLA.ra * Math.PI) / 180),
+    Math.sin((CAPELLA.dec * Math.PI) / 180),
+  ])
+
+  const cardOf = (hip: number) =>
+    cardFor({ kind: 'star', index: 0 }, frame, sky, catalogue(hip), 'Asia/Tokyo', vectors)
+
+  it('is never headed "HIP 0"', () => {
+    // The fallback used to be the HIP number whatever it was, and a star without one was
+    // headed with a catalogue entry that does not exist.
+    const card = cardOf(0)
+    expect(card?.title).not.toBe('HIP 0')
+    expect(card?.subtitle).not.toContain('HIP 0')
+  })
+
+  it('says which constellation it is in, worked out from where it is', () => {
+    // The constellation comes with the name in the catalogue, and these stars have no
+    // name - so it is looked up from the position, by the same 1930 boundaries.
+    expect(cardOf(0)?.subtitle).toContain('Aur')
+    expect(cardOf(24608)?.subtitle).toContain('Aur')
+  })
+
+  it('never says the same thing twice', () => {
+    // With a HIP number and nothing else, the number was both the heading and the whole
+    // subtitle under it.
+    const card = cardOf(24608)
+    expect(card?.title).toBe('HIP 24608')
+    expect(card?.subtitle.split(' · ')).not.toContain('HIP 24608')
+  })
+})
+
+describe('the ecliptic on a card', () => {
+  const frame = makeFrame(sky, new Date('2026-11-29T12:00:00Z'), TOKYO, true)
+  const data = {
+    stars: {
+      count: 0,
+      ra: new Float32Array(),
+      dec: new Float32Array(),
+      mag: new Float32Array(),
+      bv: new Float32Array(),
+      hip: new Int32Array(),
+      pmRa: new Float32Array(),
+      pmDec: new Float32Array(),
+    },
+    names: [],
+    figures: [],
+    constellations: [],
+    milkyWay: [],
+    dsos: [
+      {
+        ra: 10.6847,
+        dec: 41.269,
+        mag: 3.4,
+        type: 's',
+        major: 190,
+        minor: 60,
+        name: 'M31',
+        common: 'Andromeda Galaxy',
+      },
+    ],
+  } as unknown as Parameters<typeof cardFor>[3]
+
+  it('puts the Sun on the ecliptic, where it is by definition', () => {
+    // The strongest check there is on the frame: the Sun's ecliptic latitude is zero to
+    // within an arcsecond, and the card's own numbers have to show it.
+    const card = cardFor(
+      { kind: 'body', name: 'Sun' },
+      frame,
+      sky,
+      data,
+      'Asia/Tokyo',
+      new Float64Array(),
+    )
+    const row = card?.rows.find((one) => one.label === 'ECL (DATE)')?.value ?? ''
+    const beta = Number(/(-?[\d.]+)°\s*$/.exec(row)?.[1] ?? '9')
+    expect(Math.abs(beta)).toBeLessThan(0.01)
+    // Late November: the Sun is in the last third of the ecliptic's third quarter.
+    const lambda = Number(/^([\d.]+)°/.exec(row)?.[1] ?? '0')
+    expect(lambda).toBeGreaterThan(240)
+    expect(lambda).toBeLessThan(255)
+  })
+
+  it('carries the ecliptic for a deep sky object too', () => {
+    // M31 is 33 degrees north of the ecliptic: the coordinate systems section 4.7 promises
+    // to relate are the horizon, the equator, the ecliptic and the galaxy - all four.
+    const card = cardFor(
+      { kind: 'dso', index: 0 },
+      frame,
+      sky,
+      data,
+      'Asia/Tokyo',
+      new Float64Array(),
+    )
+    const labels = (card?.rows ?? []).map((row) => row.label)
+    expect(labels).toContain('ECL (DATE)')
+    const row = card?.rows.find((one) => one.label === 'ECL (DATE)')?.value ?? ''
+    expect(Number(/(-?[\d.]+)°\s*$/.exec(row)?.[1] ?? '0')).toBeCloseTo(33.3, 0)
+  })
+})
