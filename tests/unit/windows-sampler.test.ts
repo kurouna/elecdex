@@ -187,25 +187,36 @@ describe('toNetInterface', () => {
 describe('toBattery', () => {
   it('reports a charging laptop', () => {
     // BatteryChargeStatus High (1) | Charging (8)
-    expect(toBattery({ pct: 0.99, line: 'Online', status: 9 })).toEqual({
+    expect(toBattery({ pct: 0.99, line: 'Online', status: 9, left: -1 })).toEqual({
       hasBattery: true,
       percent: 99,
       isCharging: true,
       acConnected: true,
+      remainingSeconds: null,
     })
   })
 
   it('reports a desktop on mains', () => {
-    expect(toBattery({ pct: 2.55, line: 'Online', status: 128 })).toEqual({
+    expect(toBattery({ pct: 2.55, line: 'Online', status: 128, left: -1 })).toEqual({
       hasBattery: false,
       percent: null,
       isCharging: false,
       acConnected: true,
+      remainingSeconds: null,
     })
   })
 
   it('does not invent a percentage when Windows does not know', () => {
-    expect(toBattery({ pct: 2.55, line: 'Unknown', status: 255 }).percent).toBeNull()
+    expect(toBattery({ pct: 2.55, line: 'Unknown', status: 255, left: -1 }).percent).toBeNull()
+  })
+
+  it('gives the time left on battery, and none while Windows does not know', () => {
+    expect(
+      toBattery({ pct: 0.72, line: 'Offline', status: 0, left: 11_400 }).remainingSeconds,
+    ).toBe(11_400)
+    expect(
+      toBattery({ pct: 0.72, line: 'Offline', status: 0, left: -1 }).remainingSeconds,
+    ).toBeNull()
   })
 })
 
@@ -233,10 +244,10 @@ describe('parseSamplerLine: other readings', () => {
     expect(parseSamplerLine('{"t":"ping","data":{"ms":6}}')).toEqual({ kind: 'ping', ms: 6 })
     expect(parseSamplerLine('{"t":"ping","data":{"ms":null}}')).toEqual({ kind: 'ping', ms: null })
     expect(
-      parseSamplerLine('{"t":"power","data":{"pct":0.5,"line":"Offline","status":2}}'),
+      parseSamplerLine('{"t":"power","data":{"pct":0.5,"line":"Offline","status":2,"left":7200}}'),
     ).toEqual({
       kind: 'power',
-      data: { pct: 0.5, line: 'Offline', status: 2 },
+      data: { pct: 0.5, line: 'Offline', status: 2, left: 7200 },
     })
     expect(parseSamplerLine('{"t":"swap","data":{"totalMb":1024,"usedMb":138}}')).toEqual({
       kind: 'swap',

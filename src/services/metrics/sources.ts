@@ -26,6 +26,7 @@ import type {
 } from '@shared/metrics'
 import { lostAfter } from '@shared/metrics'
 import si from 'systeminformation'
+import { batteryStub, readBatteryReport, stubBattery } from './battery-report/index.js'
 import { type DiskCounters, diskIoBetween, parseDiskstats, posixVolumes } from './disks.js'
 import { readEthernet } from './ethernet/index.js'
 import { summarizeConnections } from './geoip.js'
@@ -203,15 +204,27 @@ async function osUptime(): Promise<OsUptime> {
 }
 
 async function battery(): Promise<Battery> {
+  if (batteryStub !== null) return stubBattery(batteryStub)
   if (windowsSampler) return windowsSampler.battery()
   const b = await si.battery()
+  const minutes = numOrNull(b.timeRemaining)
   return {
     hasBattery: b.hasBattery === true,
     percent: b.hasBattery ? numOrNull(b.percent) : null,
     isCharging: b.isCharging === true,
     acConnected: b.acConnected === true,
+    // systeminformation gives minutes, and -1 or nothing when it does not know.
+    remainingSeconds:
+      b.hasBattery && !b.acConnected && minutes !== null && minutes > 0 ? minutes * 60 : null,
   }
 }
+
+/**
+ * The BATTERY pane's record (battery-report/): every ten minutes while the pane is
+ * seen. powercfg takes about half a second, so a tab switched back and forth within
+ * the interval is answered from the broker, not read again (scheduler.ts).
+ */
+const batteryReport = () => readBatteryReport(battery)
 
 async function hardwareSystem(): Promise<HardwareSystem> {
   const [system, chassis] = await Promise.all([si.system(), si.chassis()])
@@ -352,6 +365,7 @@ export const SOURCES: Record<MetricSourceId, SourceDefinition> = {
   'os.info': { once: true, collect: osInfo },
   'os.uptime': { intervalMs: 5000, collect: osUptime },
   'power.battery': { intervalMs: 30_000, collect: battery },
+  'power.report': { intervalMs: 600_000, collect: batteryReport },
   'hardware.system': { once: true, collect: hardwareSystem },
   'net.interface': { intervalMs: byPlatform(5000, 30_000), collect: netInterface },
   'net.throughput': { intervalMs: 1000, collect: netThroughput },

@@ -111,6 +111,8 @@ export interface RawPower {
   line: string
   /** BatteryChargeStatus flags: 8 = charging, 128 = no system battery, 255 = unknown. */
   status: number
+  /** BatteryLifeRemaining: seconds left on battery, -1 on AC or while Windows does not know. */
+  left: number
 }
 
 export interface RawSwap {
@@ -301,6 +303,7 @@ export function toBattery(power: RawPower): Battery {
     percent,
     isCharging: hasBattery && (power.status & CHARGING) !== 0,
     acConnected: power.line === 'Online',
+    remainingSeconds: hasBattery && power.left > 0 ? power.left : null,
   }
 }
 
@@ -385,7 +388,12 @@ export function parseSamplerLine(line: string): SamplerLine | null {
       return isRecord(data)
         ? {
             kind: 'power',
-            data: { pct: finite(data.pct), line: str(data.line), status: finite(data.status) },
+            data: {
+              pct: finite(data.pct),
+              line: str(data.line),
+              status: finite(data.status),
+              left: finite(data.left),
+            },
           }
         : null
     case 'swap':
@@ -747,7 +755,7 @@ ${probeStep(pingHost)}
 
   if (Due 'power' 30) {
     $ps = [System.Windows.Forms.SystemInformation]::PowerStatus
-    Emit 'power' @{ pct = $ps.BatteryLifePercent; line = $ps.PowerLineStatus.ToString(); status = [int]$ps.BatteryChargeStatus }
+    Emit 'power' @{ pct = $ps.BatteryLifePercent; line = $ps.PowerLineStatus.ToString(); status = [int]$ps.BatteryChargeStatus; left = $ps.BatteryLifeRemaining }
   }
 
   if (Due 'swap' 30) {

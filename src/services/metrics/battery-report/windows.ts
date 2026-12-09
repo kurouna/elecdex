@@ -1,0 +1,48 @@
+import { execFile } from 'node:child_process'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { type BatteryReport, REPORT_DAYS, type ReportFailure } from '@shared/battery'
+import { parseWindowsReport } from './parse-windows.js'
+
+/**
+ * Windows: `powercfg /batteryreport /xml` into a folder of our own, read and removed
+ * (docs/battery.md §3.1). Measured from the collector's execFile on an i5-1335U:
+ * 460-640 ms wall, 5-12 ms in the synchronous spawn, 16-47 ms of CPU; the file is
+ * about 130 kB for 14 days. Every ten minutes while the pane is seen, it is nothing.
+ */
+
+const TIMEOUT_MS = 15_000
+
+function runPowercfg(out: string): Promise<ReportFailure | null> {
+  return new Promise((resolve) => {
+    execFile(
+      'powercfg.exe',
+      ['/batteryreport', '/xml', '/duration', String(REPORT_DAYS), '/output', out],
+      { windowsHide: true, timeout: TIMEOUT_MS },
+      (error) => {
+        if (error === null) resolve(null)
+        else resolve(error.killed ? 'timeout' : 'exit')
+      },
+    )
+  })
+}
+
+export async function readWindowsReport(): Promise<BatteryReport> {
+  const dir = await mkdtemp(path.join(tmpdir(), 'elecdex-battery-'))
+  try {
+    const out = path.join(dir, 'report.xml')
+    const failed = await runPowercfg(out)
+    if (failed !== null) return { kind: 'failed', reason: failed }
+    let xml: string
+    try {
+      xml = await readFile(out, 'utf8')
+    } catch {
+      return { kind: 'failed', reason: 'no-file' }
+    }
+    return (await parseWindowsReport(xml)) ?? { kind: 'failed', reason: 'parse' }
+  } finally {
+    // The report records when the machine was used: it does not stay on the disk.
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined)
+  }
+}

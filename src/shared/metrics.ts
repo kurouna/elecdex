@@ -1,3 +1,4 @@
+import type { BatteryReport } from './battery.js'
 import type { NetEthernet } from './ethernet/index.js'
 import type { NetWifi, NetWifiEvents } from './wifi/index.js'
 
@@ -94,6 +95,8 @@ export interface Battery {
   percent: number | null
   isCharging: boolean
   acConnected: boolean
+  /** The OS's estimate of the seconds left on battery; null on AC, or while it does not know. */
+  remainingSeconds: number | null
 }
 
 export interface HardwareSystem {
@@ -319,6 +322,7 @@ export interface MetricSamples {
   'os.info': OsInfo
   'os.uptime': OsUptime
   'power.battery': Battery
+  'power.report': BatteryReport
   'hardware.system': HardwareSystem
   'net.interface': NetInterface
   'net.throughput': NetThroughput
@@ -347,6 +351,7 @@ export const METRIC_SOURCE_IDS = [
   'os.info',
   'os.uptime',
   'power.battery',
+  'power.report',
   'hardware.system',
   'net.interface',
   'net.throughput',
@@ -371,6 +376,9 @@ export const PRIVATE_METRIC_SOURCE_IDS = [
   'net.wifi.events',
   // The wired adapter's addresses and what carries the way out: kept private, as Wi-Fi's.
   'net.ethernet',
+  // When the machine was used, on battery or asleep, over two weeks: as much of a
+  // life as the Wi-Fi log shows (docs/battery.md §4.1).
+  'power.report',
 ] as const satisfies readonly MetricSourceId[]
 
 /**

@@ -431,6 +431,7 @@ const app = await electron.launch({
     ELECDEX_DOCKER_STUB: 'demo',
     // A made-up GPU: never this machine's adapter or its load.
     ELECDEX_GPU_STUB: 'demo',
+    ELECDEX_BATTERY_STUB: 'demo',
     // No tray icon or system-wide shortcut from a recording run.
     ELECDEX_BACKGROUND_STUB: '1',
   },

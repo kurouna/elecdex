@@ -34,6 +34,8 @@ the files above is read or edited.
   - `ELECDEX_AI_KEYS_STUB=1`: a reversible stand-in for `safeStorage`; AI providers are a spec's
     local stub;
   - `ELECDEX_GPU_STUB=1`: a made-up GPU, so every machine draws the same panes (`=demo`, `=none`);
+  - `ELECDEX_BATTERY_STUB=1`: a made-up laptop battery and its two weeks of record, never
+    powercfg, sysfs or ioreg (`=demo`, `=linux`, `=failed`, `=none`);
   - `ELECDEX_PING_HOST=127.0.0.1`: the network panes' internet echo stays on this machine (only a
     loopback address is taken);
   - TRANSLATE: closed ports for `ELECDEX_HF_BASE_URL` and `ELECDEX_LLAMA_RELEASES_URL` (no model

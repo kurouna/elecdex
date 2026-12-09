@@ -52,6 +52,7 @@ async function open(model, state, theme) {
       ELECDEX_NOWPLAYING_STUB: 'demo',
       ELECDEX_DOCKER_STUB: 'demo',
       ELECDEX_GPU_STUB: 'demo',
+      ELECDEX_BATTERY_STUB: 'demo',
       ELECDEX_AWAKE_STUB: '1',
     },
   })

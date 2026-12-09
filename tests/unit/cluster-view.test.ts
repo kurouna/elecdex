@@ -55,7 +55,13 @@ const readings = (over: Partial<Readings> = {}): Readings => ({
   volumes: { volumes: [volume('C:\\', 300e9), volume('D:\\', 100e9)] },
   conns: { total: 81, unresolved: 2, countries: [{ code: 'JP', count: 41, lat: 0, lon: 0 }] },
   procs: { all: 312, top: [{ pid: 1, name: 'msedge', cpu: 6.4, mem: 3 }] },
-  battery: { hasBattery: false, percent: null, isCharging: false, acConnected: true },
+  battery: {
+    hasBattery: false,
+    percent: null,
+    isCharging: false,
+    acConnected: true,
+    remainingSeconds: null,
+  },
   uptime: 12 * 86_400 + 4 * 3600 + 33 * 60 + 7,
   gpu: null,
   awake: { ...RELEASED, level: 'system', held: true, onBattery: false },
@@ -157,7 +163,13 @@ describe('slots', () => {
   it('say AC without a battery, and the charge with one', () => {
     expect(slotFigure('power', readings())).toMatchObject({ value: 'AC', note: 'NO BATTERY' })
     const low = readings({
-      battery: { hasBattery: true, percent: 9, isCharging: false, acConnected: false },
+      battery: {
+        hasBattery: true,
+        percent: 9,
+        isCharging: false,
+        acConnected: false,
+        remainingSeconds: null,
+      },
     })
     expect(slotFigure('power', low)).toMatchObject({
       value: '9',
@@ -169,7 +181,13 @@ describe('slots', () => {
   it('say a battery that does not tell its charge is a battery, not none', () => {
     // Found in review: it read AC · NO BATTERY while the BATT lamp was there.
     const unknown = readings({
-      battery: { hasBattery: true, percent: null, isCharging: false, acConnected: false },
+      battery: {
+        hasBattery: true,
+        percent: null,
+        isCharging: false,
+        acConnected: false,
+        remainingSeconds: null,
+      },
     })
     expect(slotFigure('power', unknown)).toMatchObject({ value: '--', note: 'DISCHARGING' })
   })

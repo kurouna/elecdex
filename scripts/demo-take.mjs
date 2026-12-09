@@ -240,6 +240,7 @@ export async function openTake({
       ELECDEX_DOCKER_STUB: 'demo',
       // A made-up GPU: never this machine's adapter or its load.
       ELECDEX_GPU_STUB: 'demo',
+      ELECDEX_BATTERY_STUB: 'demo',
       ELECDEX_AUDIO_STUB: 'demo',
       // A made-up AWS account and gh (the cloud preset): never this machine's CLIs or accounts,
       // and the public status at a closed port.

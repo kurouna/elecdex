@@ -1,0 +1,469 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import {
+  averagePower,
+  type BatteryReportOk,
+  batteryHealths,
+  chargeSessions,
+  cyclePace,
+  healthOf,
+  lastCharge,
+  lastFull,
+  lastSleep,
+  lastUnplugged,
+  percentAt,
+  pluggedSince,
+  type UsageSpan,
+} from '@shared/battery'
+import { describe, expect, it } from 'vitest'
+import { darwinReport } from '../../src/services/metrics/battery-report/darwin'
+import { readBatteryReport } from '../../src/services/metrics/battery-report/index'
+import { linuxReport, SYSFS_FILES } from '../../src/services/metrics/battery-report/linux'
+import {
+  MIN_SPAN_MS,
+  parseWindowsReport,
+  periodSeconds,
+} from '../../src/services/metrics/battery-report/parse-windows'
+import {
+  batteryStubFrom,
+  stubBattery,
+  stubReport,
+} from '../../src/services/metrics/battery-report/stub'
+
+/**
+ * The Windows battery report (docs/battery.md §3.1): what is read, what is never read,
+ * and the figures worked out from it (§4.1). The fixture is made up in the shape of a
+ * real report - a real one records when somebody used their machine.
+ */
+
+const FIXTURE = readFileSync(
+  path.resolve(__dirname, '../fixtures/battery/report-windows.xml'),
+  'utf8',
+)
+
+const t = (iso: string) => Date.parse(iso)
+const H = 3_600_000
+
+async function fixture(): Promise<BatteryReportOk> {
+  const report = await parseWindowsReport(FIXTURE)
+  if (report === null) throw new Error('the fixture did not parse')
+  return report
+}
+
+/** Every key anywhere in a value, for the allow-list. */
+function keysOf(value: unknown, into = new Set<string>()): Set<string> {
+  if (Array.isArray(value)) for (const item of value) keysOf(item, into)
+  else if (typeof value === 'object' && value !== null)
+    for (const [key, inner] of Object.entries(value)) {
+      into.add(key)
+      keysOf(inner, into)
+    }
+  return into
+}
+
+describe('periodSeconds', () => {
+  it('reads periods with and without days', () => {
+    expect(periodSeconds('PT4H22M50S')).toBe(4 * 3600 + 22 * 60 + 50)
+    expect(periodSeconds('P5DT0H9M58S')).toBe(5 * 86400 + 9 * 60 + 58)
+    expect(periodSeconds('P1DT4H37M27S')).toBe(86400 + 4 * 3600 + 37 * 60 + 27)
+    expect(periodSeconds('PT0S')).toBe(0)
+    expect(periodSeconds('P2D')).toBe(2 * 86400)
+  })
+
+  it('answers null for what is not a period', () => {
+    expect(periodSeconds(null)).toBeNull()
+    expect(periodSeconds('')).toBeNull()
+    expect(periodSeconds('P')).toBeNull()
+    expect(periodSeconds('PT')).toBeNull()
+    expect(periodSeconds('4 hours')).toBeNull()
+  })
+})
+
+describe('parseWindowsReport', () => {
+  it('reads only the allow-listed figures: no serial number, ID, GUID or computer', async () => {
+    const report = await fixture()
+    const json = JSON.stringify(report)
+    for (const secret of ['SERIAL', 'ID-MUST', 'HOST', 'PRODUCT', 'BIOS', 'guid', '2026-01-01'])
+      expect(json).not.toContain(secret)
+    expect([...keysOf(report)].sort()).toEqual(
+      [
+        'kind',
+        'platform',
+        'scannedAt',
+        'unit',
+        'batteries',
+        'design',
+        'full',
+        'cycles',
+        'chemistry',
+        'manufacturer',
+        'usage',
+        'from',
+        'to',
+        'percent',
+        'ac',
+        'state',
+        'last',
+        'at',
+        'periods',
+        'start',
+        'end',
+        'activeRuntime',
+        'standbyRuntime',
+        'activeDc',
+        'standbyDc',
+        'hours',
+        'energy',
+        'changed',
+        'runtime',
+        'active',
+        'standby',
+        'since',
+      ].sort(),
+    )
+  })
+
+  it('reads the battery, the scan time and the runtimes', async () => {
+    const report = await fixture()
+    expect(report.unit).toBe('mWh')
+    expect(report.scannedAt).toBe(t('2026-12-09T06:30:00Z'))
+    expect(report.batteries).toEqual([
+      { design: 50000, full: 43000, cycles: 120, chemistry: 'LIon', manufacturer: 'Contoso' },
+    ])
+    expect(report.runtime).toEqual({
+      design: { active: 4 * 3600 + 22 * 60 + 50, standby: 5 * 86400 + 9 * 60 + 58 },
+      full: { active: 3 * 3600 + 47 * 60 + 3, standby: 4 * 86400 + 7 * 3600 + 48 * 60 + 4 },
+    })
+  })
+
+  it('folds the AC flag flickering under a minute into the interval before', async () => {
+    const { usage } = await fixture()
+    expect(usage.map((s) => [new Date(s.from).toISOString(), s.ac, s.state])).toEqual([
+      ['2026-12-08T00:00:00.000Z', false, 'active'],
+      ['2026-12-08T02:00:50.000Z', true, 'active'],
+      ['2026-12-08T05:00:50.000Z', false, 'standby'],
+      ['2026-12-08T15:00:50.000Z', false, 'suspend'],
+      ['2026-12-09T03:00:50.000Z', false, 'active'],
+      ['2026-12-09T05:00:50.000Z', true, 'active'],
+    ])
+    expect(MIN_SPAN_MS).toBe(60_000)
+  })
+
+  it('makes the intervals meet: each lasts until the next, the last until the report', async () => {
+    const { usage, last } = await fixture()
+    for (let i = 0; i + 1 < usage.length; i++) expect(usage[i]?.to).toBe(usage[i + 1]?.from)
+    // The first interval stretches over the flicker it swallowed.
+    expect(usage[0]?.to).toBe(t('2026-12-08T02:00:50Z'))
+    expect(usage.at(-1)?.to).toBe(t('2026-12-09T06:30:00Z'))
+    // ReportGenerated is the end point only: its Duration means nothing.
+    expect(last).toEqual({ at: t('2026-12-09T06:30:00Z'), percent: 80, ac: true })
+  })
+
+  it('gives the charge as a share of the full charge capacity at the time', async () => {
+    const { usage } = await fixture()
+    expect(usage[0]?.percent).toBeCloseTo((40000 / 43000) * 100)
+    expect(usage[2]?.percent).toBe(100)
+  })
+
+  it('keeps the day where a week overlaps it, and orders the periods', async () => {
+    const { periods, since } = await fixture()
+    expect(periods.map((p) => new Date(p.start).toISOString().slice(0, 10))).toEqual([
+      '2026-11-01',
+      '2026-11-08',
+      '2026-12-02',
+      '2026-12-03',
+      '2026-12-04',
+      '2026-12-05',
+      '2026-12-06',
+      '2026-12-07',
+      '2026-12-08',
+    ])
+    expect(since).toBe(t('2026-11-01T00:00:00Z'))
+    expect(periods[0]?.standbyDc).toEqual({ hours: 26, energy: 9100 })
+    expect(periods[0]?.activeRuntime).toBe(3 * 3600 + 50 * 60)
+  })
+
+  it('reads relative capacities as no unit', async () => {
+    const report = await parseWindowsReport(
+      FIXTURE.replace(
+        '<RelativeCapacity>0</RelativeCapacity>',
+        '<RelativeCapacity>1</RelativeCapacity>',
+      ),
+    )
+    expect(report?.unit).toBeNull()
+  })
+
+  it('reads two batteries, and counts from the last replacement', async () => {
+    const second = `<Battery><Id>X</Id><Manufacturer>Other</Manufacturer><SerialNumber>S2</SerialNumber>
+      <Chemistry>LIon</Chemistry><RelativeCapacity>0</RelativeCapacity><DesignCapacity>20000</DesignCapacity>
+      <FullChargeCapacity>9600</FullChargeCapacity><CycleCount>800</CycleCount></Battery>`
+    const xml = FIXTURE.replace('</Batteries>', `${second}</Batteries>`).replace(
+      'StartDate="2026-12-05T00:00:00Z"',
+      'StartDate="2026-12-05T00:00:00Z" BatteryChanged="1" Ignored=""',
+    )
+    const report = await parseWindowsReport(
+      xml.replace(/(BatteryChanged="1"[^/]*?)BatteryChanged="0"/, '$1'),
+    )
+    expect(report?.batteries.map((c) => c.full)).toEqual([43000, 9600])
+    expect(JSON.stringify(report)).not.toContain('S2')
+    expect(report?.since).toBe(t('2026-12-05T00:00:00Z'))
+  })
+
+  it('answers null for what is not a battery report, or names no battery', async () => {
+    expect(await parseWindowsReport('<html></html>')).toBeNull()
+    expect(await parseWindowsReport('not xml at all <')).toBeNull()
+    expect(
+      await parseWindowsReport(FIXTURE.replace(/<Batteries>[\s\S]*<\/Batteries>/, '<Batteries />')),
+    ).toBeNull()
+  })
+
+  it('reads a report with an empty record', async () => {
+    const report = await parseWindowsReport(
+      FIXTURE.replace(/<RecentUsage>[\s\S]*<\/RecentUsage>/, '<RecentUsage />').replace(
+        /<History>[\s\S]*<\/History>/,
+        '<History />',
+      ),
+    )
+    expect(report?.usage).toEqual([])
+    expect(report?.last).toBeNull()
+    expect(report?.periods).toEqual([])
+    expect(report?.since).toBeNull()
+  })
+})
+
+describe('the figures worked out from the report', () => {
+  it('counts a charge only when it put in five points or more', async () => {
+    const { usage, last } = await fixture()
+    const sessions = chargeSessions(usage, last)
+    expect(sessions.map((s) => [Math.round(s.start), Math.round(s.end)])).toEqual([
+      [50, 100],
+      [70, 80],
+    ])
+  })
+
+  it('does not count plugged in at full, or a flicker, as a charge', () => {
+    const span = (from: number, percent: number, ac: boolean): UsageSpan => ({
+      from: from * H,
+      to: (from + 1) * H,
+      percent,
+      ac,
+      state: 'active',
+    })
+    const usage = [span(0, 100, true), span(1, 100, true), span(2, 98, false), span(3, 96, true)]
+    expect(chargeSessions(usage, { at: 4 * H, percent: 99, ac: true })).toEqual([])
+    // One charge across two AC intervals is one, not two.
+    const two = [span(0, 40, false), span(1, 50, true), span(2, 70, true), span(3, 90, false)]
+    expect(chargeSessions(two, null)).toHaveLength(1)
+  })
+
+  it('finds the last full charge, and the last charge where the maker stops at 80 %', async () => {
+    const { usage, last } = await fixture()
+    expect(lastFull(usage, last)).toBe(t('2026-12-08T05:00:50Z'))
+    expect(lastCharge(usage, last)).toEqual({ kind: 'full', at: t('2026-12-08T05:00:50Z') })
+    const capped = usage.map((s) => ({ ...s, percent: Math.min(s.percent, 80) }))
+    expect(lastCharge(capped, last)).toEqual({
+      kind: 'charge',
+      at: t('2026-12-09T06:30:00Z'),
+      percent: 80,
+    })
+  })
+
+  it('takes the drop since unplugging from the charge then, not from 100', async () => {
+    const { usage } = await fixture()
+    const onBattery = { at: t('2026-12-09T06:30:00Z'), percent: 60, ac: false }
+    const flipped = usage.map((s, i) => (i === usage.length - 1 ? { ...s, ac: false } : s))
+    expect(lastUnplugged(flipped, onBattery)).toEqual({
+      at: t('2026-12-08T05:00:50Z'),
+      percent: 100,
+    })
+    // On AC there is nothing unplugged; it has been plugged in since the last run began.
+    const { last } = await fixture()
+    expect(lastUnplugged(usage, last)).toBeNull()
+    expect(pluggedSince(usage, last)).toBe(t('2026-12-09T05:00:50Z'))
+    expect(pluggedSince(flipped, onBattery)).toBeNull()
+  })
+
+  it('finds the last time off, and draws the charge straight between points', async () => {
+    const { usage, last } = await fixture()
+    expect(lastSleep(usage)).toEqual({
+      from: t('2026-12-08T15:00:50Z'),
+      to: t('2026-12-09T03:00:50Z'),
+    })
+    expect(percentAt(usage, last, t('2026-12-09T05:45:25Z'))).toBeCloseTo(75, 0)
+    expect(percentAt(usage, last, t('2026-12-01T00:00:00Z'))).toBeNull()
+    expect(percentAt(usage, last, last?.at ?? 0)).toBe(80)
+  })
+
+  it('averages power on battery over the last two weeks, by time', async () => {
+    const { periods } = await fixture()
+    const power = averagePower(periods, 43000, t('2026-12-09T06:30:00Z'))
+    // Seven days of 2 h at 24 Wh, and the week to 12-02 is outside the overlap it lost.
+    expect(power.active).toBeCloseTo(12000)
+    expect(power.standby).toBeCloseTo(400)
+    expect(power.standbyPercentPerHour).toBeCloseTo((400 / 43000) * 100)
+    expect(averagePower([], 43000, 0)).toEqual({
+      active: null,
+      standby: null,
+      standbyPercentPerHour: null,
+    })
+  })
+
+  it('gives the health of the batteries together and one by one', () => {
+    const batteries = [
+      { design: 50000, full: 46000, cycles: 1, chemistry: null, manufacturer: null },
+      { design: 20000, full: 9600, cycles: 1, chemistry: null, manufacturer: null },
+    ]
+    expect(healthOf(batteries)).toBeCloseTo(55600 / 70000)
+    expect(batteryHealths(batteries)).toEqual([0.92, 0.48])
+    expect(healthOf([{ ...batteries[0], design: null } as never])).toBeNull()
+  })
+
+  it('gives the cycle pace only over a month or more', async () => {
+    const { periods, since } = await fixture()
+    const now = t('2026-12-09T06:30:00Z')
+    const pace = cyclePace(periods, since, now)
+    // 100 to 121 cycles over 38 days.
+    expect(pace).toBeCloseTo(21 / ((now - (since ?? 0)) / (30.44 * 24 * H)))
+    expect(cyclePace(periods, now - 10 * 24 * H, now)).toBeNull()
+  })
+})
+
+describe('linuxReport', () => {
+  const bat = {
+    type: 'Battery\n',
+    energy_full: '43000000\n',
+    energy_full_design: '50000000\n',
+    cycle_count: '45\n',
+    technology: 'Li-ion\n',
+    manufacturer: 'Contoso\n',
+  }
+
+  it('takes system batteries by type and scope, not by name', () => {
+    const report = linuxReport(
+      [
+        { ...bat },
+        { type: 'Mains\n' },
+        // A mouse's battery is a Battery too, scoped to its device.
+        { ...bat, scope: 'Device\n', energy_full: '1000\n' },
+      ],
+      1000,
+    )
+    expect(report).toEqual({
+      kind: 'ok',
+      platform: 'linux',
+      scannedAt: 1000,
+      unit: 'mWh',
+      batteries: [
+        { design: 50000, full: 43000, cycles: 45, chemistry: 'Li-ion', manufacturer: 'Contoso' },
+      ],
+      usage: [],
+      last: null,
+      periods: [],
+      runtime: null,
+      since: null,
+    })
+  })
+
+  it('falls back to charge in mAh, and takes a zero cycle count as unknown', () => {
+    const report = linuxReport(
+      [
+        {
+          type: 'Battery',
+          charge_full: '4000000',
+          charge_full_design: '5000000',
+          cycle_count: '0',
+        },
+      ],
+      0,
+    )
+    expect(report.kind === 'ok' && report.unit).toBe('mAh')
+    expect(report.kind === 'ok' && report.batteries[0]).toMatchObject({
+      design: 5000,
+      full: 4000,
+      cycles: null,
+    })
+  })
+
+  it('reads none where there is no system battery', () => {
+    expect(linuxReport([{ type: 'Mains' }], 0)).toEqual({ kind: 'none' })
+    expect(SYSFS_FILES).not.toContain('serial_number')
+    expect(SYSFS_FILES).not.toContain('model_name')
+  })
+})
+
+describe('darwinReport', () => {
+  const ioreg = (lines: string[]) =>
+    `+-o AppleSmartBattery  <class AppleSmartBattery>\n    {\n${lines.map((l) => `      ${l}`).join('\n')}\n    }\n`
+
+  it('reads the top level only, never a nested dictionary or the serial', () => {
+    const report = darwinReport(
+      ioreg([
+        '"AppleRawMaxCapacity" = 4310',
+        '"BatteryData" = {"CycleCount"=999,"DesignCapacity"=1}',
+        '"CycleCount" = 45',
+        '"DesignCapacity" = 4790',
+        '"MaxCapacity" = 100',
+        '"Serial" = "SERIAL-MUST-NOT-LEAK"',
+      ]),
+      5,
+    )
+    expect(report).toMatchObject({
+      kind: 'ok',
+      platform: 'darwin',
+      unit: 'mAh',
+      batteries: [{ design: 4790, full: 4310, cycles: 45 }],
+    })
+    expect(JSON.stringify(report)).not.toContain('SERIAL')
+  })
+
+  it('takes MaxCapacity as mAh only above 100, where there is no raw figure', () => {
+    const intel = darwinReport(ioreg(['"DesignCapacity" = 5000', '"MaxCapacity" = 4200']), 0)
+    expect(intel.kind === 'ok' && intel.batteries[0]?.full).toBe(4200)
+    const silicon = darwinReport(ioreg(['"DesignCapacity" = 5000', '"MaxCapacity" = 100']), 0)
+    expect(silicon.kind === 'ok' && silicon.batteries[0]?.full).toBeNull()
+    expect(darwinReport('', 0)).toEqual({ kind: 'none' })
+  })
+})
+
+describe('the stub', () => {
+  const now = t('2026-12-09T06:20:00Z')
+
+  it('takes only the values it knows', () => {
+    expect(batteryStubFrom('1')).toBe('1')
+    expect(batteryStubFrom('linux')).toBe('linux')
+    expect(batteryStubFrom('yes')).toBeNull()
+    expect(batteryStubFrom(undefined)).toBeNull()
+  })
+
+  it('gives two weeks that meet, end at the charge now, and count charges', () => {
+    const report = stubReport('1', now)
+    if (report.kind !== 'ok') throw new Error(report.kind)
+    const { usage, last } = report
+    for (let i = 0; i + 1 < usage.length; i++) expect(usage[i]?.to).toBe(usage[i + 1]?.from)
+    expect(usage[0]?.from).toBeGreaterThanOrEqual(now - 14 * 24 * H)
+    expect(usage.at(-1)?.to).toBe(now)
+    expect(last?.percent).toBe(stubBattery('1').percent)
+    expect(chargeSessions(usage, last).length).toBeGreaterThanOrEqual(26)
+    expect(healthOf(report.batteries)).toBeCloseTo(0.86)
+  })
+
+  it('has no battery, a failure, and the Linux shape', () => {
+    expect(stubReport('none', now)).toEqual({ kind: 'none' })
+    expect(stubBattery('none').hasBattery).toBe(false)
+    expect(stubReport('failed', now)).toEqual({ kind: 'failed', reason: 'exit' })
+    const linux = stubReport('linux', now)
+    expect(linux.kind === 'ok' && [linux.platform, linux.usage.length]).toEqual(['linux', 0])
+  })
+})
+
+describe('readBatteryReport', () => {
+  it('never starts powercfg, sysfs or ioreg on a machine without a battery', async () => {
+    let asked = 0
+    const report = await readBatteryReport(async () => {
+      asked++
+      return stubBattery('none')
+    })
+    expect(report).toEqual({ kind: 'none' })
+    expect(asked).toBe(1)
+  })
+})

@@ -267,6 +267,10 @@ export const STUB_ENV: Record<string, string> = {
   // A made-up GPU: every machine draws the same panes - CI's runners have none - and the
   // GPU lane, lamp and slot are always in CLUSTER (src/services/metrics/gpu/stub.ts).
   ELECDEX_GPU_STUB: '1',
+  // A made-up laptop battery at 72 % with two weeks of record: powercfg, sysfs and ioreg
+  // are never read, and CI's runners, which have no battery, draw the BATTERY pane
+  // (src/services/metrics/battery-report/stub.ts).
+  ELECDEX_BATTERY_STUB: '1',
   // The internet echo of the network panes goes to this machine, not to 1.1.1.1
   // (src/services/metrics/ping-host.ts).
   ELECDEX_PING_HOST: '127.0.0.1',

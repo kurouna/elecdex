@@ -1,0 +1,77 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml-stylesheet type='text/xsl' href='battery-stylesheet.xsl'?>
+<BatteryReport xmlns="http://schemas.microsoft.com/battery/2012">
+  <!-- Made up for the tests, in the shape of a real report: no real machine or person behind it. -->
+  <ReportInformation>
+    <ReportGuid>00000000-0000-0000-0000-00000000guid</ReportGuid>
+    <ReportVersion>1.1</ReportVersion>
+    <ScanTime>2026-12-09T06:30:00Z</ScanTime>
+    <LocalScanTime>2026-12-09T15:30:00</LocalScanTime>
+    <ReportStartTime>2026-11-25T06:30:00Z</ReportStartTime>
+    <LocalReportStartTime>2026-11-25T15:30:00</LocalReportStartTime>
+    <ReportDuration>14</ReportDuration>
+    <UtcOffset>+9:00</UtcOffset>
+  </ReportInformation>
+  <SystemInformation>
+    <ComputerName>HOST-MUST-NOT-LEAK</ComputerName>
+    <SystemManufacturer>Contoso</SystemManufacturer>
+    <SystemProductName>PRODUCT-MUST-NOT-LEAK</SystemProductName>
+    <BIOSDate>01/01/2026</BIOSDate>
+    <BIOSVersion>BIOS-MUST-NOT-LEAK</BIOSVersion>
+    <OSBuild>26300.1</OSBuild>
+    <PlatformRole>PlatformRoleMobile</PlatformRole>
+    <ConnectedStandby>1</ConnectedStandby>
+  </SystemInformation>
+  <Batteries>
+    <Battery>
+      <Id>ID-MUST-NOT-LEAK</Id>
+      <Manufacturer>Contoso</Manufacturer>
+      <SerialNumber>SERIAL-MUST-NOT-LEAK</SerialNumber>
+      <ManufactureDate>2026-01-01</ManufactureDate>
+      <Chemistry>LIon</Chemistry>
+      <LongTerm>1</LongTerm>
+      <RelativeCapacity>0</RelativeCapacity>
+      <DesignCapacity>50000</DesignCapacity>
+      <FullChargeCapacity>43000</FullChargeCapacity>
+      <CycleCount>120</CycleCount>
+    </Battery>
+  </Batteries>
+  <RuntimeEstimates>
+    <DesignCapacity>
+      <Capacity>50000</Capacity>
+      <ActiveRuntime>PT4H22M50S</ActiveRuntime>
+      <ConnectedStandbyRuntime>P5DT0H9M58S</ConnectedStandbyRuntime>
+    </DesignCapacity>
+    <FullChargeCapacity>
+      <Capacity>43000</Capacity>
+      <ActiveRuntime>PT3H47M3S</ActiveRuntime>
+      <ConnectedStandbyRuntime>P4DT7H48M4S</ConnectedStandbyRuntime>
+    </FullChargeCapacity>
+  </RuntimeEstimates>
+  <RecentUsage>
+    <UsageEntry Timestamp="2026-12-08T00:00:00Z" LocalTimestamp="2026-12-08T00:00:00" Duration="72000000000" Ac="0" EntryType="Active" ChargeCapacity="40000" Discharge="0" FullChargeCapacity="43000" IsNextOnBattery="0" xmlns="http://schemas.microsoft.com/battery/2012" />
+    <UsageEntry Timestamp="2026-12-08T02:00:00Z" LocalTimestamp="2026-12-08T02:00:00" Duration="300000000" Ac="1" EntryType="Active" ChargeCapacity="21500" Discharge="0" FullChargeCapacity="43000" IsNextOnBattery="0" xmlns="http://schemas.microsoft.com/battery/2012" />
+    <UsageEntry Timestamp="2026-12-08T02:00:30Z" LocalTimestamp="2026-12-08T02:00:30" Duration="200000000" Ac="0" EntryType="Active" ChargeCapacity="21400" Discharge="0" FullChargeCapacity="43000" IsNextOnBattery="0" xmlns="http://schemas.microsoft.com/battery/2012" />
+    <UsageEntry Timestamp="2026-12-08T02:00:50Z" LocalTimestamp="2026-12-08T02:00:50" Duration="108000000000" Ac="1" EntryType="Active" ChargeCapacity="21300" Discharge="0" FullChargeCapacity="43000" IsNextOnBattery="0" xmlns="http://schemas.microsoft.com/battery/2012" />
+    <UsageEntry Timestamp="2026-12-08T05:00:50Z" LocalTimestamp="2026-12-08T05:00:50" Duration="360000000000" Ac="0" EntryType="ConnectedStandby" ChargeCapacity="43000" Discharge="0" FullChargeCapacity="43000" IsNextOnBattery="0" xmlns="http://schemas.microsoft.com/battery/2012" />
+    <UsageEntry Timestamp="2026-12-08T15:00:50Z" LocalTimestamp="2026-12-08T15:00:50" Duration="432000000000" Ac="0" EntryType="Suspend" ChargeCapacity="41000" Discharge="0" FullChargeCapacity="43000" IsNextOnBattery="0" xmlns="http://schemas.microsoft.com/battery/2012" />
+    <UsageEntry Timestamp="2026-12-09T03:00:50Z" LocalTimestamp="2026-12-09T03:00:50" Duration="72000000000" Ac="0" EntryType="Active" ChargeCapacity="40000" Discharge="0" FullChargeCapacity="43000" IsNextOnBattery="0" xmlns="http://schemas.microsoft.com/battery/2012" />
+    <UsageEntry Timestamp="2026-12-09T05:00:50Z" LocalTimestamp="2026-12-09T05:00:50" Duration="53640000000" Ac="1" EntryType="Active" ChargeCapacity="30100" Discharge="0" FullChargeCapacity="43000" IsNextOnBattery="0" xmlns="http://schemas.microsoft.com/battery/2012" />
+    <UsageEntry Timestamp="2026-12-09T06:30:00Z" LocalTimestamp="2026-12-09T06:30:00" Duration="5000000000000000000" Ac="1" EntryType="ReportGenerated" ChargeCapacity="34400" Discharge="0" FullChargeCapacity="43000" IsNextOnBattery="0" xmlns="http://schemas.microsoft.com/battery/2012" />
+  </RecentUsage>
+  <History>
+    <HistoryEntry StartDate="2026-11-01T00:00:00Z" LocalStartDate="2026-11-01T00:00:00" EndDate="2026-11-08T00:00:00Z" LocalEndDate="2026-11-08T00:00:00" DesignCapacity="50000" FullChargeCapacity="45000" CycleCount="100" ActiveAcTime="PT1H" ActiveDcTime="PT10H" CsAcTime="PT0S" CsDcTime="P1DT2H" ActiveDcEnergy="100000" CsDcEnergy="9100" EstimatedDesignActiveTime="PT4H30M" EstimatedFullChargeActiveTime="PT3H50M" EstimatedDesignCsTime="P5DT0H0M0S" EstimatedFullChargeCsTime="P4DT7H48M4S" BatteryChanged="0" xmlns="http://schemas.microsoft.com/battery/2012" />
+    <HistoryEntry StartDate="2026-11-08T00:00:00Z" LocalStartDate="2026-11-08T00:00:00" EndDate="2026-11-15T00:00:00Z" LocalEndDate="2026-11-15T00:00:00" DesignCapacity="50000" FullChargeCapacity="44800" CycleCount="105" ActiveAcTime="PT1H" ActiveDcTime="PT8H" CsAcTime="PT0S" CsDcTime="PT20H" ActiveDcEnergy="96000" CsDcEnergy="8000" EstimatedDesignActiveTime="PT4H30M" EstimatedFullChargeActiveTime="PT3H50M" EstimatedDesignCsTime="P5DT0H0M0S" EstimatedFullChargeCsTime="P4DT7H48M4S" BatteryChanged="0" xmlns="http://schemas.microsoft.com/battery/2012" />
+    <HistoryEntry StartDate="2026-11-25T09:18:00Z" LocalStartDate="2026-11-25T09:18:00" EndDate="2026-12-02T09:18:00Z" LocalEndDate="2026-12-02T09:18:00" DesignCapacity="50000" FullChargeCapacity="43500" CycleCount="115" ActiveAcTime="PT1H" ActiveDcTime="PT30H" CsAcTime="PT0S" CsDcTime="P2DT0H" ActiveDcEnergy="300000" CsDcEnergy="20000" EstimatedDesignActiveTime="PT4H30M" EstimatedFullChargeActiveTime="PT3H50M" EstimatedDesignCsTime="P5DT0H0M0S" EstimatedFullChargeCsTime="P4DT7H48M4S" BatteryChanged="0" xmlns="http://schemas.microsoft.com/battery/2012" />
+    <HistoryEntry StartDate="2026-12-02T00:00:00Z" LocalStartDate="2026-12-02T00:00:00" EndDate="2026-12-02T23:59:59Z" LocalEndDate="2026-12-02T23:59:59" DesignCapacity="50000" FullChargeCapacity="43000" CycleCount="115" ActiveAcTime="PT1H" ActiveDcTime="PT2H" CsAcTime="PT0S" CsDcTime="PT10H" ActiveDcEnergy="24000" CsDcEnergy="4000" EstimatedDesignActiveTime="PT4H30M" EstimatedFullChargeActiveTime="PT3H50M" EstimatedDesignCsTime="P5DT0H0M0S" EstimatedFullChargeCsTime="P4DT7H48M4S" BatteryChanged="0" xmlns="http://schemas.microsoft.com/battery/2012" />
+    <HistoryEntry StartDate="2026-12-03T00:00:00Z" LocalStartDate="2026-12-03T00:00:00" EndDate="2026-12-03T23:59:59Z" LocalEndDate="2026-12-03T23:59:59" DesignCapacity="50000" FullChargeCapacity="43000" CycleCount="116" ActiveAcTime="PT1H" ActiveDcTime="PT2H" CsAcTime="PT0S" CsDcTime="PT10H" ActiveDcEnergy="24000" CsDcEnergy="4000" EstimatedDesignActiveTime="PT4H30M" EstimatedFullChargeActiveTime="PT3H50M" EstimatedDesignCsTime="P5DT0H0M0S" EstimatedFullChargeCsTime="P4DT7H48M4S" BatteryChanged="0" xmlns="http://schemas.microsoft.com/battery/2012" />
+    <HistoryEntry StartDate="2026-12-04T00:00:00Z" LocalStartDate="2026-12-04T00:00:00" EndDate="2026-12-04T23:59:59Z" LocalEndDate="2026-12-04T23:59:59" DesignCapacity="50000" FullChargeCapacity="43000" CycleCount="117" ActiveAcTime="PT1H" ActiveDcTime="PT2H" CsAcTime="PT0S" CsDcTime="PT10H" ActiveDcEnergy="24000" CsDcEnergy="4000" EstimatedDesignActiveTime="PT4H30M" EstimatedFullChargeActiveTime="PT3H50M" EstimatedDesignCsTime="P5DT0H0M0S" EstimatedFullChargeCsTime="P4DT7H48M4S" BatteryChanged="0" xmlns="http://schemas.microsoft.com/battery/2012" />
+    <HistoryEntry StartDate="2026-12-05T00:00:00Z" LocalStartDate="2026-12-05T00:00:00" EndDate="2026-12-05T23:59:59Z" LocalEndDate="2026-12-05T23:59:59" DesignCapacity="50000" FullChargeCapacity="43000" CycleCount="118" ActiveAcTime="PT1H" ActiveDcTime="PT2H" CsAcTime="PT0S" CsDcTime="PT10H" ActiveDcEnergy="24000" CsDcEnergy="4000" EstimatedDesignActiveTime="PT4H30M" EstimatedFullChargeActiveTime="PT3H50M" EstimatedDesignCsTime="P5DT0H0M0S" EstimatedFullChargeCsTime="P4DT7H48M4S" BatteryChanged="0" xmlns="http://schemas.microsoft.com/battery/2012" />
+    <HistoryEntry StartDate="2026-12-06T00:00:00Z" LocalStartDate="2026-12-06T00:00:00" EndDate="2026-12-06T23:59:59Z" LocalEndDate="2026-12-06T23:59:59" DesignCapacity="50000" FullChargeCapacity="43000" CycleCount="119" ActiveAcTime="PT1H" ActiveDcTime="PT2H" CsAcTime="PT0S" CsDcTime="PT10H" ActiveDcEnergy="24000" CsDcEnergy="4000" EstimatedDesignActiveTime="PT4H30M" EstimatedFullChargeActiveTime="PT3H50M" EstimatedDesignCsTime="P5DT0H0M0S" EstimatedFullChargeCsTime="P4DT7H48M4S" BatteryChanged="0" xmlns="http://schemas.microsoft.com/battery/2012" />
+    <HistoryEntry StartDate="2026-12-07T00:00:00Z" LocalStartDate="2026-12-07T00:00:00" EndDate="2026-12-07T23:59:59Z" LocalEndDate="2026-12-07T23:59:59" DesignCapacity="50000" FullChargeCapacity="43000" CycleCount="120" ActiveAcTime="PT1H" ActiveDcTime="PT2H" CsAcTime="PT0S" CsDcTime="PT10H" ActiveDcEnergy="24000" CsDcEnergy="4000" EstimatedDesignActiveTime="PT4H30M" EstimatedFullChargeActiveTime="PT3H50M" EstimatedDesignCsTime="P5DT0H0M0S" EstimatedFullChargeCsTime="P4DT7H48M4S" BatteryChanged="0" xmlns="http://schemas.microsoft.com/battery/2012" />
+    <HistoryEntry StartDate="2026-12-08T00:00:00Z" LocalStartDate="2026-12-08T00:00:00" EndDate="2026-12-08T23:59:59Z" LocalEndDate="2026-12-08T23:59:59" DesignCapacity="50000" FullChargeCapacity="43000" CycleCount="121" ActiveAcTime="PT1H" ActiveDcTime="PT2H" CsAcTime="PT0S" CsDcTime="PT10H" ActiveDcEnergy="24000" CsDcEnergy="4000" EstimatedDesignActiveTime="PT4H30M" EstimatedFullChargeActiveTime="PT3H50M" EstimatedDesignCsTime="P5DT0H0M0S" EstimatedFullChargeCsTime="P4DT7H48M4S" BatteryChanged="0" xmlns="http://schemas.microsoft.com/battery/2012" />
+  </History>
+  <EnergyDrains>
+    <Drain StartTimestamp="2026-12-09T03:00:50Z" LocalStartTimestamp="2026-12-09T12:00:50" EndTimestamp="2026-12-09T05:00:50Z" LocalEndTimestamp="2026-12-09T14:00:50" StartChargeCapacity="40000" StartFullChargeCapacity="43000" EndChargeCapacity="30100" EndFullChargeCapacity="43000" xmlns="http://schemas.microsoft.com/battery/2012" />
+  </EnergyDrains>
+</BatteryReport>

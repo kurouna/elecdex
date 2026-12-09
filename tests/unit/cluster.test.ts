@@ -58,6 +58,7 @@ const battery = (over: Partial<Battery> = {}): Battery => ({
   percent: 50,
   isCharging: false,
   acConnected: false,
+  remainingSeconds: null,
   ...over,
 })
 
