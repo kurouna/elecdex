@@ -22,7 +22,8 @@ Google Fonts から読む）。
 | 2026-12-09 | RecentUsage は「区間」として読む。線を切るのではなく Suspend を点線でつなぎ、60 秒未満の AC の切り替わりはまとめる | Fable 5.2 と Opus 5.5 のレビュー（§3.1）。実データに記録の穴は無かった |
 | 2026-12-09 | 開いてからの線と生の尾はページのモジュールに持つ（`PathHistory` と同じ形） | レビュー。ペインの移動・ポップアップで作り直されると「SINCE」が嘘になる |
 | 2026-12-09 | 瞬間の消費電力（RATE）は出さず、History の平均電力を出す | レビュー（RATE にデータ源が無かった）と、利用者が選んだ平均電力 |
-| 2026-12-09 | プリセットに入れる | 利用者の決定。置き場所は §13 の案で確認する |
+| 2026-12-09 | プリセットに入れる。cockpit の右下、ETHERNET と同じタブ（前は ETHERNET） | 利用者の決定（§13） |
+| 2026-12-09 | CLUSTER: POWER の注記に残り時間、POWER の詳細カードに行を足す（レポートはカードを開いている間だけ読む）。仕様の行には足さない | 利用者の決定（§14） |
 | 2026-12-09 | CLUSTER に劣化のカードは足さない。CLUSTER に入れたほうがよい情報は、レイアウトを調整して入れる | 利用者の決定。案は §14 |
 | 2026-12-09 | ショートカットは割り当てない | 利用者の決定 |
 | 2026-12-09 | **充電回数**を出す。サイクル数とは別に、14 日のうち AC につないで 5 ポイント以上増えた回数 | 利用者の要望（「何回充電したのか知りたい」）。Windows は使い始めからの充電回数を記録しない（§3.1） |
@@ -409,27 +410,22 @@ registerBuiltin({
 
 ## 11. 未決
 
-1. プリセットの置き場所（§13 の案）。
-2. CLUSTER に入れる情報（§14 の案）。
-3. v2 の候補: Linux の UPower の履歴、macOS の `pmset -g log` を読む（どちらも OS 自身の記録）。
+1. v2 の候補: Linux の UPower の履歴、macOS の `pmset -g log` を読む（どちらも OS 自身の記録）。
 
 ## 12. 書き足す文書（実装と同じコミット、3 言語）
 
 - docs/guide/panes-system.md（.ja、.zh-CN）: BATTERY の H2、早見表、本文、`pane-battery.jpg`。
 - README（3 言語）の panes 表に 1 行。
-- docs/guide/presets.md（3 言語）: 入れたプリセットの節と表。プリセットのショットを撮り直す。
+- docs/guide/presets.md（3 言語）: cockpit の節と表に BATTERY。cockpit のショットを撮り直す。
 - docs/guide/panes-system.md の CLUSTER の節（3 言語）と docs/cluster.md: §14 で足すもの。
 - docs/guide/data-sources.md: powercfg、sysfs、ioreg（ネットワークは使わない、何を読み何を読まないか）。
 - architecture.md §5.29（要約）、decisions.md（データ源の選択と実測値）。
 - docs/plugins.md: `power.battery` の `remainingSeconds`。
 - *unreleased* の印。
 
-## 13. プリセット（案）
+## 13. プリセット（決定 2026-12-09）
 
-既定のレイアウト（standard）には入れない。電池の無い机の PC で、何も出ないペインが場所を取るため。
-システム列も全プリセットで共通なので触らない。
-
-**案 A（推す）: cockpit の右下、ETHERNET と同じタブに BATTERY を入れる。前は ETHERNET のまま**
+**cockpit の右下、ETHERNET と同じタブに BATTERY を入れる。前は ETHERNET のまま**。
 
 ```
 ┌ CLUSTER ─────────────────────────────┐┌ WI-FI ──────────┐
@@ -442,36 +438,27 @@ registerBuiltin({
 
 - cockpit は「機械まるごと 1 枚」のプリセットで、電池はその一部。CLUSTER の POWER（§14）から
   詳しく見たいときにタブを替えるだけで済む。
-- 前を ETHERNET のままにするのは、SKY を ORBIT のタブに入れたとき（前は ORBIT）と同じ扱い。
-  タブの奥にある間、BATTERY は `power.battery` だけを 30 秒ごとに読む（powercfg は起こさない）。
+- 前を ETHERNET のままにするのは、earth の ORBIT | SKY と同じ作法。机の PC で前に NO BATTERY が
+  出ない。タブの奥にある間、BATTERY は `power.battery` だけを 30 秒ごとに読む（powercfg は起こさない）。
 - 右下は幅 3 割・高さ半分（1920×1080 で約 576×500）。§5.2 の狭いときの並びになる。
+- standard（既定のレイアウト）とシステム列には入れない。電池の無い机の PC で、何も出ないペインが
+  場所を取るため。
+- 退けた案: 前を BATTERY にする（机の PC で NO BATTERY が前に出る）、ほかのプリセットに入れる。
 
-**案 B: 同じ場所で、前を BATTERY にする**。ノート PC では有線をつながないことが多く、BATTERY の方が
-役に立つ。ただし机の PC では前に NO BATTERY が出る。
+## 14. CLUSTER に入れる情報（決定 2026-12-09）
 
-**案 C: 別のプリセット（例: desk）の空いたところにタブで入れる**。
-
-## 14. CLUSTER に入れる情報（案）
-
-CLUSTER は計器盤なので、「いまどうか」と「この機械が何か」に絞る（劣化のカードは作らない。§0）。
-どれも BATTERY と同じソースを読むだけで、ほかのペインやモジュールは CLUSTER を知らないまま
-（cluster.md の決定）。
+CLUSTER は計器盤なので、「いまどうか」に絞る（劣化のカードは作らない。§0）。どれも BATTERY と同じ
+ソースを読むだけで、ほかのペインやモジュールは CLUSTER を知らないまま（cluster.md の決定）。
 
 1. **POWER のスロットの注記に残り時間**: `DISCHARGING` → `DISCHARGING · 3H 10M`。`power.battery` の
    `remainingSeconds`（§4.2）だけで、読みは増えない。狭い CLUSTER では残り時間を落とす。
 2. **POWER の詳細カードに行を足す**: いまは `STATE` の 1 行だけ。
    `STATE`、`LEFT`、`HEALTH 86% OF DESIGN`、`CYCLES 45`、`CHARGES · 14D 4`、`FULL CHARGE LASTS 3H 47M`、
-   `AVG ON BATTERY 9.8 W`、`LAST FULL TODAY 13:00`。
+   `AVG ON BATTERY 9.8 W`、`LAST FULL TODAY 13:00`（80% 上限の機械では `LAST CHARGE`）。
    - `power.report` は**カードを開いている間だけ**読む（開いたとき 1 回、周期のうちに開き直しても
      読み直さない。§4.1）。CLUSTER を開いているだけでは powercfg を起こさない。
-   - 読み終わるまでは `STATE` と `LEFT` だけ。Linux・macOS は HEALTH と CYCLES まで。
-3. **仕様の行に BATTERY を足すか**（選んでもらう）: `BATTERY  42.8 WH · LI-ION`（設計容量と化学。
-   機械が何か）。仕様の行は今 6〜7 項目（OS・MANUFACTURER・MODEL・CHASSIS・CPU・AWAKE、GPU が
-   読めれば GPU）で、足すと 7〜8 項目。medium の 4 列×2 行にはそのまま収まる。wide の 1 行は
-   CPU の名前が長いと詰まるので、BATTERY を AWAKE の前に置き、幅が足りなければ BATTERY から落とす。
-   narrow は 2 列のまま 1 行増える（高さが余るときだけ出す決まりはそのまま）。
-   - 設計容量は powercfg でしか分からないので、CLUSTER が見えている間 10 分ごとに powercfg を
-     起こすことになる（CPU 0.1 秒前後）。読み終わるまでは項目を出さない（段が跳ねないよう、
-     中身が `--` の項目を置く）。
-   - Linux・macOS は sysfs・ioreg で読めるので、プロセスは起こさない。
+   - 読み終わるまで（1〜3 秒）は `STATE` と `LEFT` だけ。読めたら行が増える。Linux・macOS は
+     HEALTH と CYCLES まで。
+3. **仕様の行には足さない**。設計容量 1 行のために、CLUSTER が見えている間ずっと 10 分ごとに
+   powercfg を起こすのは見合わない。
 4. 警告灯 BATT は変えない（放電中に 20% で注意、10% で危険）。

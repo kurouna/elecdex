@@ -584,7 +584,7 @@ function trend(id, pts, { ref, refLabel, fmt }) {
 
 /**
  * What CLUSTER would gain (docs/battery.md §14): the time left in the POWER slot's note,
- * more rows in the POWER card, and - for the user to choose - BATTERY in the spec row.
+ * and more rows in the POWER card. The spec row is left as it is.
  * Drawn here only as an excerpt, not the whole CLUSTER.
  */
 function renderCluster() {
@@ -611,11 +611,7 @@ function renderCluster() {
         <span class="cl-was">now: STATE only · report read while this card is open</span>
       </div>
     </div>
-    <div class="cl-spec">
-      <span><b>OS</b> Windows 11 Pro 26300</span><span><b>MANUFACTURER</b> HP</span><span><b>MODEL</b> EliteBook 840</span>
-      <span><b>CPU</b> Intel Core Ultra 7 · 16C/22T</span><span class="cl-new"><b>BATTERY</b> ${linux ? '42.8 WH · LI-ION' : '42.8 WH · LI-ION'}</span><span><b>AWAKE</b> OFF</span>
-    </div>
-    <span class="cl-was">spec row with BATTERY (option 3): design capacity and chemistry - the machine, not its wear</span>`
+    <span class="cl-was">the spec row stays as it is: no BATTERY item (battery.md §14)</span>`
 }
 
 document.querySelectorAll('.mockbar .grp').forEach((grp) => grp.addEventListener('click', (e) => {
