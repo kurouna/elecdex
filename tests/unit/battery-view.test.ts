@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import {
   axisTicks,
   capacityText,
+  chartSpan,
   durationText,
   healthView,
   type LivePoint,
@@ -264,6 +265,20 @@ describe('recentRows', () => {
     })
   })
 
+  it('sees an unplug between the report and the first live point', () => {
+    // Found in review: the live line needed two points of its own to see the change, and the
+    // report's AC flag disagreed with it, so the row was gone.
+    const r = report({ last: { at: NOW - 10 * 60_000, percent: 80, ac: true } })
+    const live: LivePoint[] = [
+      { at: NOW - 9 * 60_000, percent: 80, ac: false },
+      { at: NOW, percent: 78, ac: false },
+    ]
+    expect(recentRows(r, battery({ percent: 78 }), live, NOW)[1]).toMatchObject({
+      label: 'unplugged',
+      value: '9M · −2%',
+    })
+  })
+
   it('on AC: since when, instead of the time unplugged', () => {
     const r = report({ last: { at: NOW - 10 * 60_000, percent: 100, ac: true } })
     const rows = recentRows(r, battery({ acConnected: true, percent: 100 }), [], NOW)
@@ -330,5 +345,29 @@ describe('the live line', () => {
       ),
     ).toEqual([2, 2])
     expect(runsOf([])).toEqual([])
+  })
+})
+
+describe('chartSpan', () => {
+  const at = (minutes: number): number => Date.UTC(2026, 11, 9, 12) + minutes * 60_000
+  const live = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ at: at(i / 2), percent: 80 - i / 10, ac: false }))
+
+  it('reaches back the range from now where the record is (Windows)', () => {
+    expect(chartSpan('24h', false, live(4), at(0))).toEqual({ from: at(-24 * 60), to: at(0) })
+  })
+
+  it('keeps the newest live point inside the chart where there is no record', () => {
+    // Found in review: \`now\` moved every ten minutes while points came every 30 s, and the
+    // newest ones were drawn past the right edge, out of the pointer's reach.
+    const points = live(19) // nine minutes of them
+    const span = chartSpan('7d', true, points, at(0))
+    expect(span.to).toBe(at(9))
+    for (const p of points) expect(p.at).toBeLessThanOrEqual(span.to)
+    expect(span.from).toBe(at(9) - 3_600_000)
+    // Read longer than an hour: from the first point.
+    const long = chartSpan('7d', true, live(200), at(99.5))
+    expect(long).toEqual({ from: at(0), to: at(99.5) })
+    expect(chartSpan('7d', true, [], at(0))).toEqual({ from: at(-60), to: at(0) })
   })
 })

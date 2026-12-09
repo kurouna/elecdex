@@ -1,7 +1,16 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import {
+  acOf,
   averagePower,
   type BatteryReportOk,
   batteryHealths,
@@ -30,7 +39,10 @@ import {
   stubBattery,
   stubReport,
 } from '../../src/services/metrics/battery-report/stub'
-import { sweepLeftovers } from '../../src/services/metrics/battery-report/windows'
+import {
+  readWindowsReport,
+  sweepLeftovers,
+} from '../../src/services/metrics/battery-report/windows'
 
 /**
  * The Windows battery report (docs/battery.md §3.1): what is read, what is never read,
@@ -285,6 +297,48 @@ describe('the figures worked out from the report', () => {
     expect(pluggedSince(flipped, onBattery)).toBeNull()
   })
 
+  describe('across a time off, whose AC the record cannot say (found in review)', () => {
+    const span = (
+      from: number,
+      percent: number,
+      ac: boolean,
+      state: UsageSpan['state'] = 'active',
+    ): UsageSpan => ({ from: from * H, to: (from + 1) * H, percent, ac, state })
+
+    it('counts a charge taken while off, which Windows writes as on battery', () => {
+      // Shut down on battery at 30 %, plugged in overnight, started at 100 %.
+      const usage = [span(0, 40, false), span(1, 30, false, 'suspend'), span(2, 100, true)]
+      const last = { at: 3 * H, percent: 100, ac: true }
+      expect(acOf(usage, 1, last)).toBe(true)
+      expect(chargeSessions(usage, last)).toEqual([{ from: H, to: 3 * H, start: 30, end: 100 }])
+      expect(lastCharge(usage, last)).toEqual({ kind: 'full', at: 3 * H })
+      expect(pluggedSince(usage, last)).toBe(H)
+    })
+
+    it('takes no AC flag at face value across one, and finds the unplug on the far side', () => {
+      // On AC at 100 % when it went down; unplugged while off; 97 % on battery after.
+      const usage = [span(0, 100, true), span(1, 100, true, 'suspend'), span(2, 97, false)]
+      const last = { at: 3 * H, percent: 90, ac: false }
+      expect(acOf(usage, 1, last)).toBeNull()
+      expect(lastUnplugged(usage, last)).toEqual({ at: 2 * H, percent: 97 })
+      // On AC on both sides: one run through the night, not two.
+      const through = [span(0, 60, true), span(1, 100, true, 'suspend'), span(2, 100, true)]
+      expect(pluggedSince(through, { at: 3 * H, percent: 100, ac: true })).toBe(0)
+      expect(chargeSessions(through, { at: 3 * H, percent: 100, ac: true })).toHaveLength(1)
+    })
+
+    it('answers a plug or unplug folded into the last span with the report’s end', () => {
+      // Plugged in 30 s before the report: the short AC span was folded into the one before.
+      const usage = [span(0, 50, true), span(1, 90, false)]
+      expect(pluggedSince(usage, { at: 2 * H, percent: 80, ac: true })).toBe(2 * H)
+      const onAc = [span(0, 50, false), span(1, 80, true)]
+      expect(lastUnplugged(onAc, { at: 2 * H, percent: 95, ac: false })).toEqual({
+        at: 2 * H,
+        percent: 95,
+      })
+    })
+  })
+
   it('finds the last time off, and draws the charge straight between points', async () => {
     const { usage, last } = await fixture()
     expect(lastSleep(usage)).toEqual({
@@ -489,4 +543,51 @@ describe('sweepLeftovers', () => {
       rmSync(base, { recursive: true, force: true })
     }
   })
+})
+
+describe('readWindowsReport', () => {
+  // Found in review: nothing tested the reader itself - the codes it answers, and that the
+  // report's folder goes whatever happens. The runner stands in for powercfg.
+  const inTemp = async (test: (base: string) => Promise<void>) => {
+    const base = mkdtempSync(path.join(tmpdir(), 'reader-'))
+    try {
+      await test(base)
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  }
+
+  it('reads the report the runner wrote, and leaves no folder behind', () =>
+    inTemp(async (base) => {
+      const xml = FIXTURE
+      const report = await readWindowsReport(async (out) => {
+        writeFileSync(out, xml)
+        return null
+      }, base)
+      expect(report.kind).toBe('ok')
+      expect(readdirSync(base)).toEqual([])
+    }))
+
+  it('answers a fixed code for each failure, and still removes the folder', () =>
+    inTemp(async (base) => {
+      expect(await readWindowsReport(async () => 'timeout', base)).toEqual({
+        kind: 'failed',
+        reason: 'timeout',
+      })
+      expect(await readWindowsReport(async () => null, base)).toEqual({
+        kind: 'failed',
+        reason: 'no-file',
+      })
+      const broken = await readWindowsReport(async (out) => {
+        writeFileSync(out, '<BatteryReport><Batteries>')
+        return null
+      }, base)
+      expect(broken).toEqual({ kind: 'failed', reason: 'parse' })
+      expect(readdirSync(base)).toEqual([])
+      // No folder can be made: a code, never the error's text with its path.
+      expect(await readWindowsReport(async () => null, path.join(base, 'missing'))).toEqual({
+        kind: 'failed',
+        reason: 'no-file',
+      })
+    }))
 })

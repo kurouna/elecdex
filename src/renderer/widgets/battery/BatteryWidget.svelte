@@ -1,5 +1,5 @@
 <script lang="ts">
-import { type BatteryReport, type BatteryReportOk, spanEnd } from '@shared/battery'
+import { acOf, type BatteryReport, type BatteryReportOk, spanEnd } from '@shared/battery'
 import { untrack } from 'svelte'
 import { onBoundary } from '../../lib/frame-loop.ts'
 import { anchorOf, type CardAnchor, type CardSize, HoverRest } from '../../lib/hover-card.ts'
@@ -16,11 +16,11 @@ import {
   axisTicks,
   CHARGE_RANGES,
   type ChargeRange,
+  chartSpan,
   clockText,
   healthView,
   nowView,
   powerView,
-  RANGE_MS,
   type Row,
   recentRows,
   runtimeView,
@@ -79,12 +79,13 @@ const failure = $derived.by(() => {
 })
 const nextRead = $derived(reportSample === null ? null : reportSample.at + 600_000)
 
-// The right edge moves on: by the minute over a day, by ten over weeks; never while unseen.
+// The right edge moves on: by the minute over a day or the pane's own hour (Linux, macOS), by
+// ten over weeks; never while unseen.
 let now = $state(Date.now())
 $effect(() => {
   if (!visible) return
   untrack(() => (now = Date.now()))
-  return onBoundary(range === '24h' ? 60_000 : 600_000, () => (now = Date.now()))
+  return onBoundary(liveOnly || range === '24h' ? 60_000 : 600_000, () => (now = Date.now()))
 })
 
 const none = $derived(battery !== null && !battery.hasBattery)
@@ -140,7 +141,7 @@ const spans = $derived.by((): ChargeSpan[] => {
     to: span.to,
     start: span.percent,
     end: spanEnd(usage, i, last),
-    ac: span.ac,
+    ac: acOf(usage, i, last),
     state: span.state,
   }))
 })
@@ -156,11 +157,7 @@ const liveRuns = $derived.by(() => {
   return runs
 })
 
-const span = $derived.by((): { from: number; to: number } => {
-  if (!liveOnly) return { from: now - RANGE_MS[range], to: now }
-  const first = batteryHistory.points[0]?.at ?? now
-  return { from: Math.min(first, now - 3_600_000), to: now }
-})
+const span = $derived(chartSpan(range, liveOnly, batteryHistory.points, now))
 
 const chargeModel = $derived<ChargeModel>({
   from: span.from,

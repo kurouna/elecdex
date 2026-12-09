@@ -153,12 +153,35 @@ export interface ChargeSession {
   end: number
 }
 
-/** Every run of intervals on AC, with the charge at its start and its end. */
+/**
+ * Whether span `i` was on AC; null when the record cannot say. Windows writes the AC flag of
+ * a time off or hibernating as it went down, and records no plug or unplug until it is back:
+ * a battery that put in `CHARGE_MIN_GAIN` points or more across one was charged (on AC),
+ * and otherwise it is unknown (found in review: `Ac="1"` over 41 hours that went 100 to 97).
+ */
+export function acOf(
+  usage: readonly UsageSpan[],
+  i: number,
+  last: ReportEnd | null,
+): boolean | null {
+  const span = usage[i]
+  if (span === undefined) return null
+  if (span.state !== 'suspend') return span.ac
+  return spanEnd(usage, i, last) - span.percent >= CHARGE_MIN_GAIN ? true : null
+}
+
+/**
+ * Every run of intervals on AC, with the charge at its start and its end. A time off whose AC
+ * is unknown neither ends a run nor adds to it: plugged in at night and still on AC in the
+ * morning is one run, and one unplugged while off ends where the record last saw AC.
+ */
 function acRuns(usage: readonly UsageSpan[], last: ReportEnd | null): ChargeSession[] {
   const runs: ChargeSession[] = []
   let open: ChargeSession | null = null
   for (const [i, span] of usage.entries()) {
-    if (!span.ac) {
+    const ac = acOf(usage, i, last)
+    if (ac === null) continue
+    if (!ac) {
       open = null
       continue
     }
@@ -190,7 +213,7 @@ export function lastFull(usage: readonly UsageSpan[], last: ReportEnd | null): n
   if (last?.ac && last.percent >= FULL_PERCENT) return last.at
   for (let i = usage.length - 1; i >= 0; i--) {
     const span = usage[i]
-    if (span === undefined || !span.ac) continue
+    if (span === undefined || acOf(usage, i, last) !== true) continue
     if (spanEnd(usage, i, last) >= FULL_PERCENT) return span.to
     if (span.percent >= FULL_PERCENT) return span.from
   }
@@ -214,17 +237,33 @@ export function lastCharge(usage: readonly UsageSpan[], last: ReportEnd | null):
   return session === undefined ? null : { kind: 'charge', at: session.to, percent: session.end }
 }
 
+/** The AC flag of the record's last span that has one; null when none does. */
+function lastKnownAc(usage: readonly UsageSpan[], last: ReportEnd | null): boolean | null {
+  for (let i = usage.length - 1; i >= 0; i--) {
+    const ac = acOf(usage, i, last)
+    if (ac !== null) return ac
+  }
+  return null
+}
+
 /** When the battery was last unplugged, and its charge then; null while on AC or never. */
 export function lastUnplugged(
   usage: readonly UsageSpan[],
   last: ReportEnd | null,
 ): { at: number; percent: number } | null {
   if (last?.ac === true) return null
-  for (let i = usage.length - 1; i > 0; i--) {
+  // Unplugged in the last minute before the report, folded into the span before it.
+  if (last !== null && lastKnownAc(usage, last) === true)
+    return { at: last.at, percent: last.percent }
+  // The first span on battery after the last one on AC, past any time off between them whose
+  // AC is unknown: unplugged while off, it is where the record first saw the battery.
+  let unplugged: UsageSpan | null = null
+  for (let i = usage.length - 1; i >= 0; i--) {
     const span = usage[i]
-    const before = usage[i - 1]
-    if (span === undefined || before === undefined) continue
-    if (!span.ac && before.ac) return { at: span.from, percent: span.percent }
+    const ac = acOf(usage, i, last)
+    if (span === undefined || ac === null) continue
+    if (ac) return unplugged === null ? null : { at: unplugged.from, percent: unplugged.percent }
+    unplugged = span
   }
   return null
 }
@@ -232,6 +271,8 @@ export function lastUnplugged(
 /** Since when the machine has been on AC; null while on battery. */
 export function pluggedSince(usage: readonly UsageSpan[], last: ReportEnd | null): number | null {
   if (last !== null && !last.ac) return null
+  // Plugged in in the last minute before the report, folded into the span before it.
+  if (last !== null && lastKnownAc(usage, last) === false) return last.at
   const runs = acRuns(usage, last)
   return runs[runs.length - 1]?.from ?? null
 }

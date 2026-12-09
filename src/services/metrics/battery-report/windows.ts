@@ -50,15 +50,28 @@ function runPowercfg(out: string): Promise<ReportFailure | null> {
   })
 }
 
-export async function readWindowsReport(): Promise<BatteryReport> {
+/**
+ * `run` and `base` are for the tests: the runner that writes the report, and the folder the
+ * report's own folder is made in.
+ */
+export async function readWindowsReport(
+  run: (out: string) => Promise<ReportFailure | null> = runPowercfg,
+  base: string = tmpdir(),
+): Promise<BatteryReport> {
   if (!swept) {
     swept = true
-    await sweepLeftovers(tmpdir(), Date.now())
+    await sweepLeftovers(base, Date.now())
   }
-  const dir = await mkdtemp(path.join(tmpdir(), PREFIX))
+  let dir: string
+  try {
+    dir = await mkdtemp(path.join(base, PREFIX))
+  } catch {
+    // A fixed code, never the error's text: it holds the path, and the path the user's name.
+    return { kind: 'failed', reason: 'no-file' }
+  }
   try {
     const out = path.join(dir, 'report.xml')
-    const failed = await runPowercfg(out)
+    const failed = await run(out)
     if (failed !== null) return { kind: 'failed', reason: failed }
     let xml: string
     try {

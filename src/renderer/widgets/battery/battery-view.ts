@@ -39,6 +39,24 @@ export interface LivePoint {
   ac: boolean
 }
 
+/**
+ * The chart's time span. With the record (Windows) the range back from now. With none (Linux,
+ * macOS) the pane's own line, at least the last hour, and always up to its newest point: a point
+ * is read every 30 seconds, sooner than `now` moves, and a point past the right edge would be
+ * drawn off the canvas and could not be read by the pointer.
+ */
+export function chartSpan(
+  range: ChargeRange,
+  liveOnly: boolean,
+  points: readonly LivePoint[],
+  now: number,
+): { from: number; to: number } {
+  if (!liveOnly) return { from: now - RANGE_MS[range], to: now }
+  const to = Math.max(now, points.at(-1)?.at ?? now)
+  const first = points[0]?.at ?? to
+  return { from: Math.min(first, to - 3_600_000), to }
+}
+
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
 const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
 
@@ -367,8 +385,10 @@ export function recentRows(
   now: number,
 ): Row[] {
   const plugged = battery.isCharging || battery.acConnected
-  // After the report, the live line knows better: it has seen the plug go in or out.
-  const tail = live.filter((p) => report.last === null || p.at > report.last.at)
+  // After the report, the live line knows better: it has seen the plug go in or out. It starts
+  // at the report's last point, so a plug between that and the first live point is seen too.
+  const last = report.last
+  const tail = last === null ? live : [last, ...live.filter((p) => p.at > last.at)]
   return [
     ...(plugged ? onAcRow(report, tail, now) : []),
     ...chargeRow(report, now),

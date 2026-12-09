@@ -16,7 +16,8 @@ export interface ChargeSpan {
   to: number
   start: number
   end: number
-  ac: boolean
+  /** null across a time off whose AC the record cannot say (`acOf`): no lane there. */
+  ac: boolean | null
   state: 'active' | 'standby' | 'suspend'
 }
 
@@ -178,7 +179,7 @@ function drawLane(
     const a = g.x(Math.max(from, m.from))
     ctx.fillRect(a, y, Math.max(1, g.x(to) - a), g.lane)
   }
-  for (const span of m.spans) if (span.ac && span.to > m.from) bar(span.from, span.to)
+  for (const span of m.spans) if (span.ac === true && span.to > m.from) bar(span.from, span.to)
   for (const run of m.live)
     run.forEach((p, i) => {
       const next = run[i + 1]

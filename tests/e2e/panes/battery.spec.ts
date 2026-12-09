@@ -47,6 +47,11 @@ async function smallThenDesign(
   await expect
     .poll(() => page.evaluate(() => [window.innerWidth, window.innerHeight].join('x')))
     .toBe('1920x1080')
+  // The observers answer in the next rendering step: two frames, so an attribute read after this
+  // is the one the new size gave, not the one left from before it.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  )
 }
 
 const SHOTS = process.env.ELECDEX_BATTERY_SHOTS
