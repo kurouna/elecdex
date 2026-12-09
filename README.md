@@ -25,7 +25,7 @@ current, secure stack.
   ▶ <a href="https://youtu.be/JlCZzLhp_PM">Watch the 3-minute tour</a> · <a href="https://youtube.com/shorts/K-Is8LihR1w">Shorts (vertical)</a>
 </p>
 
-> **v0.1.10 — pre-release.** Everything below works today; builds are unsigned. What is marked
+> **v0.1.11 — pre-release.** Everything below works today; builds are unsigned. What is marked
 > *unreleased* is on `main` and arrives with the next release.
 >
 > **Developed and used on Windows.** macOS and Linux are built for every release, but they have
@@ -103,7 +103,7 @@ details are in [Layout presets](docs/guide/presets.md).
 
 | Group | Panes | Guide |
 | --- | --- | --- |
-| System | Terminal, Clock, System, CPU, Memory, GPU, Battery (*unreleased*), Disk, Top processes, Cluster, Launcher, Filesystem | [System panes](docs/guide/panes-system.md) |
+| System | Terminal, Clock, System, CPU, Memory, GPU, Battery, Disk, Top processes, Cluster, Launcher, Filesystem | [System panes](docs/guide/panes-system.md) |
 | Network | Network status, Network traffic, World view, Connections, Wi-Fi, Ethernet | [Network panes](docs/guide/panes-network.md) |
 | Development | AI Agent, Git, Docker, Log Watch | [Development panes](docs/guide/panes-dev.md) |
 | Cloud | AWS STATUS, GITHUB STATUS | [Cloud panes](docs/guide/panes-cloud.md) |

@@ -67,7 +67,7 @@ Source intervals (from `src/services/metrics/sources.ts`):
 | `proc.list` | 5 s on Windows, 3 s elsewhere | Top processes, CPU (task count), Cluster |
 | `os.uptime` | 5 s | System, Cluster |
 | `power.battery` | 30 s | System, Battery, Cluster |
-| `power.report` | 10 min, only while seen (*unreleased*) | Battery, Cluster (only while its POWER card is open) |
+| `power.report` | 10 min, only while seen | Battery, Cluster (only while its POWER card is open) |
 
 ## Terminal
 
@@ -260,8 +260,6 @@ The clock has **faces**: one look for every clock pane, chosen in the settings d
 
 ## Battery
 
-*unreleased*
-
 | | |
 | --- | --- |
 | Where | cockpit preset (bottom right, behind the Ethernet pane's tab); picker: *battery* |
@@ -337,10 +335,10 @@ The whole machine on one pane, like a car's instrument cluster.
 - **A busy GPU lights nothing.** A GPU at 100% is doing its work; VRAM nearly full is what slows a model.
 - **Clock and date** under the lamps.
 - **Lanes.** Six lanes, CPU, memory, disk I/O, network down and up, and ping, seven with the GPU's under memory where it can be read. Each is a line over the last minute with its peak and average. CPU, memory, GPU and disk are drawn on 0-100%; the network (one scale for both directions) and the ping are scaled to the minute, the top of the scale written in the lane. The lanes are redrawn once per CPU sample without animation, and do not scroll on their own. Where there is room, every core's load now sits under CPU.
-- **Figures.** Two rows of five: memory and VRAM as amounts, swap, the fullest disk, connections, the busiest program, power, uptime, the link's total and the IPv4 address with its interface. On battery, power gives the time left where there is room (*unreleased*).
+- **Figures.** Two rows of five: memory and VRAM as amounts, swap, the fullest disk, connections, the busiest program, power, uptime, the link's total and the IPv4 address with its interface. On battery, power gives the time left where there is room.
 - **Specification line.** Where there is room: OS, maker, model, chassis, CPU and GPU, as the system column says them, with what AWAKE is set to. The host name is not shown.
 - **The link** is the adapter that carries the default route - the cable or Wi-Fi, whichever the internet leaves by - not the two added up. Its total counts from when that adapter came up.
-- Each figure opens a card with what it has no room for. The power card adds, while it is open, the battery's health, cycles, charges in 14 days, how long a full charge lasts, the average draw on battery and the last full charge, from the [Battery](#battery) pane's report (Windows; health and cycles on Linux and macOS; *unreleased*). Cluster open alone never runs `powercfg`.
+- Each figure opens a card with what it has no room for. The power card adds, while it is open, the battery's health, cycles, charges in 14 days, how long a full charge lasts, the average draw on battery and the last full charge, from the [Battery](#battery) pane's report (Windows; health and cycles on Linux and macOS). Cluster open alone never runs `powercfg`.
 - It lays itself out in five ways by its size (wide, medium, short, compact, narrow), from the full screen to a narrow column.
 - A full screen of it idles at 10-15% of one core, less than CPU, memory, traffic and disk panes side by side (24.1% for those four and the clock, measured on Windows 11 at 1920x1080).
 

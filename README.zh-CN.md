@@ -22,7 +22,7 @@
   ▶ <a href="https://youtu.be/JlCZzLhp_PM">3 分钟介绍视频</a> · <a href="https://youtube.com/shorts/K-Is8LihR1w">短视频（竖屏）</a>
 </p>
 
-> **v0.1.10 — 预发布版。** 下文所列功能目前均可使用；构建未经签名。标有 *unreleased* 的内容
+> **v0.1.11 — 预发布版。** 下文所列功能目前均可使用；构建未经签名。标有 *unreleased* 的内容
 > 已在 `main` 上，将随下一个版本发布。
 >
 > **在 Windows 上开发和使用。** 每次发布都会构建 macOS 和 Linux 版本，但它们只在 GitHub Actions
@@ -80,7 +80,7 @@ elecdex 是一款桌面应用，用分屏和标签页把 44 种内置窗格排�
 
 | 分类 | 窗格 | 指南 |
 | --- | --- | --- |
-| 系统 | Terminal、Clock、System、CPU、Memory、GPU、Battery（*unreleased*）、Disk、Top processes、Cluster、Launcher、Filesystem | [系统窗格](docs/guide/panes-system.zh-CN.md) |
+| 系统 | Terminal、Clock、System、CPU、Memory、GPU、Battery、Disk、Top processes、Cluster、Launcher、Filesystem | [系统窗格](docs/guide/panes-system.zh-CN.md) |
 | 网络 | Network status、Network traffic、World view、Connections、Wi-Fi、Ethernet | [网络窗格](docs/guide/panes-network.zh-CN.md) |
 | 开发 | AI Agent、Git、Docker、Log Watch | [开发窗格](docs/guide/panes-dev.zh-CN.md) |
 | 云 | AWS STATUS、GITHUB STATUS | [云窗格](docs/guide/panes-cloud.zh-CN.md) |

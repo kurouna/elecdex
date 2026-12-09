@@ -46,7 +46,7 @@ Windows・macOS・Linux で動きます。開発と利用は Windows で行っ�
 | Ctrl+Shift+F5 | [media](#media) | YouTube (TV)（[Web ペイン](panes-media.ja.md#browser-youtube-and-x)）、[Now playing](panes-media.ja.md#now-playing)・[Spectrum](panes-media.ja.md#spectrum)・[Mixer](panes-media.ja.md#mixer)、X と [RSS](panes-world.ja.md#rss) のタブ | White |
 | Ctrl+Shift+F6 | [desk](#desk) | [Notes](panes-desk.ja.md#notes)、[Timer](panes-desk.ja.md#timer) と [Calculator](panes-desk.ja.md#calculator)、[Tasks](panes-desk.ja.md#tasks) の下に [Clipboard](panes-desk.ja.md#clipboard)、[Calendar](panes-desk.ja.md#calendar) の下に [Utility](panes-desk.ja.md#utility) と [ELEC-16](panes-retro.ja.md#elec-16) SCI のタブ | Paper |
 | Ctrl+Shift+F7 | [ai](#ai) | [AI chat](panes-ai.ja.md#ai-chat) の下に [TRANSLATE](panes-ai.ja.md#translate)、[ELEC system](panes-ai.ja.md#elec-system) の下に [GPU](panes-system.ja.md#gpu) | Business (Dark) |
-| Ctrl+Shift+F8 | [cockpit](#cockpit) | システムの列なし。[Cluster](panes-system.ja.md#cluster) の下に [Terminal](panes-system.ja.md#terminal)、[Wi-Fi](panes-network.ja.md#wi-fi) の下に [Ethernet](panes-network.ja.md#ethernet)、その奥に [Battery](panes-system.ja.md#battery)（*unreleased*） | Black |
+| Ctrl+Shift+F8 | [cockpit](#cockpit) | システムの列なし。[Cluster](panes-system.ja.md#cluster) の下に [Terminal](panes-system.ja.md#terminal)、[Wi-Fi](panes-network.ja.md#wi-fi) の下に [Ethernet](panes-network.ja.md#ethernet)、その奥に [Battery](panes-system.ja.md#battery) | Black |
 | Ctrl+Shift+F9 | [retro](#retro) | [ELEC-16](panes-retro.ja.md#elec-16)・ELEC-16 SCI・[CHIP-8](panes-retro.ja.md#chip-8) をタブにした 1 つのペイン、その下に 16 バンドの [Spectrum](panes-media.ja.md#spectrum) | Tron |
 | Ctrl+Shift+F10 | [cloud](#cloud) | [AWS STATUS](panes-cloud.ja.md#aws-status)、[GITHUB STATUS](panes-cloud.ja.md#github-status) の下に [Terminal](panes-system.ja.md#terminal) と [Log Watch](panes-dev.ja.md#log-watch) のタブ | Business (Light) |
 | Ctrl+Shift+F11 | [blank](#blank) | なし | Amber |
@@ -320,7 +320,7 @@ elecdex を最初に開いたときの配置です。
 | | |
 | --- | --- |
 | キー | **Ctrl+Shift+F8** |
-| ペイン | システムの列なし。列の位置に [Cluster](panes-system.ja.md#cluster)、その下に [Terminal](panes-system.ja.md#terminal)。その横に [Wi-Fi](panes-network.ja.md#wi-fi) の下に [Ethernet](panes-network.ja.md#ethernet)、その奥のタブに [Battery](panes-system.ja.md#battery)（*unreleased*） |
+| ペイン | システムの列なし。列の位置に [Cluster](panes-system.ja.md#cluster)、その下に [Terminal](panes-system.ja.md#terminal)。その横に [Wi-Fi](panes-network.ja.md#wi-fi) の下に [Ethernet](panes-network.ja.md#ethernet)、その奥のタブに [Battery](panes-system.ja.md#battery) |
 | 画像 | Black |
 
 <p align="center">
@@ -334,7 +334,7 @@ elecdex を最初に開いたときの配置です。
 - cockpit は、ペインを持つプリセットのうち唯一システムの列を持ちません。Cluster ペインが列の役目を果たし、それ
   以上のことを示すためです。1600x900 でも、Cluster はいちばん広い組み方ですべてのコアを出せる大きさがあります。
 - 画像の [Wi-Fi](panes-network.ja.md#wi-fi) と [Ethernet](panes-network.ja.md#ethernet) は架空のリンクです。
-- [Battery](panes-system.ja.md#battery)（*unreleased*）は Ethernet ペインと同じタブにあり、前は Ethernet です。机の PC で
+- [Battery](panes-system.ja.md#battery)は Ethernet ペインと同じタブにあり、前は Ethernet です。机の PC で
   NO BATTERY が前に出ないためです。タブの奥にある間は 30 秒ごとに残量だけを読み、`powercfg` は走らせません。
 
 ## retro

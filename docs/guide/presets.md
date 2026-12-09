@@ -48,7 +48,7 @@ network traffic, top to bottom, in 18% of the window's width.
 | Ctrl+Shift+F5 | [media](#media) | YouTube (TV) ([web pane](panes-media.md#browser-youtube-and-x)); [Now playing](panes-media.md#now-playing), [Spectrum](panes-media.md#spectrum), [Mixer](panes-media.md#mixer); X and [RSS](panes-world.md#rss) as tabs | White |
 | Ctrl+Shift+F6 | [desk](#desk) | [Notes](panes-desk.md#notes); [Timer](panes-desk.md#timer) beside [Calculator](panes-desk.md#calculator); [Tasks](panes-desk.md#tasks) over [Clipboard](panes-desk.md#clipboard); [Calendar](panes-desk.md#calendar) over [Utility](panes-desk.md#utility) and [ELEC-16](panes-retro.md#elec-16) SCI as tabs | Paper |
 | Ctrl+Shift+F7 | [ai](#ai) | [AI chat](panes-ai.md#ai-chat) over [TRANSLATE](panes-ai.md#translate); [ELEC system](panes-ai.md#elec-system) over [GPU](panes-system.md#gpu) | Business (Dark) |
-| Ctrl+Shift+F8 | [cockpit](#cockpit) | no system column: [Cluster](panes-system.md#cluster) over a [Terminal](panes-system.md#terminal); [Wi-Fi](panes-network.md#wi-fi) over [Ethernet](panes-network.md#ethernet), [Battery](panes-system.md#battery) behind it (*unreleased*) | Black |
+| Ctrl+Shift+F8 | [cockpit](#cockpit) | no system column: [Cluster](panes-system.md#cluster) over a [Terminal](panes-system.md#terminal); [Wi-Fi](panes-network.md#wi-fi) over [Ethernet](panes-network.md#ethernet), [Battery](panes-system.md#battery) behind it | Black |
 | Ctrl+Shift+F9 | [retro](#retro) | [ELEC-16](panes-retro.md#elec-16), ELEC-16 SCI and [CHIP-8](panes-retro.md#chip-8) as tabs of one pane; [Spectrum](panes-media.md#spectrum) at sixteen bands under them | Tron |
 | Ctrl+Shift+F10 | [cloud](#cloud) | [AWS STATUS](panes-cloud.md#aws-status); [GITHUB STATUS](panes-cloud.md#github-status) over a [Terminal](panes-system.md#terminal) and [Log Watch](panes-dev.md#log-watch) as tabs | Business (Light) |
 | Ctrl+Shift+F11 | [blank](#blank) | none | Amber |
@@ -345,7 +345,7 @@ The arrangement elecdex opens with.
 | | |
 | --- | --- |
 | Key | **Ctrl+Shift+F8** |
-| Panes | no system column: [Cluster](panes-system.md#cluster) where the column would be, over a [Terminal](panes-system.md#terminal); beside them [Wi-Fi](panes-network.md#wi-fi) over [Ethernet](panes-network.md#ethernet), with [Battery](panes-system.md#battery) as a tab behind it (*unreleased*) |
+| Panes | no system column: [Cluster](panes-system.md#cluster) where the column would be, over a [Terminal](panes-system.md#terminal); beside them [Wi-Fi](panes-network.md#wi-fi) over [Ethernet](panes-network.md#ethernet), with [Battery](panes-system.md#battery) as a tab behind it |
 | Picture | Black |
 
 <p align="center">
@@ -361,7 +361,7 @@ The arrangement elecdex opens with.
   job, and more. At 1600x900 it is large enough to lay itself out at its widest, with every core.
 - [Wi-Fi](panes-network.md#wi-fi) and [Ethernet](panes-network.md#ethernet) are on made-up links in
   the picture.
-- [Battery](panes-system.md#battery) (*unreleased*) shares the Ethernet pane's tab, with Ethernet in
+- [Battery](panes-system.md#battery) shares the Ethernet pane's tab, with Ethernet in
   front, so a desk machine never opens on NO BATTERY. Behind the tab it reads only the charge every
   30 seconds and never runs `powercfg`.
 

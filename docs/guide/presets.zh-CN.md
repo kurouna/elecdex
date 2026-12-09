@@ -43,7 +43,7 @@ network status 和 network traffic，占窗口宽度的 18%。
 | Ctrl+Shift+F5 | [media](#media) | YouTube (TV)（[网页窗格](panes-media.zh-CN.md#browser-youtube-and-x)）；[Now playing](panes-media.zh-CN.md#now-playing)、[Spectrum](panes-media.zh-CN.md#spectrum)、[Mixer](panes-media.zh-CN.md#mixer)；X 与 [RSS](panes-world.zh-CN.md#rss) 的标签页 | White |
 | Ctrl+Shift+F6 | [desk](#desk) | [Notes](panes-desk.zh-CN.md#notes)；[Timer](panes-desk.zh-CN.md#timer) 与 [Calculator](panes-desk.zh-CN.md#calculator)；[Tasks](panes-desk.zh-CN.md#tasks) 下方是 [Clipboard](panes-desk.zh-CN.md#clipboard)；[Calendar](panes-desk.zh-CN.md#calendar) 下方是 [Utility](panes-desk.zh-CN.md#utility) 与 [ELEC-16](panes-retro.zh-CN.md#elec-16) SCI 的标签页 | Paper |
 | Ctrl+Shift+F7 | [ai](#ai) | [AI chat](panes-ai.zh-CN.md#ai-chat) 下方是 [TRANSLATE](panes-ai.zh-CN.md#translate)；[ELEC system](panes-ai.zh-CN.md#elec-system) 下方是 [GPU](panes-system.zh-CN.md#gpu) | Business (Dark) |
-| Ctrl+Shift+F8 | [cockpit](#cockpit) | 没有系统栏：[Cluster](panes-system.zh-CN.md#cluster) 下方是 [Terminal](panes-system.zh-CN.md#terminal)；[Wi-Fi](panes-network.zh-CN.md#wi-fi) 下方是 [Ethernet](panes-network.zh-CN.md#ethernet)，其后是 [Battery](panes-system.zh-CN.md#battery)（*unreleased*） | Black |
+| Ctrl+Shift+F8 | [cockpit](#cockpit) | 没有系统栏：[Cluster](panes-system.zh-CN.md#cluster) 下方是 [Terminal](panes-system.zh-CN.md#terminal)；[Wi-Fi](panes-network.zh-CN.md#wi-fi) 下方是 [Ethernet](panes-network.zh-CN.md#ethernet)，其后是 [Battery](panes-system.zh-CN.md#battery) | Black |
 | Ctrl+Shift+F9 | [retro](#retro) | 把 [ELEC-16](panes-retro.zh-CN.md#elec-16)、ELEC-16 SCI 和 [CHIP-8](panes-retro.zh-CN.md#chip-8) 作为标签页的一个窗格；其下是 16 段的 [Spectrum](panes-media.zh-CN.md#spectrum) | Tron |
 | Ctrl+Shift+F10 | [cloud](#cloud) | [AWS STATUS](panes-cloud.zh-CN.md#aws-status)；[GITHUB STATUS](panes-cloud.zh-CN.md#github-status) 下方是 [Terminal](panes-system.zh-CN.md#terminal) 与 [Log Watch](panes-dev.zh-CN.md#log-watch) 的标签页 | Business (Light) |
 | Ctrl+Shift+F11 | [blank](#blank) | 无 | Amber |
@@ -297,7 +297,7 @@ elecdex 启动时的默认布局。
 | | |
 | --- | --- |
 | 按键 | **Ctrl+Shift+F8** |
-| 窗格 | 没有系统栏：[Cluster](panes-system.zh-CN.md#cluster) 在系统栏的位置，下方是一个 [Terminal](panes-system.zh-CN.md#terminal)；旁边是 [Wi-Fi](panes-network.zh-CN.md#wi-fi) 下方的 [Ethernet](panes-network.zh-CN.md#ethernet)，其后的标签页是 [Battery](panes-system.zh-CN.md#battery)（*unreleased*） |
+| 窗格 | 没有系统栏：[Cluster](panes-system.zh-CN.md#cluster) 在系统栏的位置，下方是一个 [Terminal](panes-system.zh-CN.md#terminal)；旁边是 [Wi-Fi](panes-network.zh-CN.md#wi-fi) 下方的 [Ethernet](panes-network.zh-CN.md#ethernet)，其后的标签页是 [Battery](panes-system.zh-CN.md#battery) |
 | 截图 | Black |
 
 <p align="center">
@@ -311,7 +311,7 @@ elecdex 启动时的默认布局。
 - cockpit 是唯一一个有窗格却没有系统栏的预设：Cluster 窗格承担了系统栏的职责，而且做得更多。在 1600x900 下，它也
   足够大，可以按最宽的方式排布并显示每个核心。
 - 截图中的 [Wi-Fi](panes-network.zh-CN.md#wi-fi) 和 [Ethernet](panes-network.zh-CN.md#ethernet) 都是虚构的链路。
-- [Battery](panes-system.zh-CN.md#battery)（*unreleased*）与 Ethernet 窗格共用标签页，前面是 Ethernet，这样台式机不会
+- [Battery](panes-system.zh-CN.md#battery)与 Ethernet 窗格共用标签页，前面是 Ethernet，这样台式机不会
   一打开就显示 NO BATTERY。在标签页后面时，它只每 30 秒读取电量，从不运行 `powercfg`。
 
 ## retro
