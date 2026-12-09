@@ -264,6 +264,22 @@ describe('parseWindowsReport', () => {
       expect(got.hours).toBeCloseTo(4 + 1 + 4 + 4)
     })
 
+    it('starts a replaced battery at the moment it was replaced, not a period early', async () => {
+      // Found in the fifth review: two weeks overlapping, the later one replaced; the earlier
+      // one held the moment, and the mark on it put the old battery's week in the new one's.
+      const got = await shape([
+        [0, 7, 7],
+        [6.6, 13.6, 7, true],
+      ])
+      expect(got.since).toBeCloseTo(6.6)
+      expect(got.parts).toEqual([
+        [0, 6.6],
+        [6.6, 7],
+        [7, 13.6],
+      ])
+      expect(got.hours).toBeCloseTo(7 + 6.6)
+    })
+
     it('keeps a replacement where it was, whichever comes first in the file', async () => {
       const rows: [number, number, number, boolean?][] = [
         [-7, 0, 7],
