@@ -8,9 +8,11 @@ import {
   durationText,
   healthView,
   type LivePoint,
+  liveLabel,
   nowView,
   powerView,
   recentRows,
+  referenceLabel,
   reportLabel,
   runtimeView,
   trendLabelTops,
@@ -338,9 +340,27 @@ describe('recentRows', () => {
       label: 'last charge',
       value: 'TODAY 00:40 · 80%',
     })
-    // Short, the day goes before the percent does (found in the fourth review).
+    // Short, the day goes before the percent does (found in the fourth review), and on another
+    // day the clock goes (found in the fifth: MON 00:40 · 80% was cut).
     expect(recentRows(capped, battery({ percent: 70 }), [], NOW, true)[0]?.value).toBe(
       '00:40 · 80%',
+    )
+    const days = (n: number) =>
+      report({
+        usage: [
+          span(NOW - n * 24 * H - 3 * H, NOW - n * 24 * H, 40, true),
+          span(NOW - n * 24 * H, NOW - H, 80, false),
+        ],
+        last: { at: NOW - H, percent: 70, ac: false },
+      })
+    expect(recentRows(days(2), battery({ percent: 70 }), [], NOW, true)[0]?.value).toMatch(
+      /^[A-Z]{3} · 80%$/,
+    )
+    expect(recentRows(days(9), battery({ percent: 70 }), [], NOW, true)[0]?.value).toMatch(
+      /^\d{1,2}\/\d{1,2} · 80%$/,
+    )
+    expect(recentRows(days(2), battery({ percent: 70 }), [], NOW, false)[0]?.value).toMatch(
+      /^[A-Z]{3} \d\d:\d\d · 80%$/,
     )
   })
 })
@@ -427,6 +447,25 @@ describe('reportLabel', () => {
     // Found in the fourth review: the timeout just reported on macOS could not be read there.
     expect(reportLabel(at, 'timeout', true)).toBe('14:03 · timeout')
     expect(reportLabel(at, null, true)).toBe('report 14:03')
+  })
+})
+
+describe('liveLabel', () => {
+  it('says why a report was not read again on Linux and macOS too', () => {
+    // Found in the fifth review: the line's own label hid the failure, and HEALTH kept old
+    // figures without a word.
+    const at = new Date(2026, 11, 9, 14, 3).getTime()
+    expect(liveLabel(at, null)).toBe('since 14:03 · while open')
+    expect(liveLabel(at, 'timeout')).toBe('since 14:03 · while open · timeout')
+  })
+})
+
+describe('referenceLabel', () => {
+  it('writes DESIGN under its line, or over it where it would meet NOW', () => {
+    // Found in the fifth review: a battery above its design put the line at the foot, and
+    // DESIGN on NOW.
+    expect(referenceLabel(5, 10, 41.6)).toEqual({ y: 7, baseline: 'top' })
+    expect(referenceLabel(26.8, 10, 41.6)).toEqual({ y: 24.8, baseline: 'bottom' })
   })
 })
 

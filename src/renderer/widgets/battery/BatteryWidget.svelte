@@ -19,6 +19,7 @@ import {
   chartSpan,
   clockText,
   healthView,
+  liveLabel,
   nowView,
   powerView,
   type Row,
@@ -188,7 +189,7 @@ const drawChargeChart = $derived(
 const loading = $derived(report === null && failure === null)
 const unavailable = $derived(report === null && failure !== null)
 const reportLabel = $derived.by(() => {
-  if (liveOnly) return `since ${clockText(shownPoints[0]?.at ?? now)} · while open`
+  if (liveOnly) return liveLabel(shownPoints[0]?.at ?? now, failure)
   if (report === null) return ''
   return reportNote(report.scannedAt, failure, short)
 })

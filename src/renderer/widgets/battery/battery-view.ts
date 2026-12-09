@@ -88,6 +88,15 @@ export function reportLabel(scannedAt: number, failure: string | null, short: bo
   return short ? `${clockText(scannedAt)} · ${failure}` : `${read} · not updated (${failure})`
 }
 
+/**
+ * The head's note on Linux and macOS, where the line is the pane's own: since when, and why the
+ * capacities were not read again - the label had hidden it (found in review).
+ */
+export function liveLabel(since: number, failure: string | null): string {
+  const read = `since ${clockText(since)} · while open`
+  return failure === null ? read : `${read} · ${failure}`
+}
+
 /** "3H 10M", "33M", "4D 7H": the two largest parts. */
 export function durationText(seconds: number | null): string {
   if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return '--'
@@ -447,7 +456,10 @@ function chargeRow(report: BatteryReportOk, now: number, short: boolean): Row[] 
   if (charge === null) return []
   const when = shortWhen(charge.at, now, short)
   if (charge.kind === 'full') return [{ key: 'full', label: 'last full', value: when }]
-  const value = `${when} · ${Math.round(charge.percent)}%`
+  // Short with its percent, another day is the day alone: MON 00:40 · 80% was cut (found in
+  // review). Today is the clock alone.
+  const day = short && when.includes(' ') ? when.slice(0, when.indexOf(' ')) : when
+  const value = `${day} · ${Math.round(charge.percent)}%`
   return [{ key: 'full', label: 'last charge', value }]
 }
 
@@ -496,4 +508,19 @@ export function trendLabelTops(
   const hi = Math.max(0, hiY - fontPx / 2)
   const lo = Math.max(Math.min(loY - fontPx / 2, height - fontPx), hi + fontPx)
   return { hi, lo: lo > height - fontPx ? null : lo }
+}
+
+/**
+ * Where a trend's reference label (DESIGN) goes: under its line, or over it where under would
+ * meet NOW at the foot - a battery above its design puts the line there (found in review).
+ */
+export function referenceLabel(
+  refY: number,
+  fontPx: number,
+  height: number,
+): { y: number; baseline: 'top' | 'bottom' } {
+  const foot = height - 1 - fontPx
+  return refY + 2 + fontPx > foot
+    ? { y: refY - 2, baseline: 'bottom' }
+    : { y: refY + 2, baseline: 'top' }
 }

@@ -200,11 +200,12 @@ test('the chart is not drawn again while the window is minimised', async () => {
   }
 })
 
-// The narrowest narrow pane, the narrowest wide ones, and a wide one with room.
+// The narrowest narrow pane, the narrowest wide one, and a wide one with room. The stub's
+// battery came into use half a year before today, so its month moves (found in review).
 for (const [share, shape, form] of [
-  [0.177, 'narrow', 'JUN 2026 · 4/MO'],
-  [0.38, 'wide', 'JUN 2026 · 4/MO'],
-  [0.62, 'wide', 'JUN 2026 · 4 CYC/MO'],
+  [0.174, 'narrow', /^[A-Z]{3} \d{4} · 4\/MO$/],
+  [0.38, 'wide', /^[A-Z]{3} \d{4} · 4\/MO$/],
+  [0.62, 'wide', /^[A-Z]{3} \d{4} · 4 CYC\/MO$/],
 ] as const) {
   test(`the cards write every figure whole in a ${shape} pane ${share * 100}% across`, async () => {
     // Found in review: in the narrowest wide panes (45 rem across here, the README's shot) IN
@@ -215,7 +216,7 @@ for (const [share, shape, form] of [
       const battery = page.getByTestId('battery')
       await expect(battery).toHaveAttribute('data-shape', shape, { timeout: 20_000 })
       const since = page.getByTestId('battery-health').locator('[data-row=since]')
-      await expect(since).toContainText(form, { timeout: 20_000 })
+      await expect(since.locator('span').last()).toHaveText(form, { timeout: 20_000 })
       expect(await cutValues(page)).toEqual([])
     } finally {
       await close()
