@@ -163,6 +163,7 @@ test('the chart is not drawn again while the window is minimised', async () => {
     })
     const draws = () => page.evaluate(() => (globalThis as { __draws?: number }).__draws ?? 0)
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.minimize())
+    // wait: what is checked is that nothing happens while a reading comes (every 30 s).
     await page.waitForTimeout(35_000)
     expect(await draws()).toBe(0)
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.restore())
