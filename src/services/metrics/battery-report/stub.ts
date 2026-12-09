@@ -131,7 +131,9 @@ export function stubReport(stub: BatteryStub, now: number): BatteryReport {
     platform: linux ? 'linux' : 'windows',
     scannedAt: now,
     unit: 'mWh',
-    batteries: [{ design: DESIGN, full, cycles: 45, chemistry: 'LIon', manufacturer: 'Stub' }],
+    batteries: [
+      { design: DESIGN, full, cycles: 45, chemistry: 'LIon', manufacturer: 'Elecdex Power Co' },
+    ],
     usage,
     last: linux ? null : { at: now, percent: NOW_PERCENT, ac: false },
     periods,

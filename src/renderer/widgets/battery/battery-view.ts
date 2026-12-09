@@ -89,6 +89,22 @@ export function reportLabel(scannedAt: number, failure: string | null, short: bo
 }
 
 /**
+ * The CHARGE head's note, whatever the platform: what the line is, and why it was not read
+ * again - one place, so the pane cannot write one without the other (found in review).
+ */
+export function headLabel(o: {
+  liveOnly: boolean
+  since: number
+  scannedAt: number | null
+  failure: string | null
+  short: boolean
+}): string {
+  if (o.liveOnly) return liveLabel(o.since, o.failure)
+  if (o.scannedAt === null) return ''
+  return reportLabel(o.scannedAt, o.failure, o.short)
+}
+
+/**
  * The head's note on Linux and macOS, where the line is the pane's own: since when, and why the
  * capacities were not read again - the label had hidden it (found in review).
  */
@@ -276,16 +292,21 @@ function sinceRow(report: BatteryReportOk, now: number, short: boolean): Row[] {
   return [{ key: 'since', label: 'in use', value: `${start}${paced}` }]
 }
 
-function makerRow(report: BatteryReportOk): Row[] {
+/**
+ * The maker and the chemistry. The maker is the system's own words, of any length: short, the
+ * chemistry alone, the pair in the row's card (found in review: HEWLETT-PACKARD · LI-ION was cut).
+ */
+function makerRow(report: BatteryReportOk, short: boolean): Row[] {
   const first = report.batteries[0]
   const chemistry = first?.chemistry ?? null
-  const parts = [
-    first?.manufacturer ?? null,
-    chemistry && (CHEMISTRY[chemistry.toUpperCase()] ?? chemistry),
-  ]
-    .filter((p): p is string => p !== null && p !== '')
-    .map((p) => p.toUpperCase())
-  return parts.length === 0 ? [] : [{ key: 'cell', label: 'cell', value: parts.join(' · ') }]
+  const maker = first?.manufacturer ? first.manufacturer.toUpperCase() : null
+  const kind = chemistry ? (CHEMISTRY[chemistry.toUpperCase()] ?? chemistry).toUpperCase() : null
+  const both = [maker, kind].filter((p): p is string => p !== null && p !== '').join(' · ')
+  if (both === '') return []
+  if (!short || maker === null || kind === null) {
+    return [{ key: 'cell', label: 'cell', value: short ? (kind ?? maker ?? '') : both }]
+  }
+  return [{ key: 'cell', label: 'cell', value: kind, hint: `Made by ${maker}.` }]
 }
 
 const YEAR_MS = 365 * 24 * 3_600_000
@@ -330,7 +351,7 @@ export function healthView(report: BatteryReportOk, now: number, short: boolean)
           },
         ]),
     ...sinceRow(report, now, short),
-    ...makerRow(report),
+    ...makerRow(report, short),
   ]
   const bar = Math.min(1, Math.max(0, health ?? 0))
   return { health, bar, big: health === null ? '--' : pct(health), rows }

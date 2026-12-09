@@ -224,6 +224,20 @@ for (const [share, shape, form] of [
   })
 }
 
+test('a pane under 20 rem shows the charge and the chart alone', async () => {
+  // Found in the sixth review: nothing held the threshold where two cards cut even short figures.
+  const { app, page, close } = await launch(undefined, { layout: layout([0.165, 0.835]) })
+  try {
+    await exactDesignSize(app, page)
+    await expect(page.getByTestId('battery')).toHaveAttribute('data-shape', 'small', {
+      timeout: 20_000,
+    })
+    await expect(page.getByTestId('battery-health')).toBeHidden()
+  } finally {
+    await close()
+  }
+})
+
 test('a desk machine says it has no battery', async () => {
   const { page, close } = await launch(undefined, {
     layout: layout(),

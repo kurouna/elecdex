@@ -18,13 +18,12 @@ import {
   type ChargeRange,
   chartSpan,
   clockText,
+  headLabel,
   healthView,
-  liveLabel,
   nowView,
   powerView,
   type Row,
   recentRows,
-  reportLabel as reportNote,
   runtimeView,
   trendStart,
   trends,
@@ -188,11 +187,17 @@ const drawChargeChart = $derived(
 
 const loading = $derived(report === null && failure === null)
 const unavailable = $derived(report === null && failure !== null)
-const reportLabel = $derived.by(() => {
-  if (liveOnly) return liveLabel(shownPoints[0]?.at ?? now, failure)
-  if (report === null) return ''
-  return reportNote(report.scannedAt, failure, short)
-})
+const reportLabel = $derived(
+  headLabel({
+    liveOnly,
+    since: shownPoints[0]?.at ?? now,
+    scannedAt: report?.scannedAt ?? null,
+    failure,
+    short,
+  }),
+)
+/** A kept report that could not be read again: said even in a small pane, where the head goes. */
+const failing = $derived(failure !== null && (report !== null || liveOnly))
 const liveLegend = $derived(liveOnly || range === '24h')
 
 // The readout under the pointer: the charge at that moment, drawn straight between points.
@@ -341,9 +346,9 @@ const setRange = (next: ChargeRange) => widgetState.patch(paneId, { range: next 
     </div>
 
     <div class="charge">
-      <div class="head">
+      <div class="head" class:failing>
         <span class="label">charge</span>
-        <span class="label report" class:stale={failure !== null && report !== null} data-testid="battery-report-label"
+        <span class="label report" class:stale={failing} data-testid="battery-report-label"
           >{reportLabel}</span
         >
         <span class="spacer"></span>
@@ -415,7 +420,9 @@ const setRange = (next: ChargeRange) => widgetState.patch(paneId, { range: next 
             <span class="num big">{runtime?.big ?? '--'}<small>new {runtime?.was ?? '--'}</small></span>
             {#if withTrends || !short}
               <div class="row">
-                <span>standby</span><span>{runtime?.standby ?? '--'} <span class="was">/ {runtime?.standbyWas ?? '--'}</span></span>
+                <span>standby</span><span>{runtime?.standby ?? '--'}{shortFigures ? '' : ' '}<span class="was"
+                    >{shortFigures ? '/' : '/ '}{runtime?.standbyWas ?? '--'}</span
+                  ></span>
               </div>
             {/if}
             {#if withTrends}
@@ -582,8 +589,13 @@ const setRange = (next: ChargeRange) => widgetState.patch(paneId, { range: next 
   white-space: nowrap;
 }
 
-.small .head,
+.small .head:not(.failing),
 .small .legend {
+  display: none;
+}
+
+/* Small, a failure keeps its note alone. */
+.small .head.failing > :not(.report) {
   display: none;
 }
 

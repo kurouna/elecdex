@@ -6,6 +6,7 @@ import {
   capacityText,
   chartSpan,
   durationText,
+  headLabel,
   healthView,
   type LivePoint,
   liveLabel,
@@ -209,6 +210,26 @@ describe('the cards', () => {
     const rows = healthView(report(), NOW, true).rows
     expect(rows.find((r) => r.key === 'capacity')?.value).toBe('36.9 / 42.8 Wh')
     expect(rows.find((r) => r.key === 'since')?.value).toBe('APR 2026 · 5/MO')
+    // The maker is the system's words, of any length: short, the chemistry alone and the maker
+    // in the card (found in the sixth review: HEWLETT-PACKARD · LI-ION was cut).
+    const long = report({
+      batteries: [
+        {
+          design: 42772,
+          full: 36947,
+          cycles: 45,
+          chemistry: 'LIon',
+          manufacturer: 'Hewlett-Packard',
+        },
+      ],
+    })
+    expect(healthView(long, NOW, true).rows.find((r) => r.key === 'cell')).toMatchObject({
+      value: 'LI-ION',
+      hint: 'Made by HEWLETT-PACKARD.',
+    })
+    expect(healthView(long, NOW, false).rows.find((r) => r.key === 'cell')?.value).toBe(
+      'HEWLETT-PACKARD · LI-ION',
+    )
   })
 
   it('HEALTH with two batteries gives each one, and without a unit no capacity', () => {
@@ -447,6 +468,21 @@ describe('reportLabel', () => {
     // Found in the fourth review: the timeout just reported on macOS could not be read there.
     expect(reportLabel(at, 'timeout', true)).toBe('14:03 · timeout')
     expect(reportLabel(at, null, true)).toBe('report 14:03')
+  })
+})
+
+describe('headLabel', () => {
+  const at = new Date(2026, 11, 9, 14, 3).getTime()
+  const o = { liveOnly: false, since: at, scannedAt: at, failure: null, short: false }
+
+  it('writes the note for each platform, with a failure', () => {
+    // Found in the sixth review: the pane's two notes could be written without the failure.
+    expect(headLabel(o)).toBe('report 14:03')
+    expect(headLabel({ ...o, failure: 'timeout', short: true })).toBe('14:03 · timeout')
+    expect(headLabel({ ...o, liveOnly: true, failure: 'exit' })).toBe(
+      'since 14:03 · while open · exit',
+    )
+    expect(headLabel({ ...o, scannedAt: null })).toBe('')
   })
 })
 

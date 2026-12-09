@@ -1,6 +1,6 @@
-import { LOW_BATTERY_PERCENT } from '../../lib/format.ts'
-import type { ChartBox, ChartColors } from '../common/chart-types.ts'
-import { type AxisTick, type LivePoint, referenceLabel, trendLabelTops } from './battery-view.ts'
+import { LOW_BATTERY_PERCENT } from '../../lib/format.js'
+import type { ChartBox, ChartColors } from '../common/chart-types.js'
+import { type AxisTick, type LivePoint, referenceLabel, trendLabelTops } from './battery-view.js'
 
 /**
  * Drawing the BATTERY pane's charts (docs/battery.md §5.1). The charge: its line in
@@ -305,7 +305,8 @@ export function drawTrend(
   ctx.textBaseline = 'top'
   const tops = trendLabelTops(y(hi), y(lo), c.fontPx, box.height)
   ctx.fillText(hiText, 0, tops.hi)
-  if (tops.lo !== null) ctx.fillText(loText, 0, tops.lo)
+  // A flat line's highest and lowest are one figure: written once (found in review).
+  if (tops.lo !== null && loText !== hiText) ctx.fillText(loText, 0, tops.lo)
   ctx.textBaseline = 'alphabetic'
   ctx.fillText(m.startLabel, gutter, box.height - 1)
   ctx.textAlign = 'right'
