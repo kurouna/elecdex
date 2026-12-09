@@ -190,25 +190,30 @@ export function readPeriods(nodes: readonly Node[]): ReportPeriod[] {
   const out: ReportPeriod[] = []
   for (const period of periods) {
     const before = out[out.length - 1]
-    if (before === undefined || period.start >= before.end) {
-      out.push(period)
-      continue
-    }
-    // Overlapping (the last week and the first day): the shorter, finer one is kept whole,
-    // and the longer keeps the part outside it, its time on battery shared out by length -
-    // dropping it whole lost four days of a fortnight's average (found in review).
-    if (period.end - period.start < before.end - before.start) {
-      out.pop()
-      const kept = clipped(before, before.start, period.start)
-      if (kept !== null) out.push(kept)
-      out.push(period)
-    } else {
-      const kept = clipped(period, before.end, period.end)
-      if (kept !== null) out.push(kept)
-    }
+    if (before === undefined || period.start >= before.end) out.push(period)
+    else out.splice(-1, 1, ...resolved(before, period))
   }
   return out
 }
+
+/**
+ * Two overlapping periods (the last week and the first day): the shorter, finer one is kept
+ * whole, and the longer keeps the parts outside it, its time on battery shared out by length -
+ * dropping it whole lost four days of a fortnight's average (found in review).
+ */
+function resolved(before: ReportPeriod, period: ReportPeriod): ReportPeriod[] {
+  if (period.end - period.start >= before.end - before.start) {
+    return [before, ...present(clipped(period, before.end, period.end))]
+  }
+  return [
+    ...present(clipped(before, before.start, period.start)),
+    period,
+    // A shorter one inside the longer: the longer's part after it, too.
+    ...present(clipped(before, period.end, before.end)),
+  ]
+}
+
+const present = (period: ReportPeriod | null): ReportPeriod[] => (period === null ? [] : [period])
 
 /** A period cut to [start, end), its time on battery shared out by length; null when empty. */
 function clipped(period: ReportPeriod, start: number, end: number): ReportPeriod | null {

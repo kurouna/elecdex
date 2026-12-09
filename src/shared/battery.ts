@@ -155,9 +155,11 @@ export interface ChargeSession {
 
 /**
  * Whether span `i` was on AC; null when the record cannot say. Windows writes the AC flag of
- * a time off or hibernating as it went down, and records no plug or unplug until it is back:
- * a battery that put in `CHARGE_MIN_GAIN` points or more across one was charged (on AC),
- * and otherwise it is unknown (found in review: `Ac="1"` over 41 hours that went 100 to 97).
+ * a time off or hibernating as it went down, and records no plug or unplug until it is back.
+ * Across one, a battery that put in `CHARGE_MIN_GAIN` points or more was charged (on AC), and
+ * one that lost as many was not; otherwise the flag holds for a time off that went down on
+ * battery (unplugged then, it was unplugged before), and is unknown for one that went down on AC
+ * (found in review: `Ac="1"` over 41 hours that went 100 to 97).
  */
 export function acOf(
   usage: readonly UsageSpan[],
@@ -167,7 +169,10 @@ export function acOf(
   const span = usage[i]
   if (span === undefined) return null
   if (span.state !== 'suspend') return span.ac
-  return spanEnd(usage, i, last) - span.percent >= CHARGE_MIN_GAIN ? true : null
+  const change = spanEnd(usage, i, last) - span.percent
+  if (change >= CHARGE_MIN_GAIN) return true
+  if (change <= -CHARGE_MIN_GAIN || !span.ac) return false
+  return null
 }
 
 /**

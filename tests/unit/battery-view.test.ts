@@ -284,6 +284,17 @@ describe('recentRows', () => {
     })
   })
 
+  it('never says a negative time since the unplug', () => {
+    // Found in the second review: `now` moves by ten minutes over weeks, and the live line
+    // can see the unplug after it.
+    const r = report({ last: { at: NOW - 10 * 60_000, percent: 80, ac: true } })
+    const live: LivePoint[] = [{ at: NOW + 60_000, percent: 80, ac: false }]
+    expect(recentRows(r, battery({ percent: 80 }), live, NOW)[1]).toMatchObject({
+      label: 'unplugged',
+      value: '0M · −0%',
+    })
+  })
+
   it('on AC: since when, instead of the time unplugged', () => {
     const r = report({ last: { at: NOW - 10 * 60_000, percent: 100, ac: true } })
     const rows = recentRows(r, battery({ acConnected: true, percent: 100 }), [], NOW)

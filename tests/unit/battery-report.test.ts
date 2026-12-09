@@ -206,6 +206,28 @@ describe('parseWindowsReport', () => {
     expect(week?.standbyDc.hours).toBeCloseTo(48 * share)
   })
 
+  it('keeps both sides of a longer period around a shorter one inside it', async () => {
+    // Found in the second review: only the part before the shorter one was kept.
+    const day = FIXTURE.replace(
+      'StartDate="2026-12-02T00:00:00Z" LocalStartDate="2026-12-02T00:00:00" EndDate="2026-12-02T23:59:59Z"',
+      'StartDate="2026-11-28T00:00:00Z" LocalStartDate="2026-11-28T00:00:00" EndDate="2026-11-29T00:00:00Z"',
+    )
+    const report = await parseWindowsReport(day)
+    if (report?.kind !== 'ok') throw new Error('no report')
+    const around = report.periods.filter(
+      (p) => p.start < t('2026-12-03T00:00:00Z') && p.end > t('2026-11-25T00:00:00Z'),
+    )
+    expect(
+      around.map((p) => [new Date(p.start).toISOString(), new Date(p.end).toISOString()]),
+    ).toEqual([
+      ['2026-11-25T09:18:00.000Z', '2026-11-28T00:00:00.000Z'],
+      ['2026-11-28T00:00:00.000Z', '2026-11-29T00:00:00.000Z'],
+      ['2026-11-29T00:00:00.000Z', '2026-12-02T09:18:00.000Z'],
+    ])
+    const hours = (around[0]?.activeDc.hours ?? 0) + (around[2]?.activeDc.hours ?? 0)
+    expect(hours).toBeCloseTo(30 * (6 / 7))
+  })
+
   it('reads relative capacities as no unit', async () => {
     const report = await parseWindowsReport(
       FIXTURE.replace(
@@ -334,6 +356,24 @@ describe('the figures worked out from the report', () => {
       const through = [span(0, 60, true), span(1, 100, true, 'suspend'), span(2, 100, true)]
       expect(pluggedSince(through, { at: 3 * H, percent: 100, ac: true })).toBe(0)
       expect(chargeSessions(through, { at: 3 * H, percent: 100, ac: true })).toHaveLength(1)
+    })
+
+    it('trusts a time off that went down on battery, and one that lost five points', () => {
+      // Found in the second review: unplugged and shut within the minute (the short span on
+      // battery folded away), carried while off, then used - the unplug is where it went down.
+      const usage = [span(0, 60, true), span(1, 100, false, 'suspend'), span(2, 92, false)]
+      const last = { at: 3 * H, percent: 85, ac: false }
+      expect(acOf(usage, 1, last)).toBe(false)
+      expect(lastUnplugged(usage, last)).toEqual({ at: H, percent: 100 })
+      // Plugged in again after: two charges, and on AC since the morning.
+      const again = [...usage.slice(0, 2), span(2, 92, true)]
+      const charged = { at: 3 * H, percent: 100, ac: true }
+      expect(pluggedSince(again, charged)).toBe(2 * H)
+      expect(chargeSessions(again, charged)).toHaveLength(2)
+      // Went down on AC and lost 40 points: it was unplugged while off.
+      const lost = [span(0, 60, true), span(1, 100, true, 'suspend'), span(2, 60, true)]
+      expect(acOf(lost, 1, { at: 3 * H, percent: 70, ac: true })).toBe(false)
+      expect(pluggedSince(lost, { at: 3 * H, percent: 70, ac: true })).toBe(2 * H)
     })
 
     it('answers a plug or unplug folded into the last span with the report’s end', () => {

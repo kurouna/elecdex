@@ -149,6 +149,8 @@ test('the shape follows the type when the window grows', async () => {
 })
 
 test('the chart is not drawn again while the window is minimised', async () => {
+  // A launch, a reading's wait and the way back: longer than the default.
+  test.setTimeout(90_000)
   // Found in review: the charted reading goes on in a minimised window, and each one redrew the
   // canvas. Its clears are counted from the page; a reading comes every 30 s.
   const { app, page, close } = await launch(undefined, { layout: layout() })
@@ -172,6 +174,11 @@ test('the chart is not drawn again while the window is minimised', async () => {
     })
     const draws = () => page.evaluate(() => (globalThis as { __draws?: number }).__draws ?? 0)
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.minimize())
+    // Counted from once the page knows it is out of sight: a draw on the way there is fine.
+    await expect(page.locator('html')).toHaveAttribute('data-offscreen', '')
+    await page.evaluate(() => {
+      ;(globalThis as { __draws?: number }).__draws = 0
+    })
     // wait: what is checked is that nothing happens while a reading comes (every 30 s).
     await page.waitForTimeout(35_000)
     expect(await draws()).toBe(0)

@@ -97,8 +97,8 @@ XML は言語に依らない。名前空間は `http://schemas.microsoft.com/bat
 - 区間のあいだに穴は無い（14 日分 225 件で 0）。電源オフ・休止は `EntryType="Suspend"` の 1 件で、
   前後の残量が分かる（41 時間、67 時間の例）。→ 線は切らず、**Suspend の区間を細い点線**で結ぶ。
 - **Suspend の `Ac` は落ちたときの値**で、電源オフの間の抜き差しは記録されない（実データ: `Ac="1"` のまま
-  41 時間で 100→97）。→ Suspend の区間の AC は「5 ポイント以上増えていれば AC、そうでなければ不明」
-  （`acOf`）。不明の区間は AC の帯を描かず、AC の一続きを切りも伸ばしもしない。抜いた時刻はその先の
+  41 時間で 100→97）。→ Suspend の区間の AC は「5 ポイント以上増えていれば AC、5 ポイント以上減っていれば電池、
+  落ちたときが電池ならそのまま電池、落ちたときが AC なら不明」（`acOf`）。不明の区間は AC の帯を描かず、AC の一続きを切りも伸ばしもしない。抜いた時刻はその先の
   最初の電池の区間。レポート直前 60 秒の抜き差しは前の区間にまとめられるので、`last.ac` と食い違えば
   `last.at` を答える（レビュー 2026-12-10）。
 - `ConnectedStandby` はスタンバイ。→ 破線で暗く。`Active` は実線。
@@ -122,7 +122,8 @@ XML は言語に依らない。名前空間は `http://schemas.microsoft.com/bat
 **History の読み方**
 
 - 古い期間は週単位、直近の約 10 日は日単位。今日の行は無い。週の最後と日の最初が重なることがある。
-  → 重なったら日単位の行を残す。推移のグラフは期間の終わり（`EndDate`）に点を打つ。
+  → 重なったら日単位の行を丸ごと残し、長いほうは重ならない部分だけを残す（電池での時間とエネルギーは
+  長さで按分する。丸ごと捨てると 14 日の平均が約 10 日分になった。レビュー 2026-12-10）。推移のグラフは期間の終わり（`EndDate`）に点を打つ。
 - 期間の書式は ISO 8601 で日を含む（`P1DT4H37M27S`、`P5DT0H9M58S`）。`XmlConvert` 相当で読む。
 - 平均電力 = `ActiveDcEnergy`（mWh）÷ `ActiveDcTime`（h）。スタンバイ = `CsDcEnergy` ÷ `CsDcTime`。
   時間が 0 の期間は点を打たない。Suspend の時間はどちらにも入らない。
@@ -178,7 +179,7 @@ export type BatteryReport =
       usage: { from; to; percent; ac: boolean; state: 'active' | 'standby' | 'suspend' }[]
       /** 終点（ReportGenerated）。 */
       last: { at; percent; ac } | null
-      /** 期間ごと（Windows だけ）。重なりは短いほうを残してある。 */
+      /** 期間ごと（Windows だけ）。重なりは短いほうを残し、長いほうは重ならない部分を按分して残す。 */
       periods: {
         start; end; design; full; cycles: number | null
         activeRuntime: number | null       // 秒、満充電で（OS の見積もり）

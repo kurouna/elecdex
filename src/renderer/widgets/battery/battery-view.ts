@@ -421,7 +421,8 @@ function unpluggedRow(
   if (unplug === null) return []
   const drop =
     battery.percent === null ? null : Math.max(0, Math.round(unplug.percent - battery.percent))
-  const value = `${durationText((now - unplug.at) / 1000)}${drop === null ? '' : ` · −${drop}%`}`
+  // `now` moves by ten minutes over weeks, and the live line may have seen the unplug since.
+  const value = `${durationText(Math.max(0, now - unplug.at) / 1000)}${drop === null ? '' : ` · −${drop}%`}`
   return [{ key: 'unplugged', label: 'unplugged', value }]
 }
 
