@@ -17,7 +17,7 @@
  *
  * Shots for posting (`social-elec-sitting`, `social-elec-approved`, `social-ethernet-popup`,
  * `social-paper-cockpit`, `social-paper-earth`, `social-black-translate`, `social-aws-forward`,
- * `social-github-forward` and `social-markets-forward`, the last three each with an `-alone`) are taken only when named,
+ * `social-github-forward`, `social-markets-forward` and `social-black-battery`, the last four each with an `-alone`) are taken only when named,
  * as PNG into release/social, which is not committed: the ELEC system pane alone,
  * so nothing of the machine is in them.
  */
@@ -1703,6 +1703,28 @@ if (only.includes('social-markets-forward')) {
       await pane.locator('[data-testid=markets-ranges] [data-range="5d"]').click()
       await pane.getByTestId('market-detail-chart').waitFor()
       await page.waitForTimeout(5000)
+      await page.mouse.move(W / 2, 5)
+      await page.waitForTimeout(800)
+      mkdirSync(SOCIAL, { recursive: true })
+      await pane.screenshot({ path: path.join(SOCIAL, `${name}-alone.png`) })
+    },
+  })
+}
+// For posting: BATTERY brought forward in the cockpit preset, in Black (v0.1.11), on the demo
+// battery's stand-in report and live line. `-alone` is the pane's own box. Only when named.
+if (only.includes('social-black-battery')) {
+  const name = 'social-black-battery'
+  await shoot('black', name, {
+    layout: preset('cockpit'),
+    social: true,
+    extra: async (page) => {
+      await page.locator('[data-testid=tab]', { hasText: /battery/i }).first().click()
+      const pane = page.locator('[data-testid=pane][data-widget=battery]').first()
+      await pane.getByTestId('battery-health').waitFor({ timeout: 30_000 })
+      // A pane in a tab group has no zoom button of its own: the pointer on it and the key.
+      await pane.hover()
+      await page.keyboard.press('Control+Shift+KeyZ')
+      await page.waitForTimeout(3000)
       await page.mouse.move(W / 2, 5)
       await page.waitForTimeout(800)
       mkdirSync(SOCIAL, { recursive: true })
