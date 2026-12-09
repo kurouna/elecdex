@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { type BatteryReport, REPORT_DAYS, type ReportFailure } from '@shared/battery'
@@ -13,6 +13,28 @@ import { parseWindowsReport } from './parse-windows.js'
  */
 
 const TIMEOUT_MS = 15_000
+const PREFIX = 'elecdex-battery-'
+/** Older than any run can take: another elecdex's collector may be writing a younger one. */
+const LEFTOVER_MS = 10 * 60_000
+
+/**
+ * Removes the folders a collector killed in the middle of a report left behind (the
+ * report records when the machine was used). Once per collector, before its first report.
+ */
+export async function sweepLeftovers(base: string, now: number): Promise<void> {
+  const names = await readdir(base).catch((): string[] => [])
+  for (const name of names) {
+    if (!name.startsWith(PREFIX)) continue
+    const dir = path.join(base, name)
+    const at = await stat(dir).then(
+      (s) => s.mtimeMs,
+      () => now,
+    )
+    if (now - at > LEFTOVER_MS)
+      await rm(dir, { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+let swept = false
 
 function runPowercfg(out: string): Promise<ReportFailure | null> {
   return new Promise((resolve) => {
@@ -29,7 +51,11 @@ function runPowercfg(out: string): Promise<ReportFailure | null> {
 }
 
 export async function readWindowsReport(): Promise<BatteryReport> {
-  const dir = await mkdtemp(path.join(tmpdir(), 'elecdex-battery-'))
+  if (!swept) {
+    swept = true
+    await sweepLeftovers(tmpdir(), Date.now())
+  }
+  const dir = await mkdtemp(path.join(tmpdir(), PREFIX))
   try {
     const out = path.join(dir, 'report.xml')
     const failed = await runPowercfg(out)

@@ -198,7 +198,7 @@ describe('every detail card', () => {
     expect(own).toEqual([])
   })
 
-  it('includes the nineteen there are', () => {
+  it('includes the twenty there are', () => {
     const users = all
       .filter((file) => readFileSync(file, 'utf8').includes("from '../common/HoverCard.svelte'"))
       .map((file) => path.basename(file))
@@ -207,6 +207,7 @@ describe('every detail card', () => {
       'AgentCard.svelte',
       'ArtCard.svelte',
       'AwsWidget.svelte',
+      'BatteryWidget.svelte',
       'BlockCard.svelte',
       'CardFileCard.svelte',
       'ClipCard.svelte',

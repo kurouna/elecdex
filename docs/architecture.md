@@ -1777,6 +1777,19 @@ Ctrl+Shift+P で開くダイアログ（palette/ActionPalette.svelte）。ショ
 
 設計と決定の記録は **[sky.md](sky.md)**、モックは [sky-mock/index.html](sky-mock/index.html)。
 
+### 5.29 BATTERY ペイン（電池の履歴と劣化）
+
+組み込みペイン `battery`（2026-12-10 に実装、未リリース。cockpit プリセットの ETHERNET の後ろのタブ、`popup: true`、`zoom: 'full'`。GitHub issue #45）。いまの残量、**2 週間の残量の推移**、劣化（設計容量に対する満充電容量、サイクル数、14 日の充電回数）、満充電で持つ時間、電池での平均電力、最近の充電・抜いたとき・スリープ。**ネットワークは使わない**。
+
+- **ソース**: `power.battery`（30 秒、`remainingSeconds` を足した。Windows は sampler の `BatteryLifeRemaining`、ほかは systeminformation の `timeRemaining`）と、新しい `power.report`（10 分、`PRIVATE_METRIC_SOURCE_IDS`。プラグインには渡さない）。`keepWhileHidden` は `power.battery` だけで、タブの奥では powercfg を起こさない
+- **`power.report`**（`src/services/metrics/battery-report/`）: Windows は `powercfg /batteryreport /xml /duration 14` を `mkdtemp` のフォルダに書かせ、**許可リストのパーサー**（`parse-windows.ts`、fast-xml-parser を遅延 import）で読み、`finally` でフォルダごと消す（落ちて残ったものは最初の読みの前に片付ける）。シリアル番号・コンピューター名・BIOS は読まない。Linux は sysfs、macOS は `ioreg` のテキストから容量とサイクル数だけ。電池が無ければ何も起こさない。実測: 壁時計 460〜640 ms、同期の spawn 5〜12 ms、CPU 16〜47 ms
+- **記録の正規化**: 60 秒未満の AC の瞬断をまとめ、`ReportGenerated` は終点だけに使い、週と日の期間が重なれば短いほうを残す。充電回数は「AC の一続きで 5 ポイント以上増えたもの」。派生する数字は `src/shared/battery.ts` の純粋関数で、BATTERY と CLUSTER が共用する
+- **画面**（`widgets/battery/`）: 線は 2D キャンバス 1 枚の静止画（`common/HistoryChart.svelte` に描き方を渡す。フレームループに乗らない）。レポートより後ろはページの `batteryHistory`（24 時間、ペインが無くなっても残す）で描き足す。幅で wide / narrow / small に組み替え、範囲（24H・7D・14D）はペイン状態
+- **CLUSTER**（§5.20 の決定の範囲内）: POWER のスロットの注記に残り時間（狭いときは落とす）、POWER のカードは**開いている間だけ** `power.report` を retain して行を足す
+- **テスト**: 単体 `tests/unit/battery-report.test.ts`（パーサーの許可リスト、壊れた XML、正規化、派生する数字、片付け）・`battery-view.test.ts`、e2e `tests/e2e/panes/battery.spec.ts` と `cluster.spec.ts` の POWER、lifecycle 契約の表に行
+
+設計と決定の記録は **[battery.md](battery.md)**、モックは [battery-mock/index.html](battery-mock/index.html)。
+
 ## 6. ターミナル設計
 
 ### 6.1 構成

@@ -20,3 +20,27 @@ export interface ChartSeries {
    */
   inverted?: boolean
 }
+
+/** The colours a history chart draws with, read from the theme. */
+export interface ChartColors {
+  accent: string
+  strong: string
+  dim: string
+  faint: string
+  muted: string
+  danger: string
+  font: string
+  /** Label size in CSS pixels: the canvas's own font size, which follows the type size setting. */
+  fontPx: number
+}
+
+export interface ChartBox {
+  width: number
+  height: number
+}
+
+export type HistoryDraw = (
+  ctx: CanvasRenderingContext2D,
+  box: ChartBox,
+  colors: ChartColors,
+) => void

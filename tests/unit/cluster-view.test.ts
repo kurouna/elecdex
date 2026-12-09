@@ -22,6 +22,7 @@ import {
   statText,
   vramPercent,
 } from '../../src/renderer/widgets/cluster/cluster-view.js'
+import { stubReport } from '../../src/services/metrics/battery-report/stub.js'
 
 const volume = (mount: string, used: number): DiskVolume => ({
   mount,
@@ -176,6 +177,31 @@ describe('slots', () => {
       level: 'crit',
       note: 'DISCHARGING',
     })
+  })
+
+  it('add the time left on battery where there is room (docs/battery.md §14)', () => {
+    const onBattery = readings({
+      battery: {
+        hasBattery: true,
+        percent: 72,
+        isCharging: false,
+        acConnected: false,
+        remainingSeconds: 3 * 3600 + 10 * 60,
+      },
+    })
+    expect(slotFigure('power', onBattery).note).toBe('DISCHARGING · 3H 10M')
+    // The narrow tier's note has no room for it.
+    expect(slotFigure('power', onBattery, true).note).toBe('DISCHARGING')
+    const plugged = readings({
+      battery: {
+        hasBattery: true,
+        percent: 72,
+        isCharging: true,
+        acConnected: true,
+        remainingSeconds: 3600,
+      },
+    })
+    expect(slotFigure('power', plugged).note).toBe('CHARGING')
   })
 
   it('say a battery that does not tell its charge is a battery, not none', () => {
@@ -359,6 +385,7 @@ const cardReadings = (over: Partial<CardReadings> = {}): CardReadings => ({
   ...readings(),
   now: new Date(2026, 9, 10, 12).getTime(),
   tier: 'medium',
+  report: null,
   history,
   message: clusterMessage([]),
   ...over,
@@ -374,6 +401,39 @@ describe('cards', () => {
       const labels = rows.map((row) => row.label)
       expect(new Set(labels).size).toBe(labels.length)
     }
+  })
+
+  it('give POWER the state and time left, then what the battery report adds once read', () => {
+    const now = Date.UTC(2026, 11, 9, 6, 30)
+    const battery = {
+      hasBattery: true,
+      percent: 72,
+      isCharging: false,
+      acConnected: false,
+      remainingSeconds: 3 * 3600 + 10 * 60,
+    }
+    const labels = (report: CardReadings['report']) =>
+      cardRows('power', cardReadings({ battery, now, report }), time).map((row) => row.label)
+    // Before the report is read, and where it failed: the live rows only.
+    expect(labels(null)).toEqual(['STATE', 'LEFT', 'FROM'])
+    expect(labels({ kind: 'failed', reason: 'timeout' })).toEqual(['STATE', 'LEFT', 'FROM'])
+    const report = stubReport('1', now)
+    expect(labels(report)).toEqual([
+      'STATE',
+      'LEFT',
+      'HEALTH',
+      'CYCLES',
+      'CHARGES · 14D',
+      'FULL CHARGE LASTS',
+      'AVG ON BATTERY',
+      'LAST FULL',
+      'FROM',
+    ])
+    const values = cardRows('power', cardReadings({ battery, now, report }), time)
+    expect(values.find((r) => r.label === 'HEALTH')?.value).toBe('86% of design')
+    expect(values.find((r) => r.label === 'FULL CHARGE LASTS')?.value).toBe('3H 47M')
+    // Linux and macOS keep no record: the health and the cycles only.
+    expect(labels(stubReport('linux', now))).toEqual(['STATE', 'LEFT', 'HEALTH', 'CYCLES', 'FROM'])
   })
 
   it('give a lane’s peak and mean only where the lane has no column for them', () => {

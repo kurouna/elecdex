@@ -107,7 +107,8 @@
 | DISK | `disk.volumes` | 30 s | 離す |
 | CONNECTIONS | `net.connections`（`total` は通信先の公開アドレスの数、`countries`） | 5 s | 離す |
 | TOP PROCESS | `proc.list`（`all`、`top`） | Windows 5 s、ほか 3 s | 離す |
-| POWER、BATT 灯 | `power.battery` | 30 s | 離す |
+| POWER、BATT 灯 | `power.battery`（注記に `remainingSeconds` の残り時間。狭いときは落とす） | 30 s | 離す |
+| POWER のカードの健康・サイクル・充電回数など | `power.report`（BATTERY ペインと同じ。**カードを開いている間だけ** retain する。docs/battery.md §14） | 10 min | — |
 | UPTIME | `os.uptime` を最後の値から毎秒進める | 5 s | 離す |
 | 仕様の行 | `os.info`、`hardware.system`、`cpu.info`（起動中に 1 回だけ集める）、`net.interface` | 1 回 | 取り続ける（1 回だけのものは持っていても無料） |
 | QUAKE 灯を出すか | 設定（`settings.quakes.notify`） | 変化時 | — |

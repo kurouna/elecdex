@@ -291,6 +291,7 @@ renderer の `PluginHost` が Worker の `ctx.fetch` を中継し、**Worker を
 
 `settings.plugins[<id>] = { enabled, granted: { metrics, hosts, session, background, notify }, values }`
 
+- `power.battery` に `remainingSeconds`（OS の見積もった残り時間、秒。AC のときや読めないときは null）を足した（*unreleased*）。電池のレポート `power.report` は非公開の指標で、プラグインには渡さない
 - `granted.metrics` にはプラグインに渡せる指標（`PLUGIN_METRIC_SOURCE_IDS`）しか残らない。settings.json を手で書いても `net.sockets` などの非公開の指標は読み込みで落ち、ホストも購読しない（2026-10-14、レビューで）
 - 設定の `secret: true` は入力欄を伏せるだけで、値は settings.json に平文で入り、Worker にもそのまま渡る（AI のキーのような暗号化はしない）。見られて困るものは、プラグインが自分で `ctx.storage` に置くか、サインイン（§7.1）を使う
 - 設定の `description` は欄の下に出る（ツールチップにはしない）

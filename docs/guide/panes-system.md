@@ -2,7 +2,7 @@ English | [日本語](panes-system.ja.md) | [简体中文](panes-system.zh-CN.md
 
 # System panes — elecdex
 
-elecdex is a science-fiction terminal emulator and system monitor for Windows, macOS and Linux, a rewrite of eDEX-UI on Electron. This page covers the panes about the machine itself: the shell (Terminal), the clock, the system strip, CPU, memory, GPU, disk, top processes, the Cluster dashboard, the launcher and the file browser. For each pane it says what is read, on which platform, how often, and what is never read. elecdex is developed and used on Windows; macOS and Linux are built and run by the automated tests on GitHub Actions only and are not sufficiently verified by hand, so the platform notes for them describe the code, not long use.
+elecdex is a science-fiction terminal emulator and system monitor for Windows, macOS and Linux, a rewrite of eDEX-UI on Electron. This page covers the panes about the machine itself: the shell (Terminal), the clock, the system strip, CPU, memory, GPU, battery, disk, top processes, the Cluster dashboard, the launcher and the file browser. For each pane it says what is read, on which platform, how often, and what is never read. elecdex is developed and used on Windows; macOS and Linux are built and run by the automated tests on GitHub Actions only and are not sufficiently verified by hand, so the platform notes for them describe the code, not long use.
 
 On this page:
 
@@ -14,6 +14,7 @@ On this page:
 - [CPU](#cpu)
 - [Memory](#memory)
 - [GPU](#gpu)
+- [Battery](#battery)
 - [Disk](#disk)
 - [Top processes](#top-processes)
 - [Cluster](#cluster)
@@ -65,7 +66,8 @@ Source intervals (from `src/services/metrics/sources.ts`):
 | `disk.volumes` | 30 s | Disk, Cluster |
 | `proc.list` | 5 s on Windows, 3 s elsewhere | Top processes, CPU (task count), Cluster |
 | `os.uptime` | 5 s | System, Cluster |
-| `power.battery` | 30 s | System, Cluster |
+| `power.battery` | 30 s | System, Battery, Cluster |
+| `power.report` | 10 min, only while seen (*unreleased*) | Battery, Cluster (only while its POWER card is open) |
 
 ## Terminal
 
@@ -256,6 +258,33 @@ The clock has **faces**: one look for every clock pane, chosen in the settings d
 - When no pane subscribes, the sampler's GPU reading expires within 15 seconds and stops.
 - Design: [architecture.md §5.22](../architecture.md#522-gpu-ペインgpu-の負荷と-vram) (Japanese).
 
+## Battery
+
+*unreleased*
+
+| | |
+| --- | --- |
+| Where | cockpit preset (bottom right, behind the Ethernet pane's tab); picker: *battery* |
+| Reads | `power.battery` (30 s, kept sampled behind a tab) and `power.report` (every 10 minutes, only while seen) |
+| Platforms | Windows: the whole pane, from `powercfg /batteryreport /xml`. Linux: the charge, the wear and the cycle count from sysfs. macOS: the same from `ioreg`. A machine without a battery says **NO BATTERY** |
+| Privacy | Nothing is sent anywhere. The report's serial number, the computer's name and its BIOS are never read, and the report file is deleted as soon as it is read. `power.report` cannot be granted to a plugin |
+| Settings | The range of the chart (24H, 7D, 14D), kept with the pane |
+
+<p align="center">
+  <img src="../screenshots/pane-battery.jpg" alt="The Battery pane on its own: 72% discharging with 3H 10M left beside a week of charge as a line, plugged-in times as a band under it, and below four columns: the battery's health at 86% of its design capacity with its cycles and charges, how long a full charge lasts, the average power on battery, and the last full charge, unplug and sleep">
+  <br><sub>Battery</sub>
+</p>
+
+- **Now.** The charge, whether it is charging, and the time left as the system estimates it.
+- **Charge.** Two weeks of charge as a line, from the record Windows keeps of the battery: solid while in use, dashed in standby, dotted across a shutdown or hibernation, with the times on AC as a band beneath. The last stretch since the report is read is drawn from the pane's own readings. 24H, 7D or 14D; the pointer reads the charge at any moment.
+- **Health.** The full-charge capacity against the design capacity, with the cycle count, the number of charges in the last 14 days (a time on AC that gained 5 points or more), when the battery came into use, and the maker and chemistry. A cycle is a full charge's worth used, so two half charges are one cycle.
+- **Runtime on full charge.** How long a full charge lasts in use and in standby, now and new, as Windows estimates it, and how it has changed.
+- **Power on battery.** The average draw in use and in standby, and how it has changed.
+- **Recent.** The last full charge (or the last charge, on a machine that stops at 80%), the last unplug and what it used, and the last sleep.
+- On Linux and macOS there is no record to read: the pane shows the charge since it opened, the health and the cycles, and leaves the other sections out.
+- `powercfg` takes about half a second (measured 460 to 640 ms, 16 to 47 ms of CPU); it runs when the pane is first seen and every 10 minutes after, never while the pane is behind a tab or minimised.
+- Design: [battery.md](../battery.md) and [architecture.md §5.29](../architecture.md#529-battery-ペイン電池の履歴と劣化) (Japanese).
+
 ## Disk
 
 | | |
@@ -308,10 +337,10 @@ The whole machine on one pane, like a car's instrument cluster.
 - **A busy GPU lights nothing.** A GPU at 100% is doing its work; VRAM nearly full is what slows a model.
 - **Clock and date** under the lamps.
 - **Lanes.** Six lanes, CPU, memory, disk I/O, network down and up, and ping, seven with the GPU's under memory where it can be read. Each is a line over the last minute with its peak and average. CPU, memory, GPU and disk are drawn on 0-100%; the network (one scale for both directions) and the ping are scaled to the minute, the top of the scale written in the lane. The lanes are redrawn once per CPU sample without animation, and do not scroll on their own. Where there is room, every core's load now sits under CPU.
-- **Figures.** Two rows of five: memory and VRAM as amounts, swap, the fullest disk, connections, the busiest program, power, uptime, the link's total and the IPv4 address with its interface.
+- **Figures.** Two rows of five: memory and VRAM as amounts, swap, the fullest disk, connections, the busiest program, power, uptime, the link's total and the IPv4 address with its interface. On battery, power gives the time left where there is room (*unreleased*).
 - **Specification line.** Where there is room: OS, maker, model, chassis, CPU and GPU, as the system column says them, with what AWAKE is set to. The host name is not shown.
 - **The link** is the adapter that carries the default route - the cable or Wi-Fi, whichever the internet leaves by - not the two added up. Its total counts from when that adapter came up.
-- Each figure opens a card with what it has no room for.
+- Each figure opens a card with what it has no room for. The power card adds, while it is open, the battery's health, cycles, charges in 14 days, how long a full charge lasts, the average draw on battery and the last full charge, from the [Battery](#battery) pane's report (Windows; health and cycles on Linux and macOS; *unreleased*). Cluster open alone never runs `powercfg`.
 - It lays itself out in five ways by its size (wide, medium, short, compact, narrow), from the full screen to a narrow column.
 - A full screen of it idles at 10-15% of one core, less than CPU, memory, traffic and disk panes side by side (24.1% for those four and the clock, measured on Windows 11 at 1920x1080).
 

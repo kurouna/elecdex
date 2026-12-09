@@ -1,0 +1,150 @@
+import { expect } from '@playwright/test'
+import { test } from '../support/shared.js'
+import { atDesignSize, launch } from '../support.js'
+
+/**
+ * The BATTERY pane (docs/battery.md §5), on the made-up battery of
+ * `ELECDEX_BATTERY_STUB`: never powercfg, sysfs or ioreg. A laptop at 72 % on
+ * battery with two weeks of record on Windows; a desk machine (`none`); a report
+ * that cannot be read (`failed`); Linux's capacities only (`linux`).
+ */
+
+const layout = (sizes: [number, number] = [0.7, 0.3]) =>
+  ({
+    version: 1,
+    root: {
+      kind: 'split',
+      id: 's',
+      direction: 'row',
+      sizes,
+      children: [
+        { kind: 'pane', id: 'b', widget: 'battery' },
+        { kind: 'pane', id: 't', widget: 'terminal' },
+      ],
+    },
+  }) as const
+
+const SHOTS = process.env.ELECDEX_BATTERY_SHOTS
+
+test('the pane shows the charge now, the record and what it says about the battery', async () => {
+  const { app, page, close } = await launch(undefined, { layout: layout() })
+  try {
+    await atDesignSize(app, page)
+    const pane = page.locator('[data-testid=pane][data-widget=battery]')
+    await expect(page.getByTestId('battery-percent')).toHaveText(/^72\s*%$/, { timeout: 20_000 })
+    await expect(page.getByTestId('battery-state')).toHaveText('DISCHARGING')
+    await expect(page.getByTestId('battery-left')).toHaveText('3H 10M LEFT')
+    await expect(pane).toContainText('72% · ON BATTERY · 3H 10M LEFT')
+    // The report: its time, the health, the charges, the cards.
+    await expect(page.getByTestId('battery-report-label')).toHaveText(/^report \d\d:\d\d$/i, {
+      timeout: 20_000,
+    })
+    await expect(page.getByTestId('battery-loading')).toHaveCount(0)
+    const health = page.getByTestId('battery-health')
+    await expect(health).toContainText('86%')
+    await expect(health.locator('[data-row=cycles]')).toContainText('45')
+    await expect(health.locator('[data-row=charges]')).toHaveText(/14d\s*(2[6-9]|30)$/i)
+    await expect(page.getByTestId('battery-runtime')).toContainText('3H 47M')
+    await expect(page.getByTestId('battery-power')).toContainText(/w avg/i)
+    await expect(page.getByTestId('battery-recent')).toContainText(/last full/i)
+    await expect(page.getByTestId('battery-recent')).toContainText(/unplugged/i)
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/wide-7d.png` })
+
+    // The range is the pane's: it changes the axis and is kept.
+    await expect(page.getByTestId('battery-range-7d')).toHaveAttribute('aria-pressed', 'true')
+    await page.getByTestId('battery-range-14d').click()
+    await expect(page.getByTestId('battery-range-14d')).toHaveAttribute('aria-pressed', 'true')
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/wide-14d.png` })
+    await page.getByTestId('battery-range-24h').click()
+    await expect(page.getByTestId('battery-range-24h')).toHaveAttribute('aria-pressed', 'true')
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/wide-24h.png` })
+
+    // The pointer reads the charge at its moment.
+    const chart = page.getByTestId('battery-chart')
+    const box = await chart.boundingBox()
+    if (box === null) throw new Error('no chart')
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.4)
+    await expect(page.getByTestId('battery-readout')).toHaveText(
+      /\d\d:\d\d\s+~?\d+%\s+(AC|BATTERY|STANDBY|OFF)/,
+    )
+
+    // CHARGES tells what it counts, in a detail card.
+    await health.locator('[data-row=charges]').hover()
+    await expect(page.getByTestId('battery-card')).toContainText(/5 points or more/)
+  } finally {
+    await close()
+  }
+})
+
+test('a narrow pane stacks the figures and writes them short', async () => {
+  const { app, page, close } = await launch(undefined, { layout: layout([0.3, 0.7]) })
+  try {
+    await atDesignSize(app, page)
+    await expect(page.getByTestId('battery')).toHaveAttribute('data-shape', 'narrow', {
+      timeout: 20_000,
+    })
+    await expect(page.getByTestId('battery-health').locator('[data-row=capacity]')).toContainText(
+      /^capacity\s*43\.0 \/ 50\.0 Wh$/i,
+      { timeout: 20_000 },
+    )
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/narrow.png` })
+  } finally {
+    await close()
+  }
+})
+
+test('a desk machine says it has no battery', async () => {
+  const { page, close } = await launch(undefined, {
+    layout: layout(),
+    env: { ELECDEX_BATTERY_STUB: 'none' },
+  })
+  try {
+    await expect(page.getByTestId('battery-none')).toContainText('NO BATTERY', { timeout: 20_000 })
+    await expect(page.getByTestId('battery-chart')).toHaveCount(0)
+  } finally {
+    await close()
+  }
+})
+
+test('a report that cannot be read is said, with the charge now still shown', async () => {
+  const { app, page, close } = await launch(undefined, {
+    layout: layout(),
+    env: { ELECDEX_BATTERY_STUB: 'failed' },
+  })
+  try {
+    await atDesignSize(app, page)
+    await expect(page.getByTestId('battery-unavailable')).toContainText(/history unavailable/i, {
+      timeout: 20_000,
+    })
+    await expect(page.getByTestId('battery-unavailable')).toContainText(
+      /exit · next read \d\d:\d\d/i,
+    )
+    await expect(page.getByTestId('battery-percent')).toHaveText(/^72\s*%$/)
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/failed.png` })
+  } finally {
+    await close()
+  }
+})
+
+test('on Linux the line is what the pane has read, with the capacities only', async () => {
+  const { app, page, close } = await launch(undefined, {
+    layout: layout(),
+    env: { ELECDEX_BATTERY_STUB: 'linux' },
+  })
+  try {
+    await atDesignSize(app, page)
+    await expect(page.getByTestId('battery-report-label')).toHaveText(
+      /^since \d\d:\d\d · while open$/i,
+      {
+        timeout: 20_000,
+      },
+    )
+    await expect(page.getByTestId('battery-range-7d')).toHaveCount(0)
+    await expect(page.getByTestId('battery-runtime')).toHaveCount(0)
+    await expect(page.getByTestId('battery-health')).toContainText('86%')
+    await expect(page.getByTestId('battery-health').locator('[data-row=charges]')).toHaveCount(0)
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/linux.png` })
+  } finally {
+    await close()
+  }
+})

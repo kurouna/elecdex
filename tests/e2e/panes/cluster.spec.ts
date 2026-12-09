@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { idleCpu, sizeWindow as sizeTo } from '../support/measure.js'
 import { test } from '../support/shared.js'
-import { type Launched, launch, reloadWorkspace, single } from '../support.js'
+import { type Launched, launch, metricsActive, reloadWorkspace, single } from '../support.js'
 
 /**
  * The CLUSTER pane (docs/cluster.md): the machine on one pane, read from the
@@ -329,6 +329,34 @@ test('draws each lane once a reading, not once for every source', async ({ share
     // Seven lanes, one cpu.load sample a second: about 21 in three seconds, never twice that.
     expect(draws).toBeGreaterThan(0)
     expect(draws).toBeLessThanOrEqual(7 * 4)
+  } finally {
+    await close()
+  }
+})
+
+test('POWER gives the time left, and its card reads the battery report only while open', async ({
+  shared,
+}) => {
+  // The made-up battery (ELECDEX_BATTERY_STUB): 72 % on battery, 3H 10M left, two weeks of record.
+  const { page, close } = await shared({ layout: beside(0.7) })
+  try {
+    const slot = page.getByTestId('cluster-slot-power')
+    await expect(slot).toContainText('DISCHARGING · 3H 10M', { timeout: 40_000 })
+    // CLUSTER open alone never asks for the report (powercfg on Windows).
+    expect(await metricsActive(page)).not.toContain('power.report')
+
+    await slot.hover()
+    const card = page.getByTestId('cluster-card')
+    await expect(card).toContainText('POWER')
+    await expect(card).toContainText('LEFT')
+    await expect(card).toContainText('86% of design', { timeout: 20_000 })
+    await expect(card).toContainText('CHARGES · 14D')
+    await expect(card).toContainText('FULL CHARGE LASTS')
+    expect(await metricsActive(page)).toContain('power.report')
+
+    await page.mouse.move(2, 2)
+    await expect(card).toHaveCount(0)
+    await expect.poll(() => metricsActive(page)).not.toContain('power.report')
   } finally {
     await close()
   }

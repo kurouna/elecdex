@@ -1,3 +1,4 @@
+import { type BatteryReport, healthOf, lastCharge } from '@shared/battery'
 import {
   type ClusterMessage,
   type ClusterTier,
@@ -12,6 +13,7 @@ import { engineFigures } from '@shared/gpu'
 import type { CpuLoad, ProcessList } from '@shared/metrics'
 import { formatBytes, formatTotal, osVersionLabel } from '../../lib/format.js'
 import type { CardRow } from '../../lib/hover-card.ts'
+import { chargesIn, durationText, powerView, whenText } from '../battery/battery-view.js'
 import { cpuName, type Readings } from './cluster-view.js'
 
 /**
@@ -50,6 +52,8 @@ export interface CardReadings extends Readings {
   tier: ClusterTier
   history: readonly LaneSecond[]
   message: ClusterMessage
+  /** The battery report, read only while the POWER card is open (docs/battery.md §14). */
+  report: BatteryReport | null
 }
 
 export const CARD_TITLES: Readonly<Record<CardKey, string>> = {
@@ -93,7 +97,7 @@ const SOURCES: Readonly<Record<CardKey, string>> = {
   disk: 'disk.volumes · every 30 s',
   conn: 'net.connections · every 5 s',
   top: 'proc.list',
-  power: 'power.battery · every 30 s',
+  power: 'power.battery · every 30 s · power.report while open',
   uptime: 'os.uptime',
   link: 'net.interface · net.throughput',
   address: 'net.interface',
@@ -276,7 +280,44 @@ function powerRows(r: CardReadings): CardRow[] {
   const battery = r.battery
   if (battery === null || !battery.hasBattery) return [row('BATTERY', 'none on this machine')]
   const state = battery.isCharging ? 'charging' : battery.acConnected ? 'on AC' : 'on battery'
-  return [row('STATE', state)]
+  const plugged = battery.isCharging || battery.acConnected
+  const left =
+    plugged || battery.remainingSeconds === null
+      ? []
+      : [row('LEFT', durationText(battery.remainingSeconds))]
+  return [row('STATE', state), ...left, ...reportRows(r)]
+}
+
+/**
+ * What the battery report adds, as the BATTERY pane works it out: until it has been read
+ * (a second or three) the card has only the two rows above. Linux and macOS have no
+ * record, so only the health and the cycles.
+ */
+function reportRows(r: CardReadings): CardRow[] {
+  const report = r.report
+  if (report?.kind !== 'ok') return []
+  const health = healthOf(report.batteries)
+  const cycles = report.batteries.map((b) => b.cycles).filter((c): c is number => c !== null)
+  const rows = [
+    ...(health === null ? [] : [row('HEALTH', `${Math.round(health * 100)}% of design`)]),
+    ...(cycles.length === 0 ? [] : [row('CYCLES', cycles.join(' / '))]),
+  ]
+  if (report.platform !== 'windows') return rows
+  const charges = chargesIn(report, r.now)
+  const lasts = report.runtime?.full.active ?? null
+  const watts = powerView(report, r.now)?.watts ?? null
+  const charge = lastCharge(report.usage, report.last)
+  return [
+    ...rows,
+    ...(charges === null ? [] : [row('CHARGES · 14D', String(charges))]),
+    ...(lasts === null ? [] : [row('FULL CHARGE LASTS', durationText(lasts))]),
+    ...(watts === null ? [] : [row('AVG ON BATTERY', `${watts} W`)]),
+    ...(charge === null
+      ? []
+      : charge.kind === 'full'
+        ? [row('LAST FULL', whenText(charge.at, r.now))]
+        : [row('LAST CHARGE', `${whenText(charge.at, r.now)} · ${Math.round(charge.percent)}%`)]),
+  ]
 }
 
 function uptimeRows(r: CardReadings, time: (at: number) => string): CardRow[] {

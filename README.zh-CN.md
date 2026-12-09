@@ -80,7 +80,7 @@ elecdex 是一款桌面应用，用分屏和标签页把 44 种内置窗格排�
 
 | 分类 | 窗格 | 指南 |
 | --- | --- | --- |
-| 系统 | Terminal、Clock、System、CPU、Memory、GPU、Disk、Top processes、Cluster、Launcher、Filesystem | [系统窗格](docs/guide/panes-system.zh-CN.md) |
+| 系统 | Terminal、Clock、System、CPU、Memory、GPU、Battery（*unreleased*）、Disk、Top processes、Cluster、Launcher、Filesystem | [系统窗格](docs/guide/panes-system.zh-CN.md) |
 | 网络 | Network status、Network traffic、World view、Connections、Wi-Fi、Ethernet | [网络窗格](docs/guide/panes-network.zh-CN.md) |
 | 开发 | AI Agent、Git、Docker、Log Watch | [开发窗格](docs/guide/panes-dev.zh-CN.md) |
 | 云 | AWS STATUS、GITHUB STATUS | [云窗格](docs/guide/panes-cloud.zh-CN.md) |

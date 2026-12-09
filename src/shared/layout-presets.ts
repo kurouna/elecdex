@@ -225,15 +225,19 @@ export const LAYOUT_PRESETS: readonly LayoutPreset[] = [
     // itself out at its widest with what the machine is and every core, a shell under it, and
     // beside it the Wi-Fi pane over the Ethernet pane (user decisions 2026-10-10, 2026-10-18). The
     // one preset without the system column: CLUSTER says what the column does, and more.
+    // BATTERY shares ETHERNET's tab, with ETHERNET still in front, as SKY shares ORBIT's: on a
+    // desk machine NO BATTERY is never what the preset opens on (user decision 2026-12-09,
+    // docs/battery.md section 13).
     id: 'cockpit',
     name: 'cockpit',
-    description: 'the whole machine on one pane, a shell under it, both links beside it',
+    description:
+      'the whole machine on one pane, a shell under it, both links and the battery beside it',
     build: () =>
       split(
         'row',
         [
           split('column', [pane('cluster'), pane('terminal')], [0.75, 0.25]),
-          split('column', [pane('wifi'), pane('ethernet')], [0.5, 0.5]),
+          split('column', [pane('wifi'), tabs([pane('ethernet'), pane('battery')])], [0.5, 0.5]),
         ],
         [0.7, 0.3],
       ),

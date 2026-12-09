@@ -220,8 +220,14 @@ describe('LAYOUT_PRESETS', () => {
 
   it('gives cockpit the CLUSTER pane in place of the system column, at its widest with every core', () => {
     // A shell under CLUSTER (user decision 2026-10-10); on the right the Wi-Fi pane over the
-    // Ethernet pane (user decision 2026-10-18).
-    expect(places('cockpit')).toEqual([['cluster'], ['terminal'], ['wifi'], ['ethernet']])
+    // Ethernet pane (user decision 2026-10-18), with BATTERY behind it and ETHERNET in front
+    // (user decision 2026-12-09).
+    expect(places('cockpit')).toEqual([
+      ['cluster'],
+      ['terminal'],
+      ['wifi'],
+      ['ethernet', 'battery'],
+    ])
     const shape = layoutShape(presetTree(presetById('cockpit') as LayoutPreset))
     expect(shape.some((r) => LEFT_COLUMN.includes(r.widget))).toBe(false)
     const cluster = shape.find((r) => r.widget === 'cluster')

@@ -141,7 +141,7 @@ XML は言語に依らない。名前空間は `http://schemas.microsoft.com/bat
 
 ### 3.3 macOS: `ioreg`
 
-`ioreg -rn AppleSmartBattery -a`（plist）。`DesignCapacity`、`AppleRawMaxCapacity`（mAh）、`CycleCount`。
+`ioreg -rn AppleSmartBattery`（テキスト。`-a` の plist は XML を読むことになるので、行頭の `"Key" = 数` を正規表現で拾う）。`DesignCapacity`、`AppleRawMaxCapacity`（mAh）、`CycleCount`。
 Apple Silicon の `MaxCapacity` は 100 固定（%）なので使わない。一部の Intel Mac は `AppleRawMaxCapacity`
 を持たないので、無ければ `MaxCapacity` が 100 を超えるときだけ mAh として使う。`Serial` などは読まない。
 
@@ -164,40 +164,34 @@ export type BatteryReport =
   | { kind: 'failed'; reason: 'timeout' | 'exit' | 'no-file' | 'parse' }
   | {
       kind: 'ok'
+      platform: 'windows' | 'linux' | 'darwin'
       scannedAt: number
       /** 容量の単位。null は相対値（比だけ出す）。 */
       unit: 'mWh' | 'mAh' | null
-      batteries: {
-        design: number | null
-        full: number | null
-        cycles: number | null
-        chemistry: string | null
-        manufacturer: string | null
-      }[]
-      /** 正規化した区間、時刻順（Windows だけ。他は空）。 */
-      usage: { from: number; to: number; percent: number; ac: boolean; state: 'active' | 'standby' | 'suspend' }[]
+      batteries: { design; full; cycles; chemistry; manufacturer }[]   // どれも null がありうる
+      /** 正規化した区間、時刻順（Windows だけ。他は空）。percent は区間の始まりの残量。 */
+      usage: { from; to; percent; ac: boolean; state: 'active' | 'standby' | 'suspend' }[]
       /** 終点（ReportGenerated）。 */
-      last: { at: number; percent: number; ac: boolean } | null
-      /** 期間ごと（Windows だけ）。重なりは除いてある。 */
+      last: { at; percent; ac } | null
+      /** 期間ごと（Windows だけ）。重なりは短いほうを残してある。 */
       periods: {
-        end: number
-        design: number
-        full: number
-        cycles: number | null
-        activeRuntime: number | null   // 秒、満充電で
+        start; end; design; full; cycles: number | null
+        activeRuntime: number | null       // 秒、満充電で（OS の見積もり）
         standbyRuntime: number | null
-        activeWatts: number | null     // 電池で動いていたときの平均
-        standbyMilliwatts: number | null
-        changed: boolean
+        activeDc: { hours; energy }        // 電池で使っていた時間と mWh。W は表示の側で割る
+        standbyDc: { hours; energy }
+        changed: boolean                   // 電池の交換
       }[]
       /** 満充電で何秒もつかの OS の見積もり。新品のときと今。 */
-      runtime: { design: { active: number; standby: number }; full: { active: number; standby: number } } | null
+      runtime: { design: { active; standby }; full: { active; standby } } | null
       /** 最初の期間の始まり（電池交換があればその後）。使用歴。 */
       since: number | null
-      /** 充電回数（レポートの 14 日の範囲。§3.1）。 */
-      charges: number | null
     }
 ```
+
+充電回数・最後の満充電・平均電力などは、レポートに持たせず src/shared/battery.ts の純粋な関数
+（`chargeSessions`、`lastCharge`、`periodPower` ほか）が `usage` と `periods` から求める。
+ページの CLUSTER と BATTERY が同じ関数を使う。
 
 - **周期は 10 分**（`intervalMs: 600_000`）。ペインが見えている間だけ読む（`keepWhileHidden` に入れない）。
   読み終わるまで（最初の 1〜3 秒）ペインは LOADING。
@@ -235,7 +229,7 @@ export type BatteryReport =
 
 `batteryHistory`（src/renderer/widgets/battery/history.svelte.ts）。netpath の `PathHistory` と同じく
 **ページのモジュール**に持ち、ペインの移動・ポップアップ・タブの移動で消えない。ディスクには書かない
-（案 A の範囲）。`refCounted` で、ペインが 1 つも無くなれば捨てる。
+（案 A の範囲）。netpath と同じく、ペインが無くなっても捨てない（24 時間で切るので大きくならない。開き直したときに線が残っている）。
 
 - `power.battery` の 30 秒ごとの点を溜める（最大 14 日分の点は持たない。24 時間で切る）。
 - 点のあいだが 90 秒を超えたら線を切る（スリープ、窓を隠したとき）。
@@ -249,8 +243,7 @@ export type BatteryReport =
 ### 4.4 スタブ
 
 `ELECDEX_BATTERY_STUB`（`STUB_ENV` の既定は `1`）。`power.battery` と `power.report` の両方を差し替え、
-**powercfg・sysfs・ioreg を決して読まない**。`1` は個人情報を抜いたフィクスチャ
-（tests/fixtures/battery-report.xml）を Windows の形で、`none` は電池なし、`failed` は読めない、
+**powercfg・sysfs・ioreg を決して読まない**。`1` は作り物の 2 週間（`stubReport`。毎日同じ使い方、地方時の日で）を Windows の形で、`none` は電池なし、`failed` は読めない、
 `linux` は Linux の形、`demo` は撮影用（見栄えのする 14 日）。
 
 ## 5. 画面
@@ -403,10 +396,12 @@ registerBuiltin({
 - **計測**: powercfg の所要時間（§10）。`@perf` の idle 予算に BATTERY を開いたままの状態を足すかは
   その結果で決める。
 
-## 10. 実装前に測るもの
+## 10. 実装前に測るもの（2026-12-09〜10 に測った）
 
-- collector から `execFile` した powercfg の壁時計と CPU 時間（10 分ごとで許せるか）。
-- `HistoryChart` を 14D で描く時間（225 区間、帯、塗り）。
+- collector から `execFile` した powercfg: 壁時計 **460〜640 ms**、同期の spawn **5〜12 ms**、CPU **16〜47 ms**、
+  14 日分の XML **約 130 kB**（i5-1335U）。10 分ごと、見えている間だけなら気にならない。
+- `HistoryChart` を描く JavaScript の時間: 14D・7D・24H とも中央値 **0.1 ms**、最大 **0.6 ms**（作り物の 14 日、
+  1920×1080 の 7 割の幅。ラスタライズは合成側に回る）。`@perf` の予算に BATTERY は足さない。
 
 ## 11. 未決
 

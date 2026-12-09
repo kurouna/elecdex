@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import {
   averagePower,
@@ -29,6 +30,7 @@ import {
   stubBattery,
   stubReport,
 } from '../../src/services/metrics/battery-report/stub'
+import { sweepLeftovers } from '../../src/services/metrics/battery-report/windows'
 
 /**
  * The Windows battery report (docs/battery.md §3.1): what is read, what is never read,
@@ -465,5 +467,26 @@ describe('readBatteryReport', () => {
     })
     expect(report).toEqual({ kind: 'none' })
     expect(asked).toBe(1)
+  })
+})
+
+describe('sweepLeftovers', () => {
+  it('removes report folders a killed collector left, and nothing younger or not ours', async () => {
+    const base = mkdtempSync(path.join(tmpdir(), 'sweep-'))
+    try {
+      const now = Date.now()
+      const old = (now - 60 * 60_000) / 1000
+      for (const name of ['elecdex-battery-old', 'elecdex-battery-new', 'someone-else']) {
+        mkdirSync(path.join(base, name))
+      }
+      utimesSync(path.join(base, 'elecdex-battery-old'), old, old)
+      utimesSync(path.join(base, 'someone-else'), old, old)
+      await sweepLeftovers(base, now)
+      expect(readdirSync(base).sort()).toEqual(['elecdex-battery-new', 'someone-else'])
+      // A folder that cannot be read is no error.
+      await sweepLeftovers(path.join(base, 'missing'), now)
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
   })
 })

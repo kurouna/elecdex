@@ -5,6 +5,7 @@ import AiChatWidget from './aichat/AiChatWidget.svelte'
 import MixerWidget from './audio/MixerWidget.svelte'
 import SpectrumWidget from './audio/SpectrumWidget.svelte'
 import AwsWidget from './aws/AwsWidget.svelte'
+import BatteryWidget from './battery/BatteryWidget.svelte'
 import CalcWidget from './calc/CalcWidget.svelte'
 import CalendarWidget from './calendar/CalendarWidget.svelte'
 import Chip8Widget from './chip8/Chip8Widget.svelte'
@@ -133,6 +134,20 @@ registerBuiltin({
   // Its load and VRAM lines are charted.
   keepWhileHidden: sources('gpu.usage'),
   minSize: { w: 160, h: 80 },
+  zoom: 'full',
+  popup: true,
+})
+
+registerBuiltin({
+  id: 'battery',
+  title: 'battery',
+  description: 'Battery charge over the last two weeks, its wear, runtime and power on battery.',
+  component: BatteryWidget,
+  metrics: sources('power.battery', 'power.report'),
+  // The live tail and, on Linux and macOS, the whole charge line are charted from
+  // power.battery. The report (powercfg) is read only while the pane is seen.
+  keepWhileHidden: sources('power.battery'),
+  minSize: { w: 200, h: 120 },
   zoom: 'full',
   popup: true,
 })

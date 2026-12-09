@@ -52,27 +52,38 @@ export function stubBattery(stub: BatteryStub): Battery {
   }
 }
 
-/** One day, by the hour from midnight: what the machine did, on AC or not, the charge at the start. */
+/**
+ * One day, by the hour from local midnight: what the machine did, on AC or not, and the
+ * charge at the start. Asleep overnight on battery, a morning in use, charged over
+ * lunch, an afternoon in use, charged in the evening.
+ */
 const DAY_PLAN: readonly [hour: number, state: UsageState, ac: boolean, percent: number][] = [
-  [0, 'standby', false, 64],
-  [8, 'active', false, 60],
-  [12, 'active', true, 38],
-  [13.5, 'active', false, 100],
-  [18, 'active', true, 52],
-  [19.5, 'standby', false, 100],
+  [0, 'standby', false, 97],
+  [8, 'active', false, 94],
+  [12, 'active', true, 41],
+  [14, 'active', false, 88],
+  [18, 'active', true, 47],
+  [20.5, 'standby', false, 100],
 ]
+
+/** Local midnight before `at`: the plan follows the clock on the wall, as a person does. */
+const midnight = (at: number): number => {
+  const d = new Date(at)
+  d.setHours(0, 0, 0, 0)
+  return d.getTime()
+}
 
 /** The record: two weeks of the day above, then two hours of use down to the charge now. */
 function stubUsage(now: number): UsageSpan[] {
   const end = Math.floor(now / HOUR) * HOUR
   const lastLeg = end - 2 * HOUR
-  const firstDay = Math.floor((end - 14 * DAY) / DAY) * DAY
   const starts: { at: number; state: UsageState; ac: boolean; percent: number }[] = []
-  for (let day = firstDay; day < lastLeg; day += DAY)
+  // By midnights rather than by 24 hours: a day with a clock change is still a day.
+  for (let day = midnight(end - 15 * DAY); day < lastLeg; day = midnight(day + 26 * HOUR))
     for (const [hour, state, ac, percent] of DAY_PLAN)
       starts.push({ at: day + hour * HOUR, state, ac, percent })
   const kept = starts.filter((s) => s.at >= end - 14 * DAY && s.at < lastLeg)
-  kept.push({ at: lastLeg, state: 'active', ac: false, percent: 90 })
+  kept.push({ at: lastLeg, state: 'active', ac: false, percent: 84 })
   return kept.map((s, i) => ({
     from: s.at,
     to: kept[i + 1]?.at ?? now,

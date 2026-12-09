@@ -36,6 +36,7 @@ import type {
 } from '@shared/metrics'
 import type { AwakeState } from '@shared/utility'
 import { formatBytes, formatTotal, osVersionLabel, trimHardware } from '../../lib/format.js'
+import { durationText } from '../battery/battery-view.js'
 
 /**
  * What each CLUSTER figure says, from the latest readings: the words and numbers
@@ -324,7 +325,14 @@ function topFigure(procs: ProcessList | null): FigureView {
   })
 }
 
-function powerFigure(battery: Battery | null): FigureView {
+/** The time left on battery, in the slot's note where there is room (docs/battery.md §14). */
+function leftNote(battery: Battery, short: boolean): string {
+  if (short || battery.isCharging || battery.acConnected || battery.remainingSeconds === null)
+    return ''
+  return ` · ${durationText(battery.remainingSeconds)}`
+}
+
+function powerFigure(battery: Battery | null, short: boolean): FigureView {
   if (battery === null) return figure({ label: 'POWER', value: NONE, word: true })
   if (!battery.hasBattery) {
     return figure({ label: 'POWER', value: 'AC', word: true, note: 'NO BATTERY' })
@@ -338,7 +346,7 @@ function powerFigure(battery: Battery | null): FigureView {
     value: String(Math.round(battery.percent)),
     unit: '%',
     meter: battery.percent / 100,
-    note: state,
+    note: `${state}${leftNote(battery, short)}`,
     level: batteryLevel(battery),
   })
 }
@@ -363,7 +371,8 @@ function linkFigure(net: NetThroughput | null, link: NetInterface | null): Figur
 
 const AWAKE_WORDS = { off: 'OFF', system: 'SYSTEM', display: 'DISPLAY' } as const
 
-export function slotFigure(key: SlotKey, r: Readings): FigureView {
+/** `short` for the narrow tier, whose notes have no room for the time left. */
+export function slotFigure(key: SlotKey, r: Readings, short = false): FigureView {
   switch (key) {
     case 'ram':
       return ramFigure(r.mem)
@@ -378,7 +387,7 @@ export function slotFigure(key: SlotKey, r: Readings): FigureView {
     case 'top':
       return topFigure(r.procs)
     case 'power':
-      return powerFigure(r.battery)
+      return powerFigure(r.battery, short)
     case 'uptime':
       return r.uptime === null
         ? figure({ label: 'UPTIME', value: NONE, word: true })

@@ -103,7 +103,7 @@ details are in [Layout presets](docs/guide/presets.md).
 
 | Group | Panes | Guide |
 | --- | --- | --- |
-| System | Terminal, Clock, System, CPU, Memory, GPU, Disk, Top processes, Cluster, Launcher, Filesystem | [System panes](docs/guide/panes-system.md) |
+| System | Terminal, Clock, System, CPU, Memory, GPU, Battery (*unreleased*), Disk, Top processes, Cluster, Launcher, Filesystem | [System panes](docs/guide/panes-system.md) |
 | Network | Network status, Network traffic, World view, Connections, Wi-Fi, Ethernet | [Network panes](docs/guide/panes-network.md) |
 | Development | AI Agent, Git, Docker, Log Watch | [Development panes](docs/guide/panes-dev.md) |
 | Cloud | AWS STATUS, GITHUB STATUS | [Cloud panes](docs/guide/panes-cloud.md) |

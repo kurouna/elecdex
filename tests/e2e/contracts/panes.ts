@@ -125,6 +125,14 @@ export const PANES: PaneRow[] = [
     zoom: 'full',
   },
   {
+    widget: 'battery',
+    seen: { metrics: ['power.battery', 'power.report'] },
+    // The charge line goes on behind a tab; the report (powercfg) waits for the pane.
+    kept: ['power.battery'],
+    popup: true,
+    zoom: 'full',
+  },
+  {
     widget: 'disk',
     pressless: 'a readout: nothing to press',
     seen: { metrics: ['disk.volumes', 'disk.io'] },

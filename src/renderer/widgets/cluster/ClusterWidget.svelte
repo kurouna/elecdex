@@ -260,6 +260,14 @@ $effect(() => {
 })
 $effect(() => () => resting.dispose())
 
+/**
+ * The battery report, only while the POWER card is open (docs/battery.md §14): the pane
+ * open alone never starts powercfg. Opened again within ten minutes, the broker answers
+ * with the last one (the scheduler does not read it again).
+ */
+const powerCardOpen = $derived(hover?.key === 'power' && visible)
+$effect(() => (powerCardOpen ? metrics.retain('power.report') : undefined))
+
 const cardReadings = $derived.by(
   (): CardReadings => ({
     ...shown.readings,
@@ -267,6 +275,7 @@ const cardReadings = $derived.by(
     tier,
     history: shown.history,
     message: shown.message,
+    report: powerCardOpen ? metrics.get('power.report') : null,
   }),
 )
 </script>
@@ -274,7 +283,7 @@ const cardReadings = $derived.by(
 {#snippet slots(where: string)}
   <div class="slots {where}" data-testid="cluster-slots">
     {#each slotKeys as key (key)}
-      {@const f = slotFigure(key, shown.readings)}
+      {@const f = slotFigure(key, shown.readings, tier === 'narrow')}
       <Figure {...f} onhover={cardFor(key)} testid="cluster-slot-{key}" />
     {/each}
   </div>

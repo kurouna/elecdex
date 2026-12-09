@@ -1322,6 +1322,7 @@ if (only.length === 0 || only.includes('panes') || only.some((n) => n.startsWith
   await shootPane('cpu', 'medium')
   await shootPane('memory', 'small')
   await shootPane('gpu', 'small')
+  await shootPane('battery', 'medium', { extra: offCards })
   await shootPane('disk', 'little')
   await shootPane('cluster', 'wide', {
     extra: async (page) => {

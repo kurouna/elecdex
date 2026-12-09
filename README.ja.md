@@ -81,7 +81,7 @@ elecdex は、組み込みの 44 種のペインを分割とタブで 1 つの�
 
 | 分類 | ペイン | ガイド |
 | --- | --- | --- |
-| システム | Terminal、Clock、System、CPU、Memory、GPU、Disk、Top processes、Cluster、Launcher、Filesystem | [システムのペイン](docs/guide/panes-system.ja.md) |
+| システム | Terminal、Clock、System、CPU、Memory、GPU、Battery（*unreleased*）、Disk、Top processes、Cluster、Launcher、Filesystem | [システムのペイン](docs/guide/panes-system.ja.md) |
 | ネットワーク | Network status、Network traffic、World view、Connections、Wi-Fi、Ethernet | [ネットワークのペイン](docs/guide/panes-network.ja.md) |
 | 開発 | AI Agent、Git、Docker、Log Watch | [開発のペイン](docs/guide/panes-dev.ja.md) |
 | クラウド | AWS STATUS、GITHUB STATUS | [クラウドのペイン](docs/guide/panes-cloud.ja.md) |
