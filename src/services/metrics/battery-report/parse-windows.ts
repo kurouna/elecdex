@@ -184,10 +184,20 @@ function readPeriod(node: Node): ReportPeriod | null {
  * the parts no finer one covers, its time on battery shared out by length - dropping it whole
  * lost four days of a fortnight's average (found in review). Placed finest first, so any shape
  * of overlap comes out the same, whatever the order in the file. A replaced battery's mark goes
- * on the part that starts at the moment it was replaced.
+ * on the part that starts at the moment it was replaced, and nothing of the old one runs past it.
  */
 export function readPeriods(nodes: readonly Node[]): ReportPeriod[] {
-  const periods = nodes.map(readPeriod).filter((p): p is ReportPeriod => p !== null)
+  const read = nodes.map(readPeriod).filter((p): p is ReportPeriod => p !== null)
+  // From a battery's replacement on, the record is the new battery's: a period that runs across
+  // the moment ends there (found in review: a part cut off from it carried the old battery's
+  // cycles and capacity into the new one's, and its cycle pace went negative).
+  const replaced = read.filter((p) => p.changed).map((p) => p.start)
+  const periods = read
+    .map((p) => {
+      const cut = Math.min(...replaced.filter((at) => p.start < at && at < p.end))
+      return Number.isFinite(cut) ? clipped(p, p.start, cut) : p
+    })
+    .filter((p): p is ReportPeriod => p !== null)
   const finestFirst = [...periods].sort(
     (a, b) => a.end - a.start - (b.end - b.start) || a.start - b.start,
   )
@@ -198,26 +208,9 @@ export function readPeriods(nodes: readonly Node[]): ReportPeriod[] {
       if (part !== null) placed.push(part)
     }
   }
-  // A part is split at the moment a battery was replaced, and the part from it carries the mark:
-  // the part before belongs to the old battery (found in review: marking the whole part that
-  // held the moment put `since` a period early, on the old battery's cycles).
-  const replaced = periods.filter((p) => p.changed).map((p) => p.start)
   return placed
     .sort((a, b) => a.start - b.start)
-    .flatMap((p) => splitAt(p, replaced))
     .map((p) => ({ ...p, changed: replaced.includes(p.start) }))
-}
-
-/** A part cut at each of `moments` strictly inside it. */
-function splitAt(period: ReportPeriod, moments: readonly number[]): ReportPeriod[] {
-  const cuts = [...new Set(moments)]
-    .filter((at) => period.start < at && at < period.end)
-    .sort((a, b) => a - b)
-  const edges = [period.start, ...cuts, period.end]
-  return edges
-    .slice(1)
-    .map((end, i) => clipped(period, edges[i] ?? period.start, end))
-    .filter((p): p is ReportPeriod => p !== null)
 }
 
 /** The stretches of `period` that none of `placed` covers. */

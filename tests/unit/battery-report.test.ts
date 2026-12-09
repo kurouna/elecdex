@@ -231,20 +231,24 @@ describe('parseWindowsReport', () => {
   describe('any shape of overlap (found in the fourth review)', () => {
     const D = 24 * H
     const base = t('2026-12-01T00:00:00Z')
+    /** [start, end) in days, hours on battery, replaced, cycles. */
+    type Row = [number, number, number, boolean?, number?]
     /** A report whose History is these periods, in this order: [start, end) in days, hours on battery. */
-    const withHistory = (rows: [number, number, number, boolean?][]) => {
-      const entry = ([from, to, hours, changed]: [number, number, number, boolean?]) =>
-        `<HistoryEntry StartDate="${new Date(base + from * D).toISOString()}" EndDate="${new Date(base + to * D).toISOString()}" DesignCapacity="50000" FullChargeCapacity="43000" CycleCount="1" ActiveDcTime="PT${hours}H" ActiveDcEnergy="${hours * 10000}" CsDcTime="PT0S" CsDcEnergy="0" BatteryChanged="${changed ? 1 : 0}" />`
+    const withHistory = (rows: Row[]) => {
+      const entry = ([from, to, hours, changed, cycles]: Row) =>
+        `<HistoryEntry StartDate="${new Date(base + from * D).toISOString()}" EndDate="${new Date(base + to * D).toISOString()}" DesignCapacity="50000" FullChargeCapacity="43000" CycleCount="${cycles ?? 1}" ActiveDcTime="PT${hours}H" ActiveDcEnergy="${hours * 10000}" CsDcTime="PT0S" CsDcEnergy="0" BatteryChanged="${changed ? 1 : 0}" />`
       const history = FIXTURE.slice(FIXTURE.indexOf('<History>'), FIXTURE.indexOf('</History>'))
       return parseWindowsReport(FIXTURE.replace(history, `<History>${rows.map(entry).join('')}`))
     }
-    const shape = async (rows: [number, number, number, boolean?][]) => {
+    const shape = async (rows: Row[]) => {
       const report = await withHistory(rows)
       if (report?.kind !== 'ok') throw new Error('no report')
       return {
         parts: report.periods.map((p) => [(p.start - base) / D, (p.end - base) / D]),
         hours: report.periods.reduce((sum, p) => sum + p.activeDc.hours, 0),
         since: report.since === null ? null : (report.since - base) / D,
+        periods: report.periods,
+        report,
       }
     }
 
@@ -264,24 +268,30 @@ describe('parseWindowsReport', () => {
       expect(got.hours).toBeCloseTo(4 + 1 + 4 + 4)
     })
 
-    it('starts a replaced battery at the moment it was replaced, not a period early', async () => {
+    it('starts a replaced battery at the moment it was replaced, with nothing of the old one', async () => {
       // Found in the fifth review: two weeks overlapping, the later one replaced; the earlier
-      // one held the moment, and the mark on it put the old battery's week in the new one's.
+      // one held the moment, and the mark on it put the old battery's week in the new one's. In
+      // the sixth: a part cut from it at the moment still carried the old battery's cycles.
       const got = await shape([
-        [0, 7, 7],
-        [6.6, 13.6, 7, true],
+        [0, 7, 7, false, 300],
+        [6.6, 13.6, 7, true, 2],
       ])
       expect(got.since).toBeCloseTo(6.6)
       expect(got.parts).toEqual([
         [0, 6.6],
-        [6.6, 7],
-        [7, 13.6],
+        [6.6, 13.6],
       ])
-      expect(got.hours).toBeCloseTo(7 + 6.6)
+      expect(got.periods.map((p) => [p.cycles, p.changed])).toEqual([
+        [300, false],
+        [2, true],
+      ])
+      expect(got.hours).toBeCloseTo(6.6 + 7)
+      const pace = cyclePace(got.periods, got.report.since, base + 60 * D)
+      expect(pace === null || pace >= 0).toBe(true)
     })
 
     it('keeps a replacement where it was, whichever comes first in the file', async () => {
-      const rows: [number, number, number, boolean?][] = [
+      const rows: Row[] = [
         [-7, 0, 7],
         [0, 7, 7, true],
         [0, 1, 1],
