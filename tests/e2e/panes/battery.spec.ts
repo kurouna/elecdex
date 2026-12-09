@@ -41,8 +41,15 @@ async function smallThenDesign(
   })
   await reloadWorkspace(page)
   await mounted()
+  await exactDesignSize(app, page)
+}
+
+/** 960x540 at zoom 0.5: exactly 1920x1080 in CSS pixels, whatever the screen's shape. */
+async function exactDesignSize(app: ElectronApplication, page: Page): Promise<void> {
   await app.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows()[0]?.webContents.setZoomFactor(0.5)
+    const win = BrowserWindow.getAllWindows()[0]
+    win?.setContentSize(960, 540)
+    win?.webContents.setZoomFactor(0.5)
   })
   await expect
     .poll(() => page.evaluate(() => [window.innerWidth, window.innerHeight].join('x')))
@@ -109,7 +116,9 @@ test('the pane shows the charge now, the record and what it says about the batte
 test('a narrow pane stacks the figures and writes them short', async () => {
   const { app, page, close } = await launch(undefined, { layout: layout([0.3, 0.7]) })
   try {
-    await atDesignSize(app, page)
+    // At design size exactly: atDesignSize leaves more than 1920 across on a wide screen
+    // (macOS on CI), where 30 % of it is no longer narrow.
+    await exactDesignSize(app, page)
     await expect(page.getByTestId('battery')).toHaveAttribute('data-shape', 'narrow', {
       timeout: 20_000,
     })
