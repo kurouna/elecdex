@@ -228,6 +228,60 @@ describe('parseWindowsReport', () => {
     expect(hours).toBeCloseTo(30 * (6 / 7))
   })
 
+  describe('any shape of overlap (found in the fourth review)', () => {
+    const D = 24 * H
+    const base = t('2026-12-01T00:00:00Z')
+    /** A report whose History is these periods, in this order: [start, end) in days, hours on battery. */
+    const withHistory = (rows: [number, number, number, boolean?][]) => {
+      const entry = ([from, to, hours, changed]: [number, number, number, boolean?]) =>
+        `<HistoryEntry StartDate="${new Date(base + from * D).toISOString()}" EndDate="${new Date(base + to * D).toISOString()}" DesignCapacity="50000" FullChargeCapacity="43000" CycleCount="1" ActiveDcTime="PT${hours}H" ActiveDcEnergy="${hours * 10000}" CsDcTime="PT0S" CsDcEnergy="0" BatteryChanged="${changed ? 1 : 0}" />`
+      const history = FIXTURE.slice(FIXTURE.indexOf('<History>'), FIXTURE.indexOf('</History>'))
+      return parseWindowsReport(FIXTURE.replace(history, `<History>${rows.map(entry).join('')}`))
+    }
+    const shape = async (rows: [number, number, number, boolean?][]) => {
+      const report = await withHistory(rows)
+      if (report?.kind !== 'ok') throw new Error('no report')
+      return {
+        parts: report.periods.map((p) => [(p.start - base) / D, (p.end - base) / D]),
+        hours: report.periods.reduce((sum, p) => sum + p.activeDc.hours, 0),
+        since: report.since === null ? null : (report.since - base) / D,
+      }
+    }
+
+    it('takes two finer periods overlapping each other inside a week once', async () => {
+      const got = await shape([
+        [0, 7, 14],
+        [2, 3, 1],
+        [2.5, 5, 5],
+      ])
+      expect(got.parts).toEqual([
+        [0, 2],
+        [2, 3],
+        [3, 5],
+        [5, 7],
+      ])
+      // The week's 2 h a day where nothing finer is, the day's 1 h, 4 h of the 2.5 days.
+      expect(got.hours).toBeCloseTo(4 + 1 + 4 + 4)
+    })
+
+    it('keeps a replacement where it was, whichever comes first in the file', async () => {
+      const rows: [number, number, number, boolean?][] = [
+        [-7, 0, 7],
+        [0, 7, 7, true],
+        [0, 1, 1],
+      ]
+      for (const order of [rows, [rows[0], rows[2], rows[1]]] as (typeof rows)[]) {
+        const got = await shape(order)
+        expect(got.since).toBe(0)
+        expect(got.parts).toEqual([
+          [-7, 0],
+          [0, 1],
+          [1, 7],
+        ])
+      }
+    })
+  })
+
   it('keeps every day whole where a week reaches past the first, and its replacement where it was', async () => {
     // Found in the third review: a piece cut from the week was judged by what was left of it,
     // shorter than the next day, and the day was cut instead; and the part after a period

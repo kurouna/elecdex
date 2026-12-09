@@ -179,58 +179,45 @@ function readPeriod(node: Node): ReportPeriod | null {
 }
 
 /**
- * The life record, in order, without overlaps: lately it goes by day, before that by
- * week, and the last week can overlap the first day - the day is kept.
+ * The life record, in order, without overlaps: lately it goes by day, before that by week, and
+ * the last week can overlap the first day. The finer period is kept whole, and a longer one keeps
+ * the parts no finer one covers, its time on battery shared out by length - dropping it whole
+ * lost four days of a fortnight's average (found in review). Placed finest first, so any shape
+ * of overlap comes out the same, whatever the order in the file. A replaced battery's mark goes
+ * on the part that holds the moment it was replaced.
  */
 export function readPeriods(nodes: readonly Node[]): ReportPeriod[] {
-  const periods = nodes
-    .map(readPeriod)
-    .filter((p): p is ReportPeriod => p !== null)
-    .sort((a, b) => a.start - b.start)
-  // Which is finer is judged by the lengths the report gave, not what is left of a period once
-  // cut: a week's last piece is still the week's (found in review).
-  const lengths = new Map(periods.map((p) => [p, p.end - p.start]))
-  const lengthOf = (p: ReportPeriod): number => lengths.get(p) ?? p.end - p.start
-  const out: ReportPeriod[] = []
-  for (const period of periods) {
-    const before = out[out.length - 1]
-    if (before === undefined || period.start >= before.end) {
-      out.push(period)
-      continue
+  const periods = nodes.map(readPeriod).filter((p): p is ReportPeriod => p !== null)
+  const finestFirst = [...periods].sort(
+    (a, b) => a.end - a.start - (b.end - b.start) || a.start - b.start,
+  )
+  const placed: ReportPeriod[] = []
+  for (const period of finestFirst) {
+    for (const [start, end] of uncovered(period, placed)) {
+      const part = clipped(period, start, end)
+      if (part !== null) placed.push(part)
     }
-    const laterLonger = lengthOf(period) >= lengthOf(before)
-    // The parts cut from the longer one keep its length.
-    const cut = laterLonger ? period : before
-    const parts = resolved(before, period, laterLonger)
-    for (const part of parts)
-      if (part !== before && part !== period) lengths.set(part, lengthOf(cut))
-    out.splice(-1, 1, ...parts)
   }
-  return out
+  const replaced = periods.filter((p) => p.changed).map((p) => p.start)
+  return placed
+    .sort((a, b) => a.start - b.start)
+    .map((p) => ({ ...p, changed: replaced.some((at) => p.start <= at && at < p.end) }))
 }
 
-/**
- * Two overlapping periods (the last week and the first day): the shorter, finer one is kept
- * whole, and the longer keeps the parts outside it, its time on battery shared out by length -
- * dropping it whole lost four days of a fortnight's average (found in review).
- */
-function resolved(
-  before: ReportPeriod,
-  period: ReportPeriod,
-  laterLonger: boolean,
-): ReportPeriod[] {
-  if (laterLonger) return [before, ...present(clipped(period, before.end, period.end))]
-  const after = clipped(before, period.end, before.end)
-  return [
-    ...present(clipped(before, before.start, period.start)),
-    period,
-    // A shorter one inside the longer: the longer's part after it, too - which is not where a
-    // replaced battery started, so `sinceOf` still finds the period's start (found in review).
-    ...present(after === null ? null : { ...after, changed: false }),
-  ]
+/** The stretches of `period` that none of `placed` covers. */
+function uncovered(period: ReportPeriod, placed: readonly ReportPeriod[]): [number, number][] {
+  let pieces: [number, number][] = [[period.start, period.end]]
+  for (const other of placed) {
+    pieces = pieces.flatMap(([start, end]): [number, number][] => {
+      if (other.end <= start || other.start >= end) return [[start, end]]
+      const out: [number, number][] = []
+      if (other.start > start) out.push([start, other.start])
+      if (other.end < end) out.push([other.end, end])
+      return out
+    })
+  }
+  return pieces
 }
-
-const present = (period: ReportPeriod | null): ReportPeriod[] => (period === null ? [] : [period])
 
 /** A period cut to [start, end), its time on battery shared out by length; null when empty. */
 function clipped(period: ReportPeriod, start: number, end: number): ReportPeriod | null {
