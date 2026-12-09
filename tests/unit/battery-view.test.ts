@@ -483,6 +483,10 @@ describe('headLabel', () => {
       'since 14:03 · while open · exit',
     )
     expect(headLabel({ ...o, scannedAt: null })).toBe('')
+    // Short on Linux and macOS too: the reason stays (found in the seventh review).
+    expect(headLabel({ ...o, liveOnly: true, failure: 'timeout', short: true })).toBe(
+      'since 14:03 · timeout',
+    )
   })
 })
 

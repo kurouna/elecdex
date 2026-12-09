@@ -99,7 +99,7 @@ export function headLabel(o: {
   failure: string | null
   short: boolean
 }): string {
-  if (o.liveOnly) return liveLabel(o.since, o.failure)
+  if (o.liveOnly) return liveLabel(o.since, o.failure, o.short)
   if (o.scannedAt === null) return ''
   return reportLabel(o.scannedAt, o.failure, o.short)
 }
@@ -108,9 +108,12 @@ export function headLabel(o: {
  * The head's note on Linux and macOS, where the line is the pane's own: since when, and why the
  * capacities were not read again - the label had hidden it (found in review).
  */
-export function liveLabel(since: number, failure: string | null): string {
+export function liveLabel(since: number, failure: string | null, short = false): string {
   const read = `since ${clockText(since)} · while open`
-  return failure === null ? read : `${read} · ${failure}`
+  if (failure === null) return read
+  // Short, `while open` goes and the reason stays: an ellipsis cut it in a small pane (found in
+  // review).
+  return short ? `since ${clockText(since)} · ${failure}` : `${read} · ${failure}`
 }
 
 /** "3H 10M", "33M", "4D 7H": the two largest parts. */

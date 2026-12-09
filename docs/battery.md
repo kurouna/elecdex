@@ -320,7 +320,7 @@ export type BatteryReport =
 - Linux・macOS の見出し（`since 14:03 · while open`）にも、読み直せなかった理由を添える（`· timeout`）。
 - 短い区画の CELL は化学だけ（製造元は OS の文字列で長さが決まらない。製造元はその行のカードに出す）。RUNTIME の
   スタンバイは `/` の前後の空白を詰める。20rem 未満（small）でも、保持したレポートを読み直せなかったときは
-  見出しの注記（`14:03 · timeout`）だけを残す（レビュー 2026-12-10）。
+  見出しの注記（Windows は `14:03 · timeout`、Linux・macOS は `since 14:03 · timeout`）だけを残す（レビュー 2026-12-10）。
 - 高さが足りなければ、推移の線を落とし、次に RUNTIME と POWER の 2 行目を落とす。
 - `minSize`（200×120）ではゲージ、残量、状態、CHARGE だけ。
 
