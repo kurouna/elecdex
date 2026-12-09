@@ -9,7 +9,7 @@ import type { BatteryReport } from '@shared/battery'
  * Only the keys below are read; the serial number and the rest never leave here.
  */
 
-const run = promisify(execFile)
+const ioreg = promisify(execFile)
 
 const KEYS = ['DesignCapacity', 'AppleRawMaxCapacity', 'MaxCapacity', 'CycleCount'] as const
 type Key = (typeof KEYS)[number]
@@ -56,14 +56,22 @@ export function darwinReport(text: string, now: number): BatteryReport {
   }
 }
 
-export async function readDarwinReport(): Promise<BatteryReport> {
+type Runner = (
+  file: string,
+  args: string[],
+  options: { timeout: number; maxBuffer: number },
+) => Promise<{ stdout: string }>
+
+/** `run` is for the tests. A timeout is said as one, as on Windows (found in review). */
+export async function readDarwinReport(run: Runner = ioreg): Promise<BatteryReport> {
   try {
     const { stdout } = await run('ioreg', ['-rn', 'AppleSmartBattery'], {
       timeout: 10_000,
       maxBuffer: 4 * 1024 * 1024,
     })
     return darwinReport(stdout, Date.now())
-  } catch {
-    return { kind: 'failed', reason: 'exit' }
+  } catch (error) {
+    const killed = (error as { killed?: boolean } | null)?.killed === true
+    return { kind: 'failed', reason: killed ? 'timeout' : 'exit' }
   }
 }

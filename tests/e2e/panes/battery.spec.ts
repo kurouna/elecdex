@@ -63,6 +63,16 @@ async function exactDesignSize(app: ElectronApplication, page: Page): Promise<vo
 
 const SHOTS = process.env.ELECDEX_BATTERY_SHOTS
 
+/** The cards' values that do not fit their row and are cut with an ellipsis. */
+const cutValues = (page: Page): Promise<(string | null)[]> =>
+  page
+    .getByTestId('battery')
+    .evaluate((el) =>
+      [...el.querySelectorAll('.row > span:last-child')]
+        .filter((v) => v.scrollWidth > v.clientWidth)
+        .map((v) => v.textContent),
+    )
+
 test('the pane shows the charge now, the record and what it says about the battery', async () => {
   const { app, page, close } = await launch(undefined, { layout: layout() })
   try {
@@ -126,6 +136,7 @@ test('a narrow pane stacks the figures and writes them short', async () => {
       /^capacity\s*43\.0 \/ 50\.0 Wh$/i,
       { timeout: 20_000 },
     )
+    expect(await cutValues(page)).toEqual([])
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/narrow.png` })
   } finally {
     await close()
@@ -188,6 +199,27 @@ test('the chart is not drawn again while the window is minimised', async () => {
     await close()
   }
 })
+
+for (const [share, form] of [
+  [0.38, 'JUN 2026 · 4/MO'],
+  [0.62, 'JUN 2026 · 4 CYC/MO'],
+] as const) {
+  test(`the cards write every figure whole in a wide pane ${share * 100}% across`, async () => {
+    // Found in review: in the narrowest wide panes (45 rem across here, the README's shot) IN
+    // USE and the capacity were cut ("SINCE JUN 2026 · 4 CYC...").
+    const { app, page, close } = await launch(undefined, { layout: layout([share, 1 - share]) })
+    try {
+      await exactDesignSize(app, page)
+      const battery = page.getByTestId('battery')
+      await expect(battery).toHaveAttribute('data-shape', 'wide', { timeout: 20_000 })
+      const since = page.getByTestId('battery-health').locator('[data-row=since]')
+      await expect(since).toContainText(form, { timeout: 20_000 })
+      expect(await cutValues(page)).toEqual([])
+    } finally {
+      await close()
+    }
+  })
+}
 
 test('a desk machine says it has no battery', async () => {
   const { page, close } = await launch(undefined, {

@@ -12,12 +12,14 @@ import {
   powerView,
   recentRows,
   runtimeView,
+  trendStart,
   trends,
   whenText,
 } from '../../src/renderer/widgets/battery/battery-view'
 import {
   batteryHistory,
   GAP_MS,
+  liveAt,
   runsOf,
   tailRuns,
 } from '../../src/renderer/widgets/battery/history.svelte'
@@ -182,11 +184,21 @@ describe('the cards', () => {
       ['capacity', '36,947 / 42,772 mWh'],
       ['cycles', '45'],
       ['charges · 14d', '1'],
-      ['in use', 'SINCE APR 2026 · 5 CYCLES/MO'],
+      ['in use', 'APR 2026 · 5 CYC/MO'],
       ['cell', 'HP · LI-ION'],
     ])
     expect(view.rows.find((r) => r.key === 'charges')?.hint).toMatch(/5 points or more/)
     expect(view.rows.find((r) => r.key === 'cycles')?.hint).toMatch(/since new/)
+  })
+
+  it('HEALTH: a battery above its design fills the bar, never past it', () => {
+    // Found in review: a new battery at 105 % of its design drew its bar out of the box.
+    const above = report({
+      batteries: [{ design: 42772, full: 45000, cycles: 3, chemistry: 'LIon', manufacturer: 'HP' }],
+    })
+    expect(healthView(above, NOW, false)).toMatchObject({ big: '105%', bar: 1 })
+    expect(healthView(report(), NOW, false).bar).toBeCloseTo(36947 / 42772)
+    expect(healthView(report({ batteries: [] }), NOW, false).bar).toBe(0)
   })
 
   it('HEALTH short: the figures written for a narrow pane, never cut', () => {
@@ -385,6 +397,38 @@ describe('chartSpan', () => {
     const long = chartSpan('7d', true, live(200), at(99.5))
     expect(long).toEqual({ from: at(0), to: at(99.5) })
     expect(chartSpan('7d', true, [], at(0))).toEqual({ from: at(-60), to: at(0) })
+  })
+})
+
+describe('liveAt', () => {
+  const p = (s: number, percent: number) => ({ at: s * 1000, percent, ac: false })
+  const runs = [
+    [p(0, 80), p(30, 79), p(60, 78)],
+    [p(4000, 60), p(4030, 59)],
+  ]
+
+  it('reads the nearest reading of the run under the pointer', () => {
+    expect(liveAt(runs, 40_000)).toEqual(p(30, 79))
+    expect(liveAt(runs, 4_020_000)).toEqual(p(4030, 59))
+  })
+
+  it('reads nothing over a gap, where no line is drawn', () => {
+    // Found in review: every run was flattened, and the pointer over a sleep of an hour read a
+    // reading an hour away, marked LIVE.
+    expect(liveAt(runs, 2_000_000)).toBeNull()
+    expect(liveAt(runs, -1000)).toBeNull()
+    expect(liveAt(runs, 5_000_000)).toBeNull()
+    expect(liveAt([], 0)).toBeNull()
+  })
+})
+
+describe('trendStart', () => {
+  it('names the month, and its year once the line is longer than a year', () => {
+    // Found in review: JUN to NOW over two years read as one June.
+    const jun24 = new Date(2024, 5, 3).getTime()
+    expect(trendStart([{ at: jun24 }, { at: new Date(2024, 11, 1).getTime() }])).toBe('JUN')
+    expect(trendStart([{ at: jun24 }, { at: new Date(2026, 5, 4).getTime() }])).toBe('JUN 24')
+    expect(trendStart([])).toBe('')
   })
 })
 

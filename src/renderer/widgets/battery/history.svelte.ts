@@ -84,3 +84,21 @@ export function tailRuns(
   if (first?.[0] !== undefined && first[0].at - end.at <= GAP_MS) runs[0] = [end, ...first]
   return runs
 }
+
+/**
+ * The reading under the pointer: the nearest of the run whose line the pointer is over, or none
+ * over a gap, where no line is drawn (found in review: every run was flattened, and the pointer
+ * over a sleep read a reading hours away).
+ */
+export function liveAt<P extends { at: number }>(
+  runs: readonly (readonly P[])[],
+  at: number,
+): P | null {
+  for (const run of runs) {
+    const first = run[0]
+    const last = run.at(-1)
+    if (first === undefined || last === undefined || at < first.at || at > last.at) continue
+    return run.reduce((a, b) => (Math.abs(b.at - at) < Math.abs(a.at - at) ? b : a))
+  }
+  return null
+}

@@ -121,22 +121,24 @@ function readEntry(node: Node): Entry | null {
  * minute is folded into the one before (the AC flag flickers every second or two),
  * and ReportGenerated - whose Duration means nothing - is only the end point.
  */
+type Spanned = Entry & { state: Exclude<Entry['state'], 'end'> }
+const isSpan = (entry: Entry): entry is Spanned => entry.state !== 'end'
+
 export function readUsage(nodes: readonly Node[]): { usage: UsageSpan[]; last: ReportEnd | null } {
   const entries = nodes
     .map(readEntry)
     .filter((e): e is Entry => e !== null)
     .sort((a, b) => a.from - b.from)
   const endEntry = entries.filter((e) => e.state === 'end').pop()
-  const kept: Entry[] = []
+  const kept: Spanned[] = []
   for (const entry of entries) {
-    if (entry.state === 'end') continue
+    if (!isSpan(entry)) continue
     if (kept.length > 0 && entry.durationMs < MIN_SPAN_MS) continue
     kept.push(entry)
   }
   const usage: UsageSpan[] = []
   for (const [i, entry] of kept.entries()) {
     const next = kept[i + 1]?.from ?? endEntry?.from ?? entry.from + entry.durationMs
-    if (entry.state === 'end') continue
     usage.push({
       from: entry.from,
       to: Math.max(entry.from, next),

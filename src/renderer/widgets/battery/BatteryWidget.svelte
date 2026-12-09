@@ -24,6 +24,7 @@ import {
   type Row,
   recentRows,
   runtimeView,
+  trendStart,
   trends,
 } from './battery-view.ts'
 import {
@@ -33,7 +34,7 @@ import {
   drawCharge,
   drawTrend,
 } from './chart-draw.ts'
-import { batteryHistory, runsOf, tailRuns } from './history.svelte.ts'
+import { batteryHistory, liveAt, runsOf, tailRuns } from './history.svelte.ts'
 
 /**
  * The battery (docs/battery.md §5): the charge now, the charge over the last day or
@@ -130,6 +131,11 @@ const shape = $derived(
       : 'wide',
 )
 const short = $derived(shape !== 'wide')
+/**
+ * HEALTH's figures, written short below 56 rem too: four cards across a pane of 44 to 56 rem
+ * leave its capacity and IN USE too little room, and they were cut (found in review).
+ */
+const shortFigures = $derived(short || width < 56 * rem)
 
 // ---------------------------------------------------------------- the charge chart
 
@@ -201,10 +207,8 @@ function stateWord(s: ChargeSpan): string {
 
 function readAt(at: number): string | null {
   const day = `${WEEKDAYS[new Date(at).getDay()] ?? ''} ${clockText(at)}`
-  const points = liveRuns.flat()
-  const firstLive = points[0]?.at ?? Number.POSITIVE_INFINITY
-  if (at >= firstLive) {
-    const near = points.reduce((a, b) => (Math.abs(b.at - at) < Math.abs(a.at - at) ? b : a))
+  const near = liveAt(liveRuns, at)
+  if (near !== null) {
     return `${day}  ${Math.round(near.percent)}%  ${near.ac ? 'AC' : 'BATTERY'} · LIVE`
   }
   const hit = spans.find((s) => s.from <= at && at < s.to)
@@ -228,7 +232,7 @@ function point(event: PointerEvent): void {
 
 // ---------------------------------------------------------------- the cards
 
-const health = $derived(report === null ? null : healthView(report, now, short))
+const health = $derived(report === null ? null : healthView(report, now, shortFigures))
 const runtime = $derived(report === null || !windowsRecord ? null : runtimeView(report))
 const power = $derived(report === null || !windowsRecord ? null : powerView(report, now))
 const recent = $derived(
@@ -237,9 +241,6 @@ const recent = $derived(
     : recentRows(report, battery, shownPoints, now),
 )
 const trendPoints = $derived(report === null || !windowsRecord ? null : trends(report))
-const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
-const monthOf = (points: readonly { at: number }[]) =>
-  MONTHS[new Date(points[0]?.at ?? 0).getMonth()] ?? ''
 
 const trendDraw = (
   points: readonly { at: number; v: number }[],
@@ -249,7 +250,7 @@ const trendDraw = (
   const model = {
     points,
     format,
-    startLabel: monthOf(points),
+    startLabel: trendStart(points),
     ...(reference === undefined ? {} : { reference }),
   }
   return (ctx: CanvasRenderingContext2D, box: ChartBox, colors: ChartColors) =>
@@ -400,7 +401,7 @@ const setRange = (next: ChargeRange) => widgetState.patch(paneId, { range: next 
         <section class="card" data-testid="battery-health">
           <span class="label">health</span>
           <span class="num big">{health?.big ?? '--'}<small>of design</small></span>
-          <span class="wearbar"><span style:transform={`scaleX(${health?.health ?? 0})`}></span></span>
+          <span class="wearbar"><span style:transform={`scaleX(${health?.bar ?? 0})`}></span></span>
           {#each health?.rows ?? [] as row (row.key)}{@render rowLine(row)}{/each}
           {#if withTrends && windowsRecord}
             <div class="mini"><HistoryChart draw={wearDraw} testid="battery-trend-wear" /></div>

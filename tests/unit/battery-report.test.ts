@@ -26,7 +26,7 @@ import {
   type UsageSpan,
 } from '@shared/battery'
 import { describe, expect, it } from 'vitest'
-import { darwinReport } from '../../src/services/metrics/battery-report/darwin'
+import { darwinReport, readDarwinReport } from '../../src/services/metrics/battery-report/darwin'
 import { readBatteryReport, seenBattery } from '../../src/services/metrics/battery-report/index'
 import { linuxReport, SYSFS_FILES } from '../../src/services/metrics/battery-report/linux'
 import {
@@ -635,6 +635,16 @@ describe('darwinReport', () => {
     const silicon = darwinReport(ioreg(['"DesignCapacity" = 5000', '"MaxCapacity" = 100']), 0)
     expect(silicon.kind === 'ok' && silicon.batteries[0]?.full).toBeNull()
     expect(darwinReport('', 0)).toEqual({ kind: 'none' })
+  })
+
+  it('says a timeout as a timeout, as Windows does', async () => {
+    // Found in review: every failure was `exit`, and NOT UPDATED (TIMEOUT) never showed.
+    const killed = () => Promise.reject(Object.assign(new Error('killed'), { killed: true }))
+    const exited = () => Promise.reject(Object.assign(new Error('code 1'), { code: 1 }))
+    expect(await readDarwinReport(killed)).toEqual({ kind: 'failed', reason: 'timeout' })
+    expect(await readDarwinReport(exited)).toEqual({ kind: 'failed', reason: 'exit' })
+    const ok = () => Promise.resolve({ stdout: ioreg(['"DesignCapacity" = 5000']), stderr: '' })
+    expect((await readDarwinReport(ok)).kind).toBe('ok')
   })
 })
 

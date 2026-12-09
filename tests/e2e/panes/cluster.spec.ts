@@ -184,6 +184,8 @@ test('shows the readings, rolls the clock, and opens a figure’s card', async (
 
     // A card opens after a rest on a figure, with only what the row has no room for.
     await expect(page.getByTestId('cluster-slot-disk')).toContainText('%', { timeout: 40_000 })
+    // VRAM's slot comes with the GPU's reading and moves every slot after it: hover after it.
+    await expect(page.getByTestId('cluster-slot-vram')).toBeVisible({ timeout: 20_000 })
     await page.getByTestId('cluster-slot-disk').hover()
     const card = page.getByTestId('cluster-card')
     await expect(card).toBeVisible()
@@ -334,6 +336,27 @@ test('draws each lane once a reading, not once for every source', async ({ share
   }
 })
 
+test('POWER on a machine without a battery never asks for the report', async () => {
+  // Found in review: hovering POWER on a desk machine retained power.report for nothing.
+  const { page, close } = await launch(undefined, {
+    layout: beside(0.7),
+    env: { ELECDEX_BATTERY_STUB: 'none' },
+  })
+  try {
+    const slot = page.getByTestId('cluster-slot-power')
+    // VRAM's slot comes with the GPU's reading and moves every slot after it: hover after it.
+    await expect(slot).toContainText('NO BATTERY', { timeout: 40_000 })
+    await expect(page.getByTestId('cluster-slot-vram')).toBeVisible({ timeout: 20_000 })
+    await slot.hover()
+    await expect(page.getByTestId('cluster-card')).toContainText('POWER')
+    // wait: the retain would follow the card in the same frame; a second is many frames.
+    await page.waitForTimeout(1000)
+    expect(await metricsActive(page)).not.toContain('power.report')
+  } finally {
+    await close()
+  }
+})
+
 test('POWER gives the time left, and its card reads the battery report only while open', async ({
   shared,
 }) => {
@@ -342,6 +365,7 @@ test('POWER gives the time left, and its card reads the battery report only whil
   try {
     const slot = page.getByTestId('cluster-slot-power')
     await expect(slot).toContainText('DISCHARGING · 3H 10M', { timeout: 40_000 })
+    await expect(page.getByTestId('cluster-slot-vram')).toBeVisible({ timeout: 20_000 })
     // CLUSTER open alone never asks for the report (powercfg on Windows).
     expect(await metricsActive(page)).not.toContain('power.report')
 

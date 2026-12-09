@@ -305,7 +305,8 @@ export function drawTrend(
   ctx.textBaseline = 'top'
   ctx.fillText(hiText, 0, Math.max(0, y(hi) - c.fontPx / 2))
   ctx.textBaseline = 'bottom'
-  ctx.fillText(loText, 0, Math.min(y1 + c.fontPx / 2, y(lo) + c.fontPx / 2))
+  // Never below the line's foot, where the month is written (found in review).
+  ctx.fillText(loText, 0, Math.min(y1, y(lo) + c.fontPx / 2))
   ctx.textBaseline = 'alphabetic'
   ctx.fillText(m.startLabel, gutter, box.height - 1)
   ctx.textAlign = 'right'

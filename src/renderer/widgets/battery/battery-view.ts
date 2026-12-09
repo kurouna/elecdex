@@ -225,6 +225,8 @@ const CHEMISTRY: Record<string, string> = {
 export interface HealthView {
   /** 0-1, or null when the battery does not say. */
   health: number | null
+  /** The bar's share, 0-1: a battery above its design fills it, never past (found in review). */
+  bar: number
   big: string
   rows: Row[]
 }
@@ -248,8 +250,10 @@ function sinceRow(report: BatteryReportOk, now: number, short: boolean): Row[] {
   const start = `${MONTHS[d.getMonth()] ?? ''} ${d.getFullYear()}`
   const pace = cyclePace(report.periods, report.since, now)
   const rounded = pace === null ? null : Math.round(pace)
-  const paced = rounded === null ? '' : short ? ` · ${rounded}/MO` : ` · ${rounded} CYCLES/MO`
-  return [{ key: 'since', label: 'in use', value: `${short ? '' : 'SINCE '}${start}${paced}` }]
+  // The label says IN USE, so the value does not say SINCE: written whole it was cut in the
+  // narrowest wide pane (found in review).
+  const paced = rounded === null ? '' : short ? ` · ${rounded}/MO` : ` · ${rounded} CYC/MO`
+  return [{ key: 'since', label: 'in use', value: `${start}${paced}` }]
 }
 
 function makerRow(report: BatteryReportOk): Row[] {
@@ -262,6 +266,23 @@ function makerRow(report: BatteryReportOk): Row[] {
     .filter((p): p is string => p !== null && p !== '')
     .map((p) => p.toUpperCase())
   return parts.length === 0 ? [] : [{ key: 'cell', label: 'cell', value: parts.join(' · ') }]
+}
+
+const YEAR_MS = 365 * 24 * 3_600_000
+
+/**
+ * A trend line's first label: its month, and the year's last two digits once the line runs
+ * longer than a year - JUN to NOW over two years read as one June (found in review).
+ */
+export function trendStart(points: readonly { at: number }[]): string {
+  const first = points[0]
+  if (first === undefined) return ''
+  const d = new Date(first.at)
+  const month = MONTHS[d.getMonth()] ?? ''
+  const last = points.at(-1)?.at ?? first.at
+  return last - first.at > YEAR_MS
+    ? `${month} ${String(d.getFullYear() % 100).padStart(2, '0')}`
+    : month
 }
 
 export function healthView(report: BatteryReportOk, now: number, short: boolean): HealthView {
@@ -291,7 +312,8 @@ export function healthView(report: BatteryReportOk, now: number, short: boolean)
     ...sinceRow(report, now, short),
     ...makerRow(report),
   ]
-  return { health, big: health === null ? '--' : pct(health), rows }
+  const bar = Math.min(1, Math.max(0, health ?? 0))
+  return { health, bar, big: health === null ? '--' : pct(health), rows }
 }
 
 export interface RuntimeView {

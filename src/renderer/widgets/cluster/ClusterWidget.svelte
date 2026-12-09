@@ -265,7 +265,10 @@ $effect(() => () => resting.dispose())
  * open alone never starts powercfg. Opened again within ten minutes, the broker answers
  * with the last one (the scheduler does not read it again).
  */
-const powerCardOpen = $derived(hover?.key === 'power' && visible)
+// Only where there is a battery: a desk machine has no report to read (found in review).
+const powerCardOpen = $derived(
+  hover?.key === 'power' && visible && readings.battery?.hasBattery === true,
+)
 $effect(() => (powerCardOpen ? metrics.retain('power.report') : undefined))
 
 const cardReadings = $derived.by(
