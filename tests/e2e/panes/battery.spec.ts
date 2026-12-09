@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test'
+import { type ElectronApplication, expect, type Page } from '@playwright/test'
 import { test } from '../support/shared.js'
 import { atDesignSize, launch, reloadWorkspace } from '../support.js'
 
@@ -23,6 +23,31 @@ const layout = (sizes: [number, number] = [0.7, 0.3]) =>
       ],
     },
   }) as const
+
+/**
+ * A window of 960x540 at zoom 1, mounted afresh there (the type at its smallest), then the same
+ * window at zoom 0.5: exactly 1920x1080 in CSS pixels on any screen. atDesignSize is no use here:
+ * on a screen wider than 16:9 (macOS on CI) its zoom leaves more than 1920 CSS pixels across.
+ */
+async function smallThenDesign(
+  app: ElectronApplication,
+  page: Page,
+  mounted: () => Promise<void>,
+): Promise<void> {
+  await app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0]
+    win?.webContents.setZoomFactor(1)
+    win?.setContentSize(960, 540)
+  })
+  await reloadWorkspace(page)
+  await mounted()
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.webContents.setZoomFactor(0.5)
+  })
+  await expect
+    .poll(() => page.evaluate(() => [window.innerWidth, window.innerHeight].join('x')))
+    .toBe('1920x1080')
+}
 
 const SHOTS = process.env.ELECDEX_BATTERY_SHOTS
 
@@ -94,22 +119,16 @@ test('a narrow pane stacks the figures and writes them short', async () => {
 })
 
 test('the shape follows the type when the window grows', async () => {
-  // Found on CI: the root font was read once, at mount. Started in a smaller window, whose type
+  // Found on CI: the root font was read once, at mount. Mounted in a smaller window, whose type
   // is smaller, the pane kept that size of type and called a narrow pane at 1920x1080 wide.
   const { app, page, close } = await launch(undefined, { layout: layout([0.3, 0.7]) })
   try {
-    await app.evaluate(({ BrowserWindow }) => {
-      const win = BrowserWindow.getAllWindows()[0]
-      win?.webContents.setZoomFactor(1)
-      win?.setContentSize(1280, 720)
-    })
-    // Mounted afresh in the small window, as a launch on CI's smaller screen does.
-    await reloadWorkspace(page)
-    await expect(page.getByTestId('battery')).toHaveAttribute('data-shape', 'narrow', {
-      timeout: 20_000,
-    })
-    await atDesignSize(app, page)
-    await expect(page.getByTestId('battery')).toHaveAttribute('data-shape', 'narrow')
+    const battery = page.getByTestId('battery')
+    await smallThenDesign(app, page, () =>
+      expect(battery).toHaveAttribute('data-shape', 'narrow', { timeout: 20_000 }),
+    )
+    // 576 px is 36 rem of 16 px (narrow); read in the small window's 11 px it was 52 (wide).
+    await expect(battery).toHaveAttribute('data-shape', 'narrow')
   } finally {
     await close()
   }

@@ -1,13 +1,12 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { expect } from '@playwright/test'
+import { type ElectronApplication, expect, type Page } from '@playwright/test'
 import { test } from '../support/shared.js'
 import {
   atDesignSize,
   launch,
   quietFor,
   reloadWorkspace,
-  settleLayout,
   single,
   waitForSaved,
   watching,
@@ -31,6 +30,31 @@ const paneStateSaved = (userData: string, want: Record<string, unknown>) =>
       ([key, value]) => JSON.stringify(state?.[key]) === JSON.stringify(value),
     )
   })
+
+/**
+ * A window of 960x540 at zoom 1, mounted afresh there (the type at its smallest), then the same
+ * window at zoom 0.5: exactly 1920x1080 in CSS pixels on any screen. atDesignSize is no use here:
+ * on a screen wider than 16:9 (macOS on CI) its zoom leaves more than 1920 CSS pixels across.
+ */
+async function smallThenDesign(
+  app: ElectronApplication,
+  page: Page,
+  mounted: () => Promise<void>,
+): Promise<void> {
+  await app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0]
+    win?.webContents.setZoomFactor(1)
+    win?.setContentSize(960, 540)
+  })
+  await reloadWorkspace(page)
+  await mounted()
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.webContents.setZoomFactor(0.5)
+  })
+  await expect
+    .poll(() => page.evaluate(() => [window.innerWidth, window.innerHeight].join('x')))
+    .toBe('1920x1080')
+}
 
 test.describe('markets', () => {
   let server: Server
@@ -248,7 +272,7 @@ test.describe('markets', () => {
 
   test('the columns follow the type when the window grows', async () => {
     // Found with BATTERY's twin on CI: the root font was read once, at mount. Mounted in a smaller
-    // window, whose type is smaller, a pane about 47 rem wide at 1920x1080 counted itself 68 rem
+    // window, whose type is smaller, a pane 47 rem wide at 1920x1080 counted itself 68 rem
     // and stood its rows in two columns.
     const tree = {
       version: 1,
@@ -265,16 +289,11 @@ test.describe('markets', () => {
     } as const
     const { app, page, close } = await launch(undefined, { layout: tree })
     try {
-      await app.evaluate(({ BrowserWindow }) => {
-        const win = BrowserWindow.getAllWindows()[0]
-        win?.webContents.setZoomFactor(1)
-        win?.setContentSize(1280, 720)
-      })
-      await reloadWorkspace(page)
       const board = page.locator('.board')
-      await expect(board).toHaveAttribute('data-columns', '1', { timeout: 20_000 })
-      await atDesignSize(app, page)
-      await settleLayout(page)
+      await smallThenDesign(app, page, () =>
+        expect(board).toHaveAttribute('data-columns', '1', { timeout: 20_000 }),
+      )
+      // 749 px is 47 rem of 16 px (one column); read in the small window's 11 px it was 68 (two).
       await expect(board).toHaveAttribute('data-columns', '1')
     } finally {
       await close()
