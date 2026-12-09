@@ -1718,7 +1718,10 @@ if (only.includes('social-black-battery')) {
     layout: preset('cockpit'),
     social: true,
     extra: async (page) => {
-      await page.locator('[data-testid=tab]', { hasText: /battery/i }).first().click()
+      await page
+        .locator('[data-testid=tab]', { hasText: /battery/i })
+        .first()
+        .click()
       const pane = page.locator('[data-testid=pane][data-widget=battery]').first()
       await pane.getByTestId('battery-health').waitFor({ timeout: 30_000 })
       // A pane in a tab group has no zoom button of its own: the pointer on it and the key.
