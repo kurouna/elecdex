@@ -150,6 +150,21 @@ button { font: inherit; color: inherit; }
 .wearbar::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--accent-dim); }
 .wearbar span { position: absolute; left: 0; top: 25%; height: 50%; background: var(--accent); }
 
+/* CLUSTER excerpt */
+.cluster { width: 64rem; max-width: 100%; margin-top: 1.2rem; border-top: 1px solid var(--panel-rule); }
+#cluster { padding: 0.3rem 0.4rem; display: flex; flex-direction: column; gap: 0.5rem; }
+.cl-grid { display: grid; grid-template-columns: 12rem 20rem; gap: 1.5rem; align-items: start; }
+.cl-slot, .cl-card { display: flex; flex-direction: column; gap: 0.15rem; }
+.cl-card { border: 1px solid var(--panel-rule); padding: 0.3rem 0.5rem; background: var(--surface-2); }
+.cl-val { font-size: var(--step-2); } .cl-val small { font-size: var(--step--1); margin-left: 0.15rem; }
+.cl-meter { position: relative; height: 2px; background: var(--accent-faint); }
+.cl-meter span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); }
+.cl-note { font-size: var(--step--2); letter-spacing: var(--tracking-wide); }
+.cl-was { font-size: var(--step--2); color: var(--text-muted); }
+.cl-spec { display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; font-size: var(--step--1); font-family: var(--font-mono); }
+.cl-spec b { font-family: var(--font-ui); font-weight: 400; font-size: var(--step--2); letter-spacing: var(--tracking-wide); color: var(--text-muted); margin-right: 0.35rem; }
+.cl-new { outline: 1px dashed var(--accent-dim); outline-offset: 2px; }
+
 .center { grid-column: 1 / -1; grid-row: 1 / -1; display: grid; place-items: center; text-align: center; }
 .center .num { font-size: var(--step-2); letter-spacing: 0.1em; }
 </style>
@@ -163,7 +178,7 @@ button { font: inherit; color: inherit; }
     <button data-v="wide" aria-pressed="true">wide</button><button data-v="narrow">narrow</button><button data-v="small">min size</button>
   </div>
   <div class="grp" data-k="platform"><span>system</span>
-    <button data-v="win" aria-pressed="true">windows</button><button data-v="loading">loading</button><button data-v="failed">report failed</button><button data-v="linux">linux / macos</button><button data-v="relative">relative capacity</button><button data-v="none">no battery</button>
+    <button data-v="win" aria-pressed="true">windows</button><button data-v="cap80">80% limit</button><button data-v="two">two batteries</button><button data-v="loading">loading</button><button data-v="failed">report failed</button><button data-v="failedfirst">failed, no history</button><button data-v="linux">linux / macos</button><button data-v="relative">relative capacity</button><button data-v="none">no battery</button>
   </div>
   <div class="grp" data-k="state"><span>now</span>
     <button data-v="dc" aria-pressed="true">on battery</button><button data-v="chg">charging</button><button data-v="full">full on ac</button><button data-v="low">low</button>
@@ -175,11 +190,18 @@ button { font: inherit; color: inherit; }
   <div class="body" id="body"></div>
 </section>
 
+<section class="cluster">
+  <div class="hud"><span class="title">CLUSTER</span><span class="sub">excerpt · what it would gain (battery.md §14)</span></div>
+  <div id="cluster"></div>
+</section>
+
 <p class="note">
   モック。データは作り物だが、形は実際のレポートに合わせてある: 区間は少なく（充電は始まりと終わりを結ぶ直線）、
-  Suspend（電源オフ・休止）は細い点線、スタンバイは破線、線の下の帯は AC、右端の太い線は 30 秒ごとの
-  <code>power.battery</code> で描き足した「生の尾」。ホバーはカーソル時刻の補間値（~）。NOW の切り替えは NOW と尾と RECENT だけを変える。
-  linux / macos はペインを開いてからの点だけで、横軸はその長さに合わせる。設計は <a href="../battery.md">battery.md</a>。
+  線は動作の状態（実線＝使用中、破線＝スタンバイ、細い点線＝電源オフ・休止）、線の下の帯は AC だけ、右端の点が今の値
+  （24H では 30 秒ごとの <code>power.battery</code> で描き足した「生の尾」も見える）。ホバーはカーソル時刻の補間値（~）。
+  HEALTH の CYCLES と CHARGES にポインターを乗せると違いの説明。NOW の切り替えは NOW と尾と RECENT だけを変える。
+  80% limit は充電上限のある機械（RECENT が LAST CHARGE になる）。linux / macos はペインを開いてからの点だけで、
+  横軸はその長さに合わせる。下は CLUSTER に足すものの抜粋。設計は <a href="../battery.md">battery.md</a>。
 </p>
 
 <script>
@@ -236,7 +258,7 @@ function makeUsage() {
   }
   // Today: overnight standby, on AC through the morning, unplugged at 13:00 at 100 %.
   const today13 = new Date(NOW); today13.setHours(13, 0, 0, 0)
-  add((new Date(NOW).setHours(8, 30, 0, 0) - t) / H, 'standby', false, p - 6)
+  add((new Date(NOW).setHours(8, 30, 0, 0) - t) / H, 'standby', false, p - 14)
   add((today13.getTime() - t) / H, 'active', true, 100)
   add((SCAN - t) / H, 'active', false, 74)
   return out
@@ -261,7 +283,10 @@ function makePeriods() {
   out[out.length - 1].full = FULL
   return out
 }
-const USAGE = makeUsage(), PERIODS = makePeriods()
+const USAGE_FULL = makeUsage(), PERIODS = makePeriods()
+/** With the maker's charge limit at 80 %, the same week never goes past 80. */
+const USAGE_80 = USAGE_FULL.map((u) => ({ ...u, percent: Math.round(u.percent * 0.8 * 10) / 10 }))
+const usage = () => (S.platform === 'cap80' ? USAGE_80 : USAGE_FULL)
 const SINCE = new Date(2026, 3, 9).getTime()
 
 // ---- helpers ----
@@ -282,17 +307,23 @@ function fit(canvas) {
 }
 
 function nowState() {
-  const st = S.state
-  const pct = st === 'chg' ? 58 : st === 'full' ? 100 : st === 'low' ? 14 : 72
+  const st = S.state, cap = S.platform === 'cap80' ? 80 : 100
+  const pct = st === 'chg' ? 58 : st === 'full' ? cap : st === 'low' ? 14 : cap === 80 ? 58 : 72
   return {
     pct, low: st === 'low', plugged: st === 'chg' || st === 'full', charging: st === 'chg',
     word: st === 'chg' ? 'CHARGING' : st === 'full' ? 'ON AC' : st === 'low' ? 'LOW' : 'DISCHARGING',
-    left: st === 'dc' ? 3 * H + 10 * MIN : st === 'low' ? 33 * MIN : null,
+    left: st === 'dc' ? (cap === 80 ? 2 * H + 31 * MIN : 3 * H + 10 * MIN) : st === 'low' ? 33 * MIN : null,
   }
+}
+/** The report's intervals with their end: each lasts until the next one starts. */
+function intervals() {
+  const u = usage(), lastEnd = S.platform === 'cap80' ? 59.2 : 74
+  return u.map((x, i) => ({ ...x, to: (u[i + 1] ?? { at: SCAN }).at, end: (u[i + 1] ?? { percent: lastEnd }).percent }))
 }
 /** The live tail: power.battery every 30 s from the report's end point to now. */
 function tail(n) {
-  const from = S.state === 'dc' ? 74 : S.state === 'chg' ? n.pct - 4 : S.state === 'full' ? 100 : n.pct + 3
+  const ivs = intervals(), last = ivs[ivs.length - 1].end
+  const from = S.state === 'dc' ? last : S.state === 'chg' ? n.pct - 4 : S.state === 'full' ? n.pct : n.pct + 3
   const out = []
   for (let t = SCAN; t <= NOW; t += 30e3) out.push({ at: t, percent: from + ((n.pct - from) * (t - SCAN)) / (NOW - SCAN), ac: n.plugged })
   return out
@@ -305,6 +336,21 @@ function session(n) {
   return out
 }
 
+/**
+ * Charging sessions: each run of intervals on AC, with the charge at its start and
+ * at its end. One counts as a charge when it put in 5 points or more (docs §3.1).
+ */
+function sessions() {
+  const out = []
+  for (const iv of intervals()) {
+    const last = out[out.length - 1]
+    if (iv.ac && last && last.open) { last.to = iv.to; last.end = iv.end; continue }
+    if (last) last.open = false
+    if (iv.ac) out.push({ at: iv.at, to: iv.to, start: iv.percent, end: iv.end, open: true })
+  }
+  return out.filter((s) => s.end - s.start >= 5)
+}
+
 function gaugeSvg(n) {
   const fill = n.low ? css('--danger') : css('--ok')
   return `<svg viewBox="${n.plugged ? '-9 0 35 12' : '0 0 26 12'}" aria-hidden="true">
@@ -313,14 +359,24 @@ function gaugeSvg(n) {
     <rect x="23.2" y="3.5" width="2.3" height="5" rx="0.6" fill="${css('--text')}"/>
     <rect x="2" y="2" height="8" width="${(19 * n.pct) / 100}" rx="0.6" fill="${fill}"/></svg>`
 }
+const day = (t) => (new Date(t).toDateString() === new Date(NOW).toDateString() ? 'TODAY' : DOW[new Date(t).getDay()])
 
-/** RECENT, derived from the intervals and the tail (docs/battery.md §4.1). */
+/**
+ * RECENT, derived from the intervals (docs/battery.md §4.1): the last full charge, or
+ * where the last charge stopped when the maker caps it; how long since unplugging and
+ * how much has gone since - from the charge at that moment, not from 100.
+ */
 function recent(n) {
-  if (n.plugged) {
-    return [['on ac since', n.charging ? '15:12' : 'TODAY 08:30'], ['last full', n.charging ? 'TODAY 13:00' : 'NOW'], ['last sleep', '41H 00M · SAT']]
-  }
-  const unplug = new Date(NOW); unplug.setHours(n.low ? 8 : 13, n.low ? 40 : 0, 0, 0)
-  return [['last full', `TODAY ${hhmm(unplug)}`], ['unplugged', `${fmtHM(NOW - unplug)} · −${100 - n.pct}%`], ['last sleep', '41H 00M · SAT']]
+  const ivs = intervals(), ss = sessions()
+  const full = [...ivs].reverse().find((iv) => iv.ac && iv.end >= 99)
+  const last = ss[ss.length - 1]
+  const fullRow = full ? ['last full', `${day(full.to)} ${hhmm(full.to)}`] : ['last charge', `${day(last.to)} ${hhmm(last.to)} · ${Math.round(last.end)}%`]
+  const sleep = [...ivs].reverse().find((iv) => iv.state === 'suspend')
+  const sleepRow = ['last sleep', `${fmtHM(sleep.to - sleep.at)} · ${DOW[new Date(sleep.at).getDay()]}`]
+  if (n.plugged) return [['on ac since', n.charging ? 'TODAY 15:12' : 'TODAY 08:30'], fullRow, sleepRow]
+  // The low state is a made-up morning: unplugged at 08:40 at 100.
+  const unplug = n.low ? { at: new Date(NOW).setHours(8, 40, 0, 0), percent: 100 } : [...ivs].reverse().find((iv, i, a) => !iv.ac && a[i + 1]?.ac)
+  return [fullRow, ['unplugged', `${fmtHM(NOW - unplug.at)} · −${Math.round(unplug.percent - n.pct)}%`], sleepRow]
 }
 
 // ---- render ----
@@ -329,54 +385,69 @@ function render() {
   const pane = document.getElementById('pane')
   pane.classList.toggle('narrow', S.width === 'narrow'); pane.classList.toggle('small', S.width === 'small')
   const body = document.getElementById('body'), sub = document.getElementById('sub')
+  renderCluster()
   if (S.platform === 'none') {
     sub.textContent = 'ON AC POWER'
     body.innerHTML = `<div class="center"><div><div class="num">NO BATTERY</div><div class="label" style="margin-top:.4rem">on ac power</div></div></div>`
     return
   }
   const linux = S.platform === 'linux', relative = S.platform === 'relative'
-  const winHistory = !linux
+  const loading = S.platform === 'loading', failedFirst = S.platform === 'failedfirst'
+  const winHistory = !linux && !failedFirst
+  const short = S.width === 'narrow'
   const n = nowState()
   sub.textContent = [`${n.pct}%`, n.word === 'DISCHARGING' ? 'ON BATTERY' : n.word, n.left ? `${fmtHM(n.left)} LEFT` : null].filter(Boolean).join(' · ')
   const range = linux ? 'since' : S.range // the state keeps 7d; only the view falls back
   const health = FULL / DESIGN
-  const cap = relative ? '' : linux ? '36,947 / 42,772 mWh' : `${nf.format(FULL)} / ${nf.format(DESIGN)} mWh`
+  const cap = relative ? '' : loading ? '--' : short ? `${(FULL / 1000).toFixed(1)} / ${(DESIGN / 1000).toFixed(1)} Wh` : `${nf.format(FULL)} / ${nf.format(DESIGN)} mWh`
   const p = PERIODS.filter((x) => x.watts !== null)
   const recentAvgW = p.slice(-14).reduce((a, x) => a + x.watts, 0) / Math.min(14, p.length)
   const recentMw = p.slice(-14).reduce((a, x) => a + x.standbyMw, 0) / Math.min(14, p.length)
+  const perHour = `${((recentMw / FULL) * 100).toFixed(1)}%/H`
   const months = (NOW - SINCE) / (30.4 * D)
+  const pace = Math.round(40 / months)
+  const v = (text) => (loading ? '--' : text) // while loading, the frames keep their height
 
   const cards = [`
       <div class="card">
         <span class="label">health</span>
-        <span class="num big">${Math.round(health * 100)}%<small>of design</small></span>
-        <div class="wearbar"><span style="width:${health * 100}%"></span></div>
+        <span class="num big">${v(`${Math.round(health * 100)}%`)}<small>of design</small></span>
+        <div class="wearbar"><span style="width:${loading ? 0 : health * 100}%"></span></div>
+        ${S.platform === 'two' ? '<div class="row"><span>2 cells</span><span>92% / 48%</span></div>' : ''}
         ${cap ? `<div class="row"><span>capacity</span><span>${cap}</span></div>` : ''}
-        <div class="row"><span>cycles</span><span>45</span></div>
-        ${winHistory ? `<div class="row"><span>in use</span><span>SINCE APR 2026 · ${Math.round(40 / months)}/MO</span></div>` : ''}
-        <div class="row"><span>cell</span><span>HP · LI-ION</span></div>
+        <div class="row" title="Cycles: full charges' worth used since new, as the battery counts them"><span>cycles</span><span>${v('45')}</span></div>
+        ${winHistory ? `<div class="row" title="Charges: times plugged in and charged 5 points or more, in the last 14 days"><span>charges · 14d</span><span>${v(String(sessions().filter((s) => s.at >= NOW - 14 * D).length))}</span></div>` : ''}
+        ${winHistory ? `<div class="row"><span>in use</span><span>${v(short ? `APR 2026 · ${pace}/MO` : `SINCE APR 2026 · ${pace} CYCLES/MO`)}</span></div>` : ''}
+        <div class="row"><span>cell</span><span>${v('HP · LI-ION')}</span></div>
         ${winHistory ? '<div class="mini"><canvas id="wear"></canvas></div>' : ''}
       </div>`]
   if (winHistory) cards.push(`
       <div class="card">
         <span class="label">runtime on full charge</span>
-        <span class="num big">3H 47M<small>new 4H 23M</small></span>
-        <div class="row"><span>standby</span><span>4D 7H <span class="was">/ 5D 0H</span></span></div>
+        <span class="num big">${v('3H 47M')}<small>new ${v('4H 23M')}</small></span>
+        <div class="row"><span>standby</span><span>${v('4D 7H')} <span class="was">/ ${v('5D 0H')}</span></span></div>
         <div class="mini"><canvas id="runtime"></canvas></div>
-      </div>`, `
+      </div>`, relative ? `
       <div class="card">
         <span class="label">power on battery · 14d</span>
-        <span class="num big">${relative ? '--' : recentAvgW.toFixed(1)}<small>w avg</small></span>
-        <div class="row"><span>standby</span><span>${relative ? '' : `${Math.round(recentMw)} mW · `}${(recentMw / FULL * 100).toFixed(1)}%/H</span></div>
+        <span class="num big">${v(perHour)}<small>in standby</small></span>
+        <div class="row"><span>capacity</span><span>relative only</span></div>
+      </div>` : `
+      <div class="card">
+        <span class="label">power on battery · 14d</span>
+        <span class="num big">${v(recentAvgW.toFixed(1))}<small>w avg</small></span>
+        <div class="row"><span>standby</span><span>${v(`${Math.round(recentMw)} mW · ${perHour}`)}</span></div>
         <div class="mini"><canvas id="watts"></canvas></div>
       </div>`, `
       <div class="card">
         <span class="label">recent</span>
-        ${recent(n).map(([k, v]) => `<div class="row"><span>${k}</span><span>${v}</span></div>`).join('')}
+        ${recent(n).map(([k, val]) => `<div class="row"><span>${k}</span><span>${v(val)}</span></div>`).join('')}
       </div>`)
 
-  const overlay = S.platform === 'loading' ? '<div class="overlay">reading battery report…</div>'
-    : S.platform === 'failed' ? '<div class="overlay"><span><b>history unavailable</b><br>powercfg: timeout · next read 15:50</span></div>' : ''
+  const overlay = loading ? '<div class="overlay">reading battery report…</div>'
+    : failedFirst ? '<div class="overlay"><span><b>history unavailable</b><br>powercfg: timeout · next read 15:50</span></div>' : ''
+  const reportLabel = linux ? 'since 12:58 · while open' : loading || failedFirst ? '' : S.platform === 'failed' ? 'report 15:30 · <b style="color:var(--text)">not updated (timeout)</b>' : 'report 15:30'
+  const liveLegend = linux || range === '24h'
 
   body.innerHTML = `
     <div class="now">
@@ -387,19 +458,19 @@ function render() {
     </div>
     <div class="charge">
       <div class="head"><span class="label">charge</span>
-        <span class="label">${linux ? 'since 12:58 · while open' : S.platform === 'loading' ? '' : 'report 15:30'}</span><span class="spacer"></span>
+        <span class="label">${reportLabel}</span><span class="spacer"></span>
         ${linux ? '' : ['24h', '7d', '14d'].map((r) => `<button class="btn" data-range="${r}" aria-pressed="${S.range === r}">${r}</button>`).join('')}</div>
       <div class="chartbox" id="chartbox"><canvas id="chart"></canvas><div class="cursor" id="cursor"></div><div class="tip" id="tip"></div>${overlay}</div>
       <div class="legend">${linux ? '<span class="live"><i></i>read while open</span>'
-        : '<span class="act"><i></i>active</span><span class="sb"><i></i>standby</span><span class="sus"><i></i>off / hibernate</span><span class="ac"><i></i>on ac</span><span class="live"><i></i>live</span>'}</div>
+        : `<span class="act"><i></i>active</span><span class="sb"><i></i>standby</span><span class="sus"><i></i>off / hibernate</span><span class="ac"><i></i>on ac</span>${liveLegend ? '<span class="live"><i></i>live</span>' : ''}`}</div>
     </div>
-    <div class="lower">${S.platform === 'loading' ? '<div class="label">…</div>' : cards.join('')}</div>`
+    <div class="lower">${failedFirst ? '<div class="label">no report read yet</div>' : cards.join('')}</div>`
   body.querySelectorAll('[data-range]').forEach((b) => b.addEventListener('click', () => { S.range = b.dataset.range; render() }))
   drawCharge(n, range, linux)
-  if (winHistory && S.platform !== 'loading') {
-    trend('wear', PERIODS.map((x) => ({ at: x.end, v: (x.full / DESIGN) * 100 })), { ref: 100, refLabel: 'DESIGN', unit: '%' })
-    trend('runtime', PERIODS.map((x) => ({ at: x.end, v: x.activeRuntime / H })), { unit: 'h' })
-    trend('watts', PERIODS.filter((x) => x.watts !== null).map((x) => ({ at: x.end, v: x.watts })), { unit: 'w' })
+  if (winHistory && !loading) {
+    trend('wear', PERIODS.map((x) => ({ at: x.end, v: (x.full / DESIGN) * 100 })), { ref: 100, refLabel: 'DESIGN', fmt: (x) => `${Math.round(x)}%` })
+    trend('runtime', PERIODS.map((x) => ({ at: x.end, v: x.activeRuntime / H })), { fmt: (x) => `${x.toFixed(1)}H` })
+    trend('watts', PERIODS.filter((x) => x.watts !== null).map((x) => ({ at: x.end, v: x.watts })), { fmt: (x) => `${Math.round(x)}W` })
   }
 }
 
@@ -414,31 +485,34 @@ function drawCharge(n, range, linux) {
   g.font = `${fs}px ${css('--font-mono')}`; g.fillStyle = muted; g.textBaseline = 'middle'
   for (const p of [0, 50, 100]) { g.strokeStyle = faint; g.beginPath(); g.moveTo(padL, Y(p)); g.lineTo(w, Y(p)); g.stroke(); g.fillText(String(p), 0, Y(p)) }
   g.strokeStyle = css('--danger'); g.globalAlpha = 0.7; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(padL, Y(20)); g.lineTo(w, Y(20)); g.stroke(); g.setLineDash([]); g.globalAlpha = 1
-  // time axis: days for 7d and 14d, hours otherwise
+  // time axis: hours for 24h, weekdays for 7d, dates every other day for 14d
   g.textBaseline = 'alphabetic'; g.textAlign = 'center'
   const ticks = []
-  if (span > 2 * D) {
-    for (let i = 0; i <= 14; i++) { const d = new Date(NOW - i * D); d.setHours(0, 0, 0, 0); if (d.getTime() >= t0) ticks.push({ at: d.getTime(), mid: d.getTime() + D / 2, text: span > 8 * D ? DOW[d.getDay()].slice(0, 2) : DOW[d.getDay()] }) }
+  if (span > 8 * D) {
+    for (let i = 0; i <= 14; i++) {
+      const d = new Date(NOW - i * D); d.setHours(0, 0, 0, 0)
+      if (d.getTime() >= t0) ticks.push({ at: d.getTime(), mid: d.getTime(), text: i % 2 === 1 ? `${d.getMonth() + 1}/${d.getDate()}` : '' })
+    }
+  } else if (span > 2 * D) {
+    for (let i = 0; i <= 7; i++) { const d = new Date(NOW - i * D); d.setHours(0, 0, 0, 0); if (d.getTime() >= t0) ticks.push({ at: d.getTime(), mid: d.getTime() + D / 2, text: DOW[d.getDay()] }) }
   } else {
     const step = span > 6 * H ? 6 * H : H
     for (let t = Math.ceil(t0 / step) * step; t <= NOW; t += step) ticks.push({ at: t, mid: t, text: hhmm(t) })
   }
   for (const k of ticks) {
     g.strokeStyle = faint; g.beginPath(); g.moveTo(X(k.at), padT); g.lineTo(X(k.at), Y(0)); g.stroke()
-    if (X(k.mid) < w - fs * 3 && X(k.mid) > padL + fs) g.fillText(k.text, X(k.mid), h - 1)
+    if (k.text && X(k.mid) < w - fs * 3 && X(k.mid) > padL + fs) g.fillText(k.text, X(k.mid), h - 1)
   }
   g.textAlign = 'right'; g.fillText('NOW', w - 2, h - 1); g.textAlign = 'left'
 
-  if (S.platform === 'loading' || S.platform === 'failed') {
-    if (S.platform === 'failed' || S.platform === 'loading') line(g, X, Y, live, css('--accent-strong'), 2.2)
-    return
+  const noHistory = linux || S.platform === 'loading' || S.platform === 'failedfirst'
+  const ivs = noHistory ? [] : intervals()
+  // fill under the recorded line, then the line by state: what the machine was doing
+  if (ivs.length) {
+    g.globalAlpha = 0.08; g.fillStyle = accent; g.beginPath(); g.moveTo(X(Math.max(t0, ivs[0].at)), Y(0))
+    for (const iv of ivs) if (iv.to >= t0) { g.lineTo(X(Math.max(iv.at, t0)), Y(at(iv, Math.max(iv.at, t0)))); g.lineTo(X(iv.to), Y(iv.end)) }
+    g.lineTo(X(SCAN), Y(0)); g.fill(); g.globalAlpha = 1
   }
-  const ivs = linux ? [] : USAGE.map((u, i) => ({ ...u, to: (USAGE[i + 1] ?? { at: SCAN }).at, end: (USAGE[i + 1] ?? { percent: 74 }).percent }))
-  // fill under the recorded line, then the line by state
-  g.globalAlpha = 0.08; g.fillStyle = accent; g.beginPath(); g.moveTo(X(Math.max(t0, ivs[0]?.at ?? t0)), Y(0))
-  for (const iv of ivs) if (iv.to >= t0) { g.lineTo(X(Math.max(iv.at, t0)), Y(at(iv, Math.max(iv.at, t0)))); g.lineTo(X(iv.to), Y(iv.end)) }
-  if (ivs.length) { g.lineTo(X(SCAN), Y(0)); g.fill() }
-  g.globalAlpha = 1
   for (const iv of ivs) {
     if (iv.to < t0) continue
     const style = iv.state === 'suspend' ? { c: dim, wd: 1.2, dash: [1, 3] } : iv.state === 'standby' ? { c: dim, wd: 1.2, dash: [4, 3] } : { c: accent, wd: 1.6, dash: [] }
@@ -446,15 +520,11 @@ function drawCharge(n, range, linux) {
     g.beginPath(); g.moveTo(X(Math.max(iv.at, t0)), Y(at(iv, Math.max(iv.at, t0)))); g.lineTo(X(iv.to), Y(iv.end)); g.stroke()
   }
   g.setLineDash([]); g.lineWidth = 1
-  // the power lane: AC filled, standby as a row of dots
+  // the lane under the axis says one thing only: where the power came from (AC)
   const ly = Y(0) + 2
-  for (const iv of ivs) {
-    if (iv.to < t0) continue
-    const x0 = X(Math.max(iv.at, t0)), x1 = X(iv.to)
-    if (iv.ac) { g.fillStyle = accent; g.fillRect(x0, ly, Math.max(1, x1 - x0), lane) }
-    else if (iv.state === 'standby') { g.fillStyle = dim; for (let x = x0; x < x1; x += 4) g.fillRect(x, ly + lane / 2 - 1, 2, 2) }
-  }
-  if (!linux) { g.fillStyle = accent; if (n.plugged) g.fillRect(X(SCAN), ly, X(NOW) - X(SCAN), lane) }
+  g.fillStyle = accent
+  for (const iv of ivs) if (iv.to >= t0 && iv.ac) g.fillRect(X(Math.max(iv.at, t0)), ly, Math.max(1, X(iv.to) - X(Math.max(iv.at, t0))), lane)
+  if (!linux && n.plugged) g.fillRect(X(SCAN), ly, X(NOW) - X(SCAN), lane)
   line(g, X, Y, live, css('--accent-strong'), 2.2)
 
   // hover: the interpolated value at the cursor's time, with its state
@@ -468,7 +538,7 @@ function drawCharge(n, range, linux) {
       const pt = live.reduce((a, b) => (Math.abs(b.at - t) < Math.abs(a.at - t) ? b : a))
       text = `${DOW[new Date(t).getDay()]} ${hhmm(t)}  ${Math.round(pt.percent)}%  ${pt.ac ? 'AC' : 'BATTERY'} · LIVE`
     } else {
-      const iv = ivs.find((v) => v.at <= t && t < v.to)
+      const iv = ivs.find((x2) => x2.at <= t && t < x2.to)
       if (!iv) { tip.style.display = cur.style.display = 'none'; return }
       const st = iv.state === 'suspend' ? 'OFF' : iv.state === 'standby' ? 'STANDBY' : iv.ac ? 'AC' : 'BATTERY'
       text = `${DOW[new Date(t).getDay()]} ${hhmm(t)}  ~${Math.round(at(iv, t))}%  ${st}`
@@ -483,23 +553,69 @@ const at = (iv, t) => iv.percent + ((iv.end - iv.percent) * (t - iv.at)) / (iv.t
 function line(g, X, Y, pts, color, width) {
   g.strokeStyle = color; g.lineWidth = width; g.beginPath()
   pts.forEach((p, i) => (i ? g.lineTo(X(p.at), Y(p.percent)) : g.moveTo(X(p.at), Y(p.percent)))); g.stroke(); g.lineWidth = 1
-  const last = pts[pts.length - 1]; g.fillStyle = color; g.beginPath(); g.arc(X(last.at), Y(last.percent), 2.5, 0, 7); g.fill()
+  // the value now, as a dot: at 7d and 14d the tail itself is under a pixel wide
+  const last = pts[pts.length - 1]; g.fillStyle = color; g.beginPath(); g.arc(X(last.at), Y(last.percent), 3, 0, 7); g.fill()
 }
-/** A small trend line over the History periods; the y range follows the values. */
-function trend(id, pts, { ref, refLabel, unit }) {
+/**
+ * A small trend line over the History periods. Its y range follows the values, so the
+ * highest and lowest are written at the left, small: the size of a swing is readable.
+ */
+function trend(id, pts, { ref, refLabel, fmt }) {
   const el = document.getElementById(id); if (!el || pts.length < 2) return
   const { g, w, h } = fit(el), fs = px(0.55)
-  const vs = pts.map((p) => p.v).concat(ref ?? []), lo = Math.min(...vs), hi = Math.max(...vs), pad = (hi - lo) * 0.12 || 1
-  const t0 = pts[0].at, t1 = pts[pts.length - 1].at
-  const X = (t) => 1 + ((t - t0) / (t1 - t0)) * (w - 2), Y = (v) => 2 + (1 - (v - lo + pad) / (hi - lo + 2 * pad)) * (h - fs - 4)
+  const vals = pts.map((p) => p.v), vs = vals.concat(ref ?? []), lo = Math.min(...vs), hi = Math.max(...vs), pad = (hi - lo) * 0.08 || 1
   g.font = `${fs}px ${css('--font-mono')}`
-  if (ref !== undefined) { g.strokeStyle = css('--accent-faint'); g.setLineDash([3, 3]); g.beginPath(); g.moveTo(0, Y(ref)); g.lineTo(w, Y(ref)); g.stroke(); g.setLineDash([]) }
+  const maxText = fmt(Math.max(...vals)), minText = fmt(Math.min(...vals))
+  const gut = Math.max(g.measureText(maxText).width, g.measureText(minText).width) + 4
+  const t0 = pts[0].at, t1 = pts[pts.length - 1].at
+  const top = 2, bottom = h - fs - 3
+  const X = (t) => gut + ((t - t0) / (t1 - t0)) * (w - gut - 1), Y = (v) => top + (1 - (v - lo + pad) / (hi - lo + 2 * pad)) * (bottom - top)
+  if (ref !== undefined) { g.strokeStyle = css('--accent-faint'); g.setLineDash([3, 3]); g.beginPath(); g.moveTo(gut, Y(ref)); g.lineTo(w, Y(ref)); g.stroke(); g.setLineDash([]) }
   g.strokeStyle = css('--accent'); g.lineWidth = 1.4; g.beginPath()
   pts.forEach((p, i) => (i ? g.lineTo(X(p.at), Y(p.v)) : g.moveTo(X(p.at), Y(p.v)))); g.stroke(); g.lineWidth = 1
-  g.fillStyle = css('--text-muted'); g.textBaseline = 'alphabetic'
-  g.fillText(MON[new Date(t0).getMonth()], 1, h - 1); g.textAlign = 'right'; g.fillText(MON[new Date(t1).getMonth()], w - 1, h - 1)
+  g.fillStyle = css('--text-muted')
+  g.textBaseline = 'top'; g.fillText(maxText, 0, Y(Math.max(...vals)) - fs / 2)
+  g.textBaseline = 'bottom'; g.fillText(minText, 0, Y(Math.min(...vals)) + fs / 2)
+  g.textBaseline = 'alphabetic'; g.fillText(MON[new Date(t0).getMonth()], gut, h - 1)
+  g.textAlign = 'right'; g.fillText('NOW', w - 1, h - 1)
   if (refLabel) { g.textBaseline = 'top'; g.fillText(refLabel, w - 1, Y(ref) + 2) }
   g.textAlign = 'left'
+}
+
+/**
+ * What CLUSTER would gain (docs/battery.md §14): the time left in the POWER slot's note,
+ * more rows in the POWER card, and - for the user to choose - BATTERY in the spec row.
+ * Drawn here only as an excerpt, not the whole CLUSTER.
+ */
+function renderCluster() {
+  const el = document.getElementById('cluster'); if (!el) return
+  if (S.platform === 'none') { el.innerHTML = '<div class="label">no battery: CLUSTER keeps POWER · AC · NO BATTERY, as now</div>'; return }
+  const n = nowState(), linux = S.platform === 'linux'
+  const state = n.charging ? 'CHARGING' : n.plugged ? 'AC' : 'DISCHARGING'
+  const note = n.left ? `${state} · ${fmtHM(n.left).replace(' ', '')}` : state
+  const rows = [['STATE', n.charging ? 'charging' : n.plugged ? 'on AC' : 'on battery'], ['LEFT', n.left ? fmtHM(n.left) : '--'],
+    ['HEALTH', '86% of design'], ['CYCLES', '45']]
+  if (!linux) rows.push(['CHARGES · 14D', String(sessions().filter((s) => s.at >= NOW - 14 * D).length)], ['FULL CHARGE LASTS', '3H 47M'], ['AVG ON BATTERY', '9.8 W'], recent(n)[0].map((x) => x.toUpperCase()))
+  el.innerHTML = `
+    <div class="cl-grid">
+      <div class="cl-slot">
+        <span class="label">power</span>
+        <span class="num cl-val">${n.pct}<small>%</small></span>
+        <span class="cl-meter"><span style="width:${n.pct}%"></span></span>
+        <span class="cl-note">${note}</span>
+        <span class="cl-was">now: ${state}</span>
+      </div>
+      <div class="cl-card">
+        <span class="label">power · detail card</span>
+        ${rows.map(([k, v]) => `<div class="row"><span>${k}</span><span>${v}</span></div>`).join('')}
+        <span class="cl-was">now: STATE only · report read while this card is open</span>
+      </div>
+    </div>
+    <div class="cl-spec">
+      <span><b>OS</b> Windows 11 Pro 26300</span><span><b>MANUFACTURER</b> HP</span><span><b>MODEL</b> EliteBook 840</span>
+      <span><b>CPU</b> Intel Core Ultra 7 · 16C/22T</span><span class="cl-new"><b>BATTERY</b> ${linux ? '42.8 WH · LI-ION' : '42.8 WH · LI-ION'}</span><span><b>AWAKE</b> OFF</span>
+    </div>
+    <span class="cl-was">spec row with BATTERY (option 3): design capacity and chemistry - the machine, not its wear</span>`
 }
 
 document.querySelectorAll('.mockbar .grp').forEach((grp) => grp.addEventListener('click', (e) => {

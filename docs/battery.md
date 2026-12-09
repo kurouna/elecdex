@@ -22,6 +22,13 @@ Google Fonts から読む）。
 | 2026-12-09 | RecentUsage は「区間」として読む。線を切るのではなく Suspend を点線でつなぎ、60 秒未満の AC の切り替わりはまとめる | Fable 5.2 と Opus 5.5 のレビュー（§3.1）。実データに記録の穴は無かった |
 | 2026-12-09 | 開いてからの線と生の尾はページのモジュールに持つ（`PathHistory` と同じ形） | レビュー。ペインの移動・ポップアップで作り直されると「SINCE」が嘘になる |
 | 2026-12-09 | 瞬間の消費電力（RATE）は出さず、History の平均電力を出す | レビュー（RATE にデータ源が無かった）と、利用者が選んだ平均電力 |
+| 2026-12-09 | プリセットに入れる | 利用者の決定。置き場所は §13 の案で確認する |
+| 2026-12-09 | CLUSTER に劣化のカードは足さない。CLUSTER に入れたほうがよい情報は、レイアウトを調整して入れる | 利用者の決定。案は §14 |
+| 2026-12-09 | ショートカットは割り当てない | 利用者の決定 |
+| 2026-12-09 | **充電回数**を出す。サイクル数とは別に、14 日のうち AC につないで 5 ポイント以上増えた回数 | 利用者の要望（「何回充電したのか知りたい」）。Windows は使い始めからの充電回数を記録しない（§3.1） |
+| 2026-12-09 | AC を外してからの減りは「外した時点の % − 今の %」、満充電が無ければ「最後の充電（何 % まで）」 | 利用者のレビュー（80% 充電上限の機械で LAST FULL が出ない） |
+| 2026-12-09 | 線の下の帯は AC だけ（スタンバイは線の破線だけで示す）。14D の横軸は日付 | 利用者のレビュー（二重表現、2 文字の曜日が 2 週並ぶ） |
+| 2026-12-09 | 読めなかったときも最後の良い記録の線を残し、右上に控えめに知らせる | 利用者のレビュー（モックが履歴を消していた） |
 
 未決は §11。
 
@@ -31,6 +38,7 @@ Google Fonts から読む）。
 
 - 「昨日の会議で何 % まで減ったか」「夜のあいだのスタンバイでどれだけ減ったか」がひと目で分かる
 - 電池がどれだけ劣化したか（満充電でいま設計の何 % 入るか、何サイクル回ったか）と、その推移
+- この 2 週間に何回充電したか
 - 満充電でいま何時間もつか、新品のときと比べてどうか
 - 電池で動いているとき平均何 W 使っているか、スタンバイで 1 時間に何 % 減るか
 - いつから使っていて、月に何サイクルのペースか
@@ -95,6 +103,16 @@ XML は言語に依らない。名前空間は `http://schemas.microsoft.com/bat
 - % は**その区間の** `FullChargeCapacity` で割り、100 で頭打ちにする（7 日のあいだに 38573→36947
   と変わる）。OS の `power.battery` は整数 % なので、尾との継ぎ目に 1% 未満の段は出てよい。
 
+**充電回数とサイクル数**（別のもの。両方出す）
+
+- **サイクル数**（`CycleCount`）は電池が数えた「満充電 1 回分を放電した積算」。50% を 2 回使って
+  充電すれば 1 サイクル。使い始めからの値で、劣化の目安。
+- **充電回数**は、AC につないでいた一続きの区間（60 秒未満の切り替わりをまとめた後）のうち、残量が
+  **5 ポイント以上増えた**もの。満充電のまま差しっぱなしの区間は数えない。Windows はこれを使い始め
+  から数えていないので、**レポートの 14 日の範囲だけ**（`CHARGES · 14D`）。
+- 実データ（2026-12-09、14 日）: AC の区間 6、うち 5 ポイント以上増えたもの 4（46→96、21→97、
+  86→96、69→100）。サイクル数は 45（4 月から）。
+
 **History の読み方**
 
 - 古い期間は週単位、直近の約 10 日は日単位。今日の行は無い。週の最後と日の最初が重なることがある。
@@ -123,7 +141,8 @@ XML は言語に依らない。名前空間は `http://schemas.microsoft.com/bat
 ### 3.3 macOS: `ioreg`
 
 `ioreg -rn AppleSmartBattery -a`（plist）。`DesignCapacity`、`AppleRawMaxCapacity`（mAh）、`CycleCount`。
-`Serial` などは読まない。
+Apple Silicon の `MaxCapacity` は 100 固定（%）なので使わない。一部の Intel Mac は `AppleRawMaxCapacity`
+を持たないので、無ければ `MaxCapacity` が 100 を超えるときだけ mAh として使う。`Serial` などは読まない。
 
 ### 3.4 Linux・macOS で出せないもの
 
@@ -174,14 +193,21 @@ export type BatteryReport =
       runtime: { design: { active: number; standby: number }; full: { active: number; standby: number } } | null
       /** 最初の期間の始まり（電池交換があればその後）。使用歴。 */
       since: number | null
+      /** 充電回数（レポートの 14 日の範囲。§3.1）。 */
+      charges: number | null
     }
 ```
 
 - **周期は 10 分**（`intervalMs: 600_000`）。ペインが見えている間だけ読む（`keepWhileHidden` に入れない）。
   読み終わるまで（最初の 1〜3 秒）ペインは LOADING。
+- **タブの行き来で powercfg を起こし直さない**。スケジューラーがもともと、外れて周期のうちに戻った
+  ソースはすぐには読まず、最後の読みから 1 周期後に読む（scheduler.ts の冒頭の注釈。単体テスト済み）。
+  その間は broker が最後の記録を返す。BATTERY 用に足すものは無い。
+- 手動の REFRESH・RETRY ボタンは v1 では作らない。ソースを今すぐ読ませる口が preload に無く、
+  そのために IPC を足すほどの必要は無い（失敗しても 10 分後に読み直し、その間は最後の良い記録を出す）。
 - **電池が無い PC では powercfg を起こさない**。`power.battery` の `hasBattery` を先に見る。
 - **`PRIVATE_METRIC_SOURCE_IDS` に入れる**。いつ PC を使い、いつスタンバイだったかの記録で、Wi-Fi の
-  イベントと同じくらい生活が見える。プラグインと CLUSTER には渡さない。
+  イベントと同じくらい生活が見える。プラグインには渡さない（組み込みの CLUSTER は読んでよい。§14）。
 - 失敗したら `failed` を返し、ペインは最後の良い記録を出し続ける（CLAUDE.md の「最後の良いデータ」）。
 - XML は `fast-xml-parser`（既存の依存）。collector で `import()` する（lazy-imports.test.ts に足す）。
 
@@ -189,11 +215,14 @@ export type BatteryReport =
 
 | 区画 | 数字 | 作り方 |
 |---|---|---|
-| HEALTH | 劣化 % | Σfull ÷ Σdesign（電池が 2 本なら合算） |
+| HEALTH | 劣化 % | Σfull ÷ Σdesign（電池が 2 本なら合算。1 本ずつの値も持つ） |
+| HEALTH | 充電回数（14 日） | `usage` の AC の一続きの区間のうち、残量が 5 ポイント以上増えたもの（§3.1） |
 | 使用歴 | 使用期間、サイクルのペース | `since` から今まで。`periods` の最初と最後のサイクル差 ÷ 月数（1 か月未満なら出さない） |
 | RUNTIME | 満充電で今 / 新品で | `runtime.full.active` / `runtime.design.active`（スタンバイも同じ） |
-| POWER | 平均 W、スタンバイ mW と %/h | 直近 14 日の `periods` を時間で重みづけた平均。%/h = mW ÷ 満充電 mWh |
-| RECENT | 最後の満充電、外してからの時間と減った %、最後のスタンバイ・休止 | `usage` と生の尾。満充電 = percent ≥ 99 かつ AC の最後の区間 |
+| POWER | 平均 W、スタンバイ mW と %/h | 直近 14 日の `periods` を時間で重みづけた平均。%/h = スタンバイの電力 ÷ 満充電容量（同じ単位どうしなので相対容量でも出せる） |
+| RECENT | 最後の満充電（無ければ最後の充電） | `usage` と生の尾で percent ≥ 99 かつ AC の最後の時刻。14 日に無ければ、最後の充電（上の充電回数で数えた区間）の終わりの時刻と、何 % まで入ったか（`LAST CHARGE TODAY 13:00 · 80%`）。充電の上限を 80% にしている機械でも出る |
+| RECENT | AC を外してからの時間と減った % | 最後の AC → 電池の切り替わり（瞬断をまとめた後）から今まで。減った % = 外した時点の % − 今の %。AC につながっていれば `ON AC SINCE` |
+| RECENT | 最後のスタンバイ・休止 | 最後の Suspend の長さ（無ければ ConnectedStandby） |
 
 ### 4.2 `power.battery` に足すもの
 
@@ -230,55 +259,79 @@ export type BatteryReport =
 ```
 ┌ BATTERY ─────────────────────────────────── 72% · ON BATTERY · 3H 10M LEFT ┐
 │ ▮▮▮▮▮▮░░ 72%    CHARGE  REPORT 15:30                    [24H] [7D] [14D]      │
-│ DISCHARGING     100┤   ╱▔▔▔╲     ╱▔▔▔▔▔▔▔╲.........╱▔▔▔╲                     │
+│ DISCHARGING     100┤   ╱▔▔▔╲     ╱▔▔▔▔▔▔▔╲.........╱▔▔▔╲                    ●│
 │ 3H 10M LEFT      50┤  ╱     ╲   ╱          suspend       ╲__                 │
 │                   0┼──────────────────────────────────────────────────       │
-│                    ▀▀▀▀  ▀▀▀▀▀▀▀▀  ┈┈┈┈┈┈  ▀▀▀▀           MON  TUE  NOW      │
+│                    ▀▀▀▀  ▀▀▀▀▀▀▀▀          ▀▀▀▀      12/3  12/5  12/7  NOW    │
 ├──────────────────┬──────────────────────┬────────────────┬──────────────────┤
 │ HEALTH           │ RUNTIME ON FULL       │ POWER ON BATT  │ RECENT           │
-│ 86% OF DESIGN    │ 3H 47M  (NEW 4H 23M)  │ AVG 9.8 W      │ FULL   TODAY 13:00│
+│ 86% OF DESIGN    │ 3H 47M  (NEW 4H 23M)  │ AVG 9.8 W      │ LAST FULL 13:00  │
 │ 36,947/42,772 mWh│ STANDBY 4D 7H (5D 0H) │ STANDBY 356 mW │ UNPLUGGED 2H 40M │
-│ 45 CYCLES        │ ╲__╱╲___              │  ≈ 1.0 %/H     │   −28%           │
-│ SINCE 2026-04 ·  │ (推移)                 │ ╱╲_╱╲ (推移)   │ LAST SLEEP 41H   │
-│ 5 / MONTH        │                       │                │                  │
+│ CYCLES 45        │ 4.5H ╲__╱╲___         │  ≈ 1.0 %/H     │   −28%           │
+│ CHARGES · 14D 4  │ 3.2H                  │ 14W ╱╲_╱╲      │ LAST SLEEP 41H   │
+│ SINCE APR 2026 · │                       │  8W            │                  │
+│ 5 CYCLES / MONTH │                       │                │                  │
 │ HP · LI-ION      │                       │                │                  │
-│ ╲___(劣化の推移)   │                       │                │                  │
+│ 100% ╲___  86%   │                       │                │                  │
 └──────────────────┴──────────────────────┴────────────────┴──────────────────┘
 ```
 
 - **見出し**（paneMeta の subtitle）: 放電中 `72% · ON BATTERY · 3H 10M LEFT`、充電中 `58% · CHARGING`、
   AC で満充電 `100% · ON AC`。満充電までの時間は出さない（OS が出さない）。
 - **NOW**: 既存の `BatteryGauge` を大きく、残量、状態（DISCHARGING / CHARGING / ON AC / LOW）、残り時間。
-- **CHARGE**: 残量 % の線と薄い塗り。線の下に**電源の帯**（AC の区間は塗り、スタンバイは点の列）。
-  スタンバイの線は破線で暗く、Suspend は細い点線。20% に危険色の細い点線。範囲は 24H / 7D / 14D
-  （ペイン状態）。ホバーはカーソルの時刻の**補間値**を `~68%` と出し、その区間の状態を添える。
+- **CHARGE**: 残量 % の線と薄い塗り。
+  - **線が動作の状態**: 使っていた区間は実線、スタンバイは破線で暗く、Suspend（電源オフ・休止）は
+    細い点線。
+  - **線の下の帯が電源**: AC につないでいた区間だけを塗る（スタンバイは帯に描かない。線と二重に
+    言わない）。
+  - 20% に危険色の細い点線。範囲は 24H / 7D / 14D（ペイン状態）。
+  - **横軸**: 24H は時刻、7D は曜日、14D は日付（`12/3`。間引く）。2 文字の曜日が 2 週並ぶと
+    先週か今週か分からない。
+  - **右端**: 今の値の点を打つ。生の尾（最大 10 分）は 7D・14D では 1 画素に満たないので、凡例の
+    `LIVE` は 24H と Linux・macOS のときだけ出す。
+  - ホバーはカーソルの時刻の**補間値**を `~68%` と出し、その区間の状態を添える。
 - **HEALTH**: `86%` は NOW の残量より一段小さく、`OF DESIGN` を添える（残量と読み違えないため）。
-  mWh、サイクル数、使用歴（`SINCE 2026-04 · 5 CYCLES / MONTH`）、製造元と化学、劣化の推移の線。
+  mWh、**サイクル数**、**充電回数（14 日）**、使用歴（`SINCE APR 2026 · 5 CYCLES / MONTH`）、製造元と化学、
+  劣化の推移の線。電池が 2 本なら `2 CELLS · 92% / 48%` の行を足す（片方だけ劣化していることがある）。
+  - サイクル数と充電回数の違いはホバーの説明で出す（`CYCLES: full charges' worth used since new`、
+    `CHARGES: times plugged in and charged 5 points or more, last 14 days`）。
 - **RUNTIME**: 満充電でいま何時間もつか、新品のときの値、スタンバイも同じ。推移の線。
 - **POWER**: 電池で動いていたときの平均 W、スタンバイの mW と %/h。期間ごとの平均 W の推移。
-- **RECENT**: 最後の満充電の時刻、AC を外してからの時間と減った %（AC につながっていれば
-  `ON AC SINCE 13:00`）、最後のスタンバイ・休止の長さ。
+- **推移の小さな線**（HEALTH・RUNTIME・POWER）は縦軸が値に合わせて動くので、左端の上下に最大と
+  最小を `--text-muted` で小さく書く（`4.5H` / `3.2H`、`14W` / `8W`）。揺れの大きさが読める。
+- **RECENT**: 最後の満充電の時刻（14 日に無ければ `LAST CHARGE 13:00 · 80%`）、AC を外してからの時間と
+  減った %（外した時点の % − 今の %。AC につながっていれば `ON AC SINCE 13:00`）、最後のスタンバイ・
+  休止の長さ（§4.1）。
 
 ### 5.2 狭いとき・小さいとき
 
-NOW を 1 行に、CHARGE、その下に 4 つの区画を 2×2 で。高さが足りなければ推移の線を落とし、次に
-RUNTIME と POWER の 2 行目を落とす。`minSize`（200×120）ではゲージ、残量、状態、CHARGE だけ。
+- NOW を 1 行に、CHARGE、その下に 4 つの区画を 2×2 で。
+- 狭い区画では数字を短く書く: `36.9 / 42.8 Wh`、`APR 2026 · 5/MO`、`4D 7H / 5D 0H`。大事な数字を `…` で
+  切らない。
+- 高さが足りなければ、推移の線を落とし、次に RUNTIME と POWER の 2 行目を落とす。
+- `minSize`（200×120）ではゲージ、残量、状態、CHARGE だけ。
 
 ### 5.3 状態
 
 - **電池が無い**: 中央に `NO BATTERY`、その下に `ON AC POWER`。`power.report` は起こさない。
 - **LOADING**: 最初の読みが終わるまで、CHARGE の枠に `READING BATTERY REPORT`。NOW と生の尾は先に出る。
-- **読めない**（powercfg が失敗）: CHARGE の枠に `HISTORY UNAVAILABLE` と理由のコード、次に読む時刻。
-  生の尾は描く。下の区画は最後の良い値、無ければ出さない。
-- **Linux・macOS**: NOW、CHARGE（開いてから）、HEALTH（使用歴の行なし）だけ。
-- **相対容量**: mWh と W を出さず、% だけ。
+  下の区画は**枠の高さを保ったまま**中身を空けておく（読み終わったときにグラフの高さが跳ねない）。
+- **読めない**（powercfg が失敗）:
+  - 最後の良い記録があれば、CHARGE の線も下の区画もそのまま出し、生の尾を描き足す。右上の
+    `REPORT 15:30` を `REPORT 15:30 · NOT UPDATED (TIMEOUT)` に変えて控えめに知らせる。
+  - 良い記録が 1 つも無いとき（最初の読みで失敗）だけ、CHARGE の枠の中央に `HISTORY UNAVAILABLE`、
+    理由のコード、次に読む時刻を出し、下の区画は HEALTH の `power.battery` で分かる行以外を出さない。
+  - ボタンは置かない（§4.1）。
+- **Linux・macOS**: NOW、CHARGE（開いてから）、HEALTH（使用歴と充電回数の行なし）だけ。
+- **相対容量**（`RelativeCapacity="1"`）: mWh と W を出さない。POWER の区画は主の数字を
+  `STANDBY 1.0 %/H` にし、W の行と推移の線を出さない（`--` と空のグラフは故障に見える）。
 
 ### 5.4 文字と色
 
 - 文字の大きさはトークン（`--step-*`）から取る。キャンバスの文字も `StreamChart` の `labelSize` と
   同じく根の文字サイズに比例させ、文字サイズの設定に従う。
 - 色は `StreamChart` と同じ（accent、accent-dim、`FILL_ALPHA`）。危険色は 20% の線と LOW だけ。
-- 電源の帯は 4〜5 px。
+- AC の帯は 4〜5 px。
 
 ## 6. グラフ部品
 
@@ -315,7 +368,7 @@ registerBuiltin({
 ## 8. プライバシー
 
 - 外に出るものは無い。ネットワークを使わない。
-- `power.report` は private。プラグインと CLUSTER には渡さない。
+- `power.report` は private。プラグインには渡さない。組み込みの CLUSTER は読む（§14）。
 - 読む要素は許可リスト（§3.1）。シリアル番号、ID、コンピューター名、製品名、BIOS は読まない。
 - 一時ファイルは collector の一時フォルダに書き、`finally` で消す。エラーにパスを出さない。
 
@@ -326,18 +379,26 @@ registerBuiltin({
     Suspend、ConnectedStandby、`ReportGenerated`、`P#DT` の期間、週と日の重なり、今日の行が無い
     History、`BatteryChanged`、容量が上がる期間、`RelativeCapacity`、電池 2 本、壊れた XML。
   - 出力のキーが許可した集合と一致すること（シリアル番号・コンピューター名が出ない）。
-  - 派生する数字（§4.1 の表）。
-  - Linux の sysfs（energy と charge、`type`/`scope` の選別、無いファイル）、macOS の plist。
+  - 派生する数字（§4.1 の表）。とくに:
+    - 充電回数: 5 ポイント未満の区間、差しっぱなしの満充電、瞬断をまたぐ 1 回の充電を数えない／
+      2 回にしないこと。
+    - 80% 上限の記録で `LAST FULL` の代わりに `LAST CHARGE · 80%` になり、外してからの減りが
+      「外した時点 − 今」になること。
+  - Linux の sysfs（energy と charge、`type`/`scope` の選別、無いファイル）、macOS の plist
+    （`AppleRawMaxCapacity` が無い Intel Mac、`MaxCapacity` が 100 の Apple Silicon）。
   - `power.report` が `PRIVATE_METRIC_SOURCE_IDS` にあること。
   - 電池が無いと powercfg を起こさないこと。一時フォルダがタイムアウトでも消えること。
-- **コンポーネント**: `HistoryChart` の線の種類・帯・切れ目、範囲の切り替え、補間のホバー。
-  `batteryHistory` が再マウントで消えず、90 秒のすき間で切れること。
+  - CLUSTER の行（§14）: shared/cluster.ts の純粋関数として。
+- **コンポーネント**: `HistoryChart` の線の種類・AC の帯・切れ目、範囲の切り替え、14D の日付の軸、
+  補間のホバー、推移の線の最大・最小。`batteryHistory` が再マウントで消えず、90 秒のすき間で切れること。
 - **e2e**:
   - `ELECDEX_BATTERY_STUB` を `STUB_ENV` に。
-  - tests/e2e/panes/battery.spec.ts: 開く、24H / 7D / 14D、電池なし、読めない、Linux の形、
-    ペインを移動しても線が残る。
+  - tests/e2e/panes/battery.spec.ts: 開く、24H / 7D / 14D、電池なし、読めない（最初から／途中から）、
+    Linux の形、相対容量、ペインを移動しても線が残る。
   - lifecycle 契約の表（contracts/panes.ts）に行: 見えている間は `power.battery` と `power.report`、
     見えていない間は `power.battery` だけ（`kept`）。
+  - プリセット（§13）: 既存のプリセットの spec に BATTERY のタブ。
+  - CLUSTER（§14）: cluster.spec.ts に POWER のスロットとカードの行。
 - **計測**: powercfg の所要時間（§10）。`@perf` の idle 予算に BATTERY を開いたままの状態を足すかは
   その結果で決める。
 
@@ -348,16 +409,69 @@ registerBuiltin({
 
 ## 11. 未決
 
-1. プリセットに入れるか（入れるならどのプリセットのどこか）。
-2. CLUSTER に劣化のカードを足すか（v2 でよいか）。
-3. ショートカットは割り当てない、でよいか。
-4. v2 の候補: Linux の UPower の履歴、macOS の `pmset -g log` を読む（どちらも OS 自身の記録）。
+1. プリセットの置き場所（§13 の案）。
+2. CLUSTER に入れる情報（§14 の案）。
+3. v2 の候補: Linux の UPower の履歴、macOS の `pmset -g log` を読む（どちらも OS 自身の記録）。
 
 ## 12. 書き足す文書（実装と同じコミット、3 言語）
 
 - docs/guide/panes-system.md（.ja、.zh-CN）: BATTERY の H2、早見表、本文、`pane-battery.jpg`。
 - README（3 言語）の panes 表に 1 行。
+- docs/guide/presets.md（3 言語）: 入れたプリセットの節と表。プリセットのショットを撮り直す。
+- docs/guide/panes-system.md の CLUSTER の節（3 言語）と docs/cluster.md: §14 で足すもの。
 - docs/guide/data-sources.md: powercfg、sysfs、ioreg（ネットワークは使わない、何を読み何を読まないか）。
 - architecture.md §5.29（要約）、decisions.md（データ源の選択と実測値）。
 - docs/plugins.md: `power.battery` の `remainingSeconds`。
 - *unreleased* の印。
+
+## 13. プリセット（案）
+
+既定のレイアウト（standard）には入れない。電池の無い机の PC で、何も出ないペインが場所を取るため。
+システム列も全プリセットで共通なので触らない。
+
+**案 A（推す）: cockpit の右下、ETHERNET と同じタブに BATTERY を入れる。前は ETHERNET のまま**
+
+```
+┌ CLUSTER ─────────────────────────────┐┌ WI-FI ──────────┐
+│                                      ││                 │
+│                                      │└─────────────────┘
+│                                      │┌ ETHERNET│BATTERY┐
+├ TERMINAL ────────────────────────────┤│                 │
+└──────────────────────────────────────┘└─────────────────┘
+```
+
+- cockpit は「機械まるごと 1 枚」のプリセットで、電池はその一部。CLUSTER の POWER（§14）から
+  詳しく見たいときにタブを替えるだけで済む。
+- 前を ETHERNET のままにするのは、SKY を ORBIT のタブに入れたとき（前は ORBIT）と同じ扱い。
+  タブの奥にある間、BATTERY は `power.battery` だけを 30 秒ごとに読む（powercfg は起こさない）。
+- 右下は幅 3 割・高さ半分（1920×1080 で約 576×500）。§5.2 の狭いときの並びになる。
+
+**案 B: 同じ場所で、前を BATTERY にする**。ノート PC では有線をつながないことが多く、BATTERY の方が
+役に立つ。ただし机の PC では前に NO BATTERY が出る。
+
+**案 C: 別のプリセット（例: desk）の空いたところにタブで入れる**。
+
+## 14. CLUSTER に入れる情報（案）
+
+CLUSTER は計器盤なので、「いまどうか」と「この機械が何か」に絞る（劣化のカードは作らない。§0）。
+どれも BATTERY と同じソースを読むだけで、ほかのペインやモジュールは CLUSTER を知らないまま
+（cluster.md の決定）。
+
+1. **POWER のスロットの注記に残り時間**: `DISCHARGING` → `DISCHARGING · 3H 10M`。`power.battery` の
+   `remainingSeconds`（§4.2）だけで、読みは増えない。狭い CLUSTER では残り時間を落とす。
+2. **POWER の詳細カードに行を足す**: いまは `STATE` の 1 行だけ。
+   `STATE`、`LEFT`、`HEALTH 86% OF DESIGN`、`CYCLES 45`、`CHARGES · 14D 4`、`FULL CHARGE LASTS 3H 47M`、
+   `AVG ON BATTERY 9.8 W`、`LAST FULL TODAY 13:00`。
+   - `power.report` は**カードを開いている間だけ**読む（開いたとき 1 回、周期のうちに開き直しても
+     読み直さない。§4.1）。CLUSTER を開いているだけでは powercfg を起こさない。
+   - 読み終わるまでは `STATE` と `LEFT` だけ。Linux・macOS は HEALTH と CYCLES まで。
+3. **仕様の行に BATTERY を足すか**（選んでもらう）: `BATTERY  42.8 WH · LI-ION`（設計容量と化学。
+   機械が何か）。仕様の行は今 6〜7 項目（OS・MANUFACTURER・MODEL・CHASSIS・CPU・AWAKE、GPU が
+   読めれば GPU）で、足すと 7〜8 項目。medium の 4 列×2 行にはそのまま収まる。wide の 1 行は
+   CPU の名前が長いと詰まるので、BATTERY を AWAKE の前に置き、幅が足りなければ BATTERY から落とす。
+   narrow は 2 列のまま 1 行増える（高さが余るときだけ出す決まりはそのまま）。
+   - 設計容量は powercfg でしか分からないので、CLUSTER が見えている間 10 分ごとに powercfg を
+     起こすことになる（CPU 0.1 秒前後）。読み終わるまでは項目を出さない（段が跳ねないよう、
+     中身が `--` の項目を置く）。
+   - Linux・macOS は sysfs・ioreg で読めるので、プロセスは起こさない。
+4. 警告灯 BATT は変えない（放電中に 20% で注意、10% で危険）。
