@@ -190,14 +190,42 @@ export function readPeriods(nodes: readonly Node[]): ReportPeriod[] {
   const out: ReportPeriod[] = []
   for (const period of periods) {
     const before = out[out.length - 1]
-    if (before !== undefined && period.start < before.end) {
-      // Overlapping: keep the shorter, which is the finer one.
-      if (period.end - period.start < before.end - before.start) out[out.length - 1] = period
+    if (before === undefined || period.start >= before.end) {
+      out.push(period)
       continue
     }
-    out.push(period)
+    // Overlapping (the last week and the first day): the shorter, finer one is kept whole,
+    // and the longer keeps the part outside it, its time on battery shared out by length -
+    // dropping it whole lost four days of a fortnight's average (found in review).
+    if (period.end - period.start < before.end - before.start) {
+      out.pop()
+      const kept = clipped(before, before.start, period.start)
+      if (kept !== null) out.push(kept)
+      out.push(period)
+    } else {
+      const kept = clipped(period, before.end, period.end)
+      if (kept !== null) out.push(kept)
+    }
   }
   return out
+}
+
+/** A period cut to [start, end), its time on battery shared out by length; null when empty. */
+function clipped(period: ReportPeriod, start: number, end: number): ReportPeriod | null {
+  const length = period.end - period.start
+  if (end <= start || length <= 0) return null
+  const share = (end - start) / length
+  const part = (drain: DrainTotal): DrainTotal => ({
+    hours: drain.hours * share,
+    energy: drain.energy * share,
+  })
+  return {
+    ...period,
+    start,
+    end,
+    activeDc: part(period.activeDc),
+    standbyDc: part(period.standbyDc),
+  }
 }
 
 /** When this battery's record starts: after the last replacement, or at the first period. */

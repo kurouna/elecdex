@@ -33,7 +33,7 @@ import {
   drawCharge,
   drawTrend,
 } from './chart-draw.ts'
-import { batteryHistory, runsOf } from './history.svelte.ts'
+import { batteryHistory, runsOf, tailRuns } from './history.svelte.ts'
 
 /**
  * The battery (docs/battery.md §5): the charge now, the charge over the last day or
@@ -146,18 +146,23 @@ const spans = $derived.by((): ChargeSpan[] => {
   }))
 })
 
-const liveRuns = $derived.by(() => {
+/**
+ * The line as last seen: the readings go on behind a tab and in a minimised window (they are
+ * charted), but the chart and RECENT are drawn again only while seen (found in review: a
+ * minimised window redrew the canvas every 30 s).
+ */
+let shownPoints = $state.raw(untrack(() => batteryHistory.points))
+$effect(() => {
   const points = batteryHistory.points
-  if (!windowsRecord || report === null || report.last === null) return runsOf(points)
-  const end = report.last
-  const runs = runsOf(points.filter((p) => p.at > end.at))
-  // The tail starts where the report ends, unless the page was away in between.
-  const first = runs[0]
-  if (first?.[0] !== undefined && first[0].at - end.at <= 11 * 60_000) runs[0] = [end, ...first]
-  return runs
+  if (visible) shownPoints = points
 })
 
-const span = $derived(chartSpan(range, liveOnly, batteryHistory.points, now))
+const liveRuns = $derived.by(() => {
+  if (!windowsRecord || report === null || report.last === null) return runsOf(shownPoints)
+  return tailRuns(shownPoints, report.last)
+})
+
+const span = $derived(chartSpan(range, liveOnly, shownPoints, now))
 
 const chargeModel = $derived<ChargeModel>({
   from: span.from,
@@ -175,7 +180,7 @@ const drawChargeChart = $derived(
 const loading = $derived(report === null && failure === null)
 const unavailable = $derived(report === null && failure !== null)
 const reportLabel = $derived.by(() => {
-  if (liveOnly) return `since ${clockText(batteryHistory.points[0]?.at ?? now)} · while open`
+  if (liveOnly) return `since ${clockText(shownPoints[0]?.at ?? now)} · while open`
   if (report === null) return ''
   const read = `report ${clockText(report.scannedAt)}`
   return failure === null ? read : `${read} · not updated (${failure})`
@@ -229,7 +234,7 @@ const power = $derived(report === null || !windowsRecord ? null : powerView(repo
 const recent = $derived(
   report === null || battery === null || !windowsRecord
     ? []
-    : recentRows(report, battery, batteryHistory.points, now),
+    : recentRows(report, battery, shownPoints, now),
 )
 const trendPoints = $derived(report === null || !windowsRecord ? null : trends(report))
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']

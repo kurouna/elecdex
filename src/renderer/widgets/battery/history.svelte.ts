@@ -1,4 +1,4 @@
-import type { BatteryReport, BatteryReportOk } from '@shared/battery'
+import type { BatteryReport, BatteryReportOk, ReportEnd } from '@shared/battery'
 import type { Battery, MetricSample } from '@shared/metrics'
 import type { LivePoint } from './battery-view.ts'
 
@@ -67,5 +67,20 @@ export function runsOf(points: readonly LivePoint[]): LivePoint[][] {
     run.push(point)
   }
   if (run.length > 0) runs.push(run)
+  return runs
+}
+
+/**
+ * The live line after the report's end, in runs, the first joined to the report's last point
+ * when it follows it without a gap - one longer than between two readings (found in review: a
+ * gap of eleven minutes was joined, a straight line drawn across a sleep).
+ */
+export function tailRuns(
+  points: readonly LivePoint[],
+  end: ReportEnd,
+): (LivePoint | ReportEnd)[][] {
+  const runs: (LivePoint | ReportEnd)[][] = runsOf(points.filter((p) => p.at > end.at))
+  const first = runs[0]
+  if (first?.[0] !== undefined && first[0].at - end.at <= GAP_MS) runs[0] = [end, ...first]
   return runs
 }

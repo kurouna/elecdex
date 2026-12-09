@@ -15,7 +15,12 @@ import {
   trends,
   whenText,
 } from '../../src/renderer/widgets/battery/battery-view'
-import { batteryHistory, GAP_MS, runsOf } from '../../src/renderer/widgets/battery/history.svelte'
+import {
+  batteryHistory,
+  GAP_MS,
+  runsOf,
+  tailRuns,
+} from '../../src/renderer/widgets/battery/history.svelte'
 
 /** The BATTERY pane's words and figures (docs/battery.md §5), and its live line (§4.3). */
 
@@ -369,5 +374,21 @@ describe('chartSpan', () => {
     const long = chartSpan('7d', true, live(200), at(99.5))
     expect(long).toEqual({ from: at(0), to: at(99.5) })
     expect(chartSpan('7d', true, [], at(0))).toEqual({ from: at(-60), to: at(0) })
+  })
+})
+
+describe('tailRuns', () => {
+  const end = { at: 0, percent: 60, ac: false }
+  const p = (s: number, percent: number) => ({ at: s * 1000, percent, ac: false })
+
+  it('joins the live line to the report’s end when it follows on', () => {
+    expect(tailRuns([p(-30, 61), p(20, 60), p(50, 59)], end)).toEqual([[end, p(20, 60), p(50, 59)]])
+  })
+
+  it('leaves a gap after the report as a gap', () => {
+    // Found in review: within eleven minutes was joined, a line drawn across a sleep.
+    const runs = tailRuns([p(480, 55), p(510, 55)], end)
+    expect(runs).toEqual([[p(480, 55), p(510, 55)]])
+    expect(GAP_MS).toBeLessThan(480_000)
   })
 })

@@ -27,7 +27,7 @@ import {
 } from '@shared/battery'
 import { describe, expect, it } from 'vitest'
 import { darwinReport } from '../../src/services/metrics/battery-report/darwin'
-import { readBatteryReport } from '../../src/services/metrics/battery-report/index'
+import { readBatteryReport, seenBattery } from '../../src/services/metrics/battery-report/index'
 import { linuxReport, SYSFS_FILES } from '../../src/services/metrics/battery-report/linux'
 import {
   MIN_SPAN_MS,
@@ -184,6 +184,7 @@ describe('parseWindowsReport', () => {
     expect(periods.map((p) => new Date(p.start).toISOString().slice(0, 10))).toEqual([
       '2026-11-01',
       '2026-11-08',
+      '2026-11-25',
       '2026-12-02',
       '2026-12-03',
       '2026-12-04',
@@ -195,6 +196,14 @@ describe('parseWindowsReport', () => {
     expect(since).toBe(t('2026-11-01T00:00:00Z'))
     expect(periods[0]?.standbyDc).toEqual({ hours: 26, energy: 9100 })
     expect(periods[0]?.activeRuntime).toBe(3 * 3600 + 50 * 60)
+    // The week keeps the part before the day, and that share of its time on battery (found in
+    // review: dropped whole, a fortnight's average was ten days').
+    const week = periods[2]
+    const share = (t('2026-12-02T00:00:00Z') - t('2026-11-25T09:18:00Z')) / (7 * 24 * H)
+    expect(week?.end).toBe(t('2026-12-02T00:00:00Z'))
+    expect(week?.activeDc.hours).toBeCloseTo(30 * share)
+    expect(week?.activeDc.energy).toBeCloseTo(300000 * share)
+    expect(week?.standbyDc.hours).toBeCloseTo(48 * share)
   })
 
   it('reads relative capacities as no unit', async () => {
@@ -353,10 +362,14 @@ describe('the figures worked out from the report', () => {
   it('averages power on battery over the last two weeks, by time', async () => {
     const { periods } = await fixture()
     const power = averagePower(periods, 43000, t('2026-12-09T06:30:00Z'))
-    // Seven days of 2 h at 24 Wh, and the week to 12-02 is outside the overlap it lost.
-    expect(power.active).toBeCloseTo(12000)
-    expect(power.standby).toBeCloseTo(400)
-    expect(power.standbyPercentPerHour).toBeCloseTo((400 / 43000) * 100)
+    // Seven days of 2 h at 24 Wh, and the week before them as far as the first day (30 h at
+    // 300 Wh, cut to its share), weighted by time.
+    const share = (t('2026-12-02T00:00:00Z') - t('2026-11-25T09:18:00Z')) / (7 * 24 * H)
+    const active = (7 * 24000 + 300000 * share) / (7 * 2 + 30 * share)
+    const standby = (7 * 4000 + 20000 * share) / (7 * 10 + 48 * share)
+    expect(power.active).toBeCloseTo(active)
+    expect(power.standby).toBeCloseTo(standby)
+    expect(power.standbyPercentPerHour).toBeCloseTo((standby / 43000) * 100)
     expect(averagePower([], 43000, 0)).toEqual({
       active: null,
       standby: null,
@@ -513,6 +526,15 @@ describe('the stub', () => {
 })
 
 describe('readBatteryReport', () => {
+  it('says a battery the live reading has, and the reader cannot find, could not be read', () => {
+    // Found in review: `none` from the reader left the pane reading forever.
+    expect(seenBattery({ kind: 'none' })).toEqual({ kind: 'failed', reason: 'no-file' })
+    expect(seenBattery({ kind: 'failed', reason: 'exit' })).toEqual({
+      kind: 'failed',
+      reason: 'exit',
+    })
+  })
+
   it('never starts powercfg, sysfs or ioreg on a machine without a battery', async () => {
     let asked = 0
     const report = await readBatteryReport(async () => {

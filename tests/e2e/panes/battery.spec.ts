@@ -139,6 +139,39 @@ test('the shape follows the type when the window grows', async () => {
   }
 })
 
+test('the chart is not drawn again while the window is minimised', async () => {
+  // Found in review: the charted reading goes on in a minimised window, and each one redrew the
+  // canvas. Its clears are counted from the page; a reading comes every 30 s.
+  const { app, page, close } = await launch(undefined, { layout: layout() })
+  try {
+    await expect(page.getByTestId('battery-report-label')).toHaveText(/report/i, {
+      timeout: 20_000,
+    })
+    await page.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>(
+        '[data-testid=battery-chart] canvas, canvas[data-testid=battery-chart]',
+      )
+      const ctx = canvas?.getContext('2d')
+      if (!ctx) throw new Error('no chart')
+      const g = globalThis as { __draws?: number }
+      g.__draws = 0
+      const clear = ctx.clearRect.bind(ctx)
+      ctx.clearRect = (...args) => {
+        g.__draws = (g.__draws ?? 0) + 1
+        clear(...args)
+      }
+    })
+    const draws = () => page.evaluate(() => (globalThis as { __draws?: number }).__draws ?? 0)
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.minimize())
+    await page.waitForTimeout(35_000)
+    expect(await draws()).toBe(0)
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.restore())
+    await expect.poll(draws, { timeout: 10_000 }).toBeGreaterThan(0)
+  } finally {
+    await close()
+  }
+})
+
 test('a desk machine says it has no battery', async () => {
   const { page, close } = await launch(undefined, {
     layout: layout(),
