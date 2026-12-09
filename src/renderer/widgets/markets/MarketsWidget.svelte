@@ -118,7 +118,6 @@ $effect(() => keepTyped(paneId, 'symbol', draft))
 /** The board powers on when it comes back from a chart, not when the pane opens (the pane does that). */
 let cameBack = $state(false)
 
-const REM = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
 let root = $state<HTMLElement | null>(null)
 let list = $state<HTMLElement | null>(null)
 /** The pane's width and the list's height, in rem, as the observer reported them. */
@@ -129,12 +128,19 @@ let room = $state({ width: 0, height: 0 })
 $effect(() => {
   const [pane, rows] = [root, list]
   if (pane === null) return
+  // In pixels as last reported: an entry may carry only one of the two.
+  const px = { width: 0, height: 0 }
   const observer = new ResizeObserver((entries) => {
-    let { width, height } = room
     for (const entry of entries ?? []) {
-      if (entry.target === pane) width = entry.contentRect.width / REM
-      else height = entry.contentRect.height / REM
+      if (entry.target === pane) px.width = entry.contentRect.width
+      else px.height = entry.contentRect.height
     }
+    // The type grows with the window's height (reset.css): read with each size, never once at
+    // mount, or a pane mounted in a small window measures itself in that window's type. Its
+    // root font is a style, read without a layout.
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+    const width = px.width / rem
+    const height = px.height / rem
     if (width !== room.width || height !== room.height) room = { width, height }
   })
   observer.observe(pane)

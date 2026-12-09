@@ -103,6 +103,7 @@ $effect(() => {
 let root = $state<HTMLElement | null>(null)
 let width = $state(0)
 let height = $state(0)
+let rem = $state(16)
 $effect(() => {
   const el = root
   if (el === null) return
@@ -111,13 +112,14 @@ $effect(() => {
     if (box === undefined) return
     width = box.width
     height = box.height
+    // The type grows with the window's height (reset.css): read with each size, never once at
+    // mount, or a pane mounted in a small window measures itself in that window's type. Its
+    // root font is a style, read without a layout.
+    rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
   })
   observer.observe(el)
   return () => observer.disconnect()
 })
-const rem = $derived(
-  root === null ? 16 : Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16,
-)
 /** min: gauge, charge and chart only; narrow: stacked, cards two by two, short figures. */
 const shape = $derived(
   width > 0 && (width < 18 * rem || height < 13 * rem)

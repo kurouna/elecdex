@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test'
 import { test } from '../support/shared.js'
-import { atDesignSize, launch } from '../support.js'
+import { atDesignSize, launch, reloadWorkspace } from '../support.js'
 
 /**
  * The BATTERY pane (docs/battery.md §5), on the made-up battery of
@@ -88,6 +88,28 @@ test('a narrow pane stacks the figures and writes them short', async () => {
       { timeout: 20_000 },
     )
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/narrow.png` })
+  } finally {
+    await close()
+  }
+})
+
+test('the shape follows the type when the window grows', async () => {
+  // Found on CI: the root font was read once, at mount. Started in a smaller window, whose type
+  // is smaller, the pane kept that size of type and called a narrow pane at 1920x1080 wide.
+  const { app, page, close } = await launch(undefined, { layout: layout([0.3, 0.7]) })
+  try {
+    await app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows()[0]
+      win?.webContents.setZoomFactor(1)
+      win?.setContentSize(1280, 720)
+    })
+    // Mounted afresh in the small window, as a launch on CI's smaller screen does.
+    await reloadWorkspace(page)
+    await expect(page.getByTestId('battery')).toHaveAttribute('data-shape', 'narrow', {
+      timeout: 20_000,
+    })
+    await atDesignSize(app, page)
+    await expect(page.getByTestId('battery')).toHaveAttribute('data-shape', 'narrow')
   } finally {
     await close()
   }

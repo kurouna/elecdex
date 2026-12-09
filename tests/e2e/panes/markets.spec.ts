@@ -2,7 +2,16 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { expect } from '@playwright/test'
 import { test } from '../support/shared.js'
-import { atDesignSize, launch, quietFor, single, waitForSaved, watching } from '../support.js'
+import {
+  atDesignSize,
+  launch,
+  quietFor,
+  reloadWorkspace,
+  settleLayout,
+  single,
+  waitForSaved,
+  watching,
+} from '../support.js'
 
 /**
  * The market board, served by a local stub; nothing here contacts Yahoo.
@@ -232,6 +241,41 @@ test.describe('markets', () => {
       // Back to lines, the rows are as they were.
       await page.getByTestId('markets-view').locator('[data-view=line]').click()
       expect((await measure()).nameToChart).toBeCloseTo(line.nameToChart, 1)
+    } finally {
+      await close()
+    }
+  })
+
+  test('the columns follow the type when the window grows', async () => {
+    // Found with BATTERY's twin on CI: the root font was read once, at mount. Mounted in a smaller
+    // window, whose type is smaller, a pane about 47 rem wide at 1920x1080 counted itself 68 rem
+    // and stood its rows in two columns.
+    const tree = {
+      version: 1,
+      root: {
+        kind: 'split',
+        id: 's',
+        direction: 'row',
+        sizes: [0.39, 0.61],
+        children: [
+          { kind: 'pane', id: 'm', widget: 'markets' },
+          { kind: 'pane', id: 'c', widget: 'calendar' },
+        ],
+      },
+    } as const
+    const { app, page, close } = await launch(undefined, { layout: tree })
+    try {
+      await app.evaluate(({ BrowserWindow }) => {
+        const win = BrowserWindow.getAllWindows()[0]
+        win?.webContents.setZoomFactor(1)
+        win?.setContentSize(1280, 720)
+      })
+      await reloadWorkspace(page)
+      const board = page.locator('.board')
+      await expect(board).toHaveAttribute('data-columns', '1', { timeout: 20_000 })
+      await atDesignSize(app, page)
+      await settleLayout(page)
+      await expect(board).toHaveAttribute('data-columns', '1')
     } finally {
       await close()
     }
