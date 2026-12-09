@@ -187,11 +187,24 @@ export function readPeriods(nodes: readonly Node[]): ReportPeriod[] {
     .map(readPeriod)
     .filter((p): p is ReportPeriod => p !== null)
     .sort((a, b) => a.start - b.start)
+  // Which is finer is judged by the lengths the report gave, not what is left of a period once
+  // cut: a week's last piece is still the week's (found in review).
+  const lengths = new Map(periods.map((p) => [p, p.end - p.start]))
+  const lengthOf = (p: ReportPeriod): number => lengths.get(p) ?? p.end - p.start
   const out: ReportPeriod[] = []
   for (const period of periods) {
     const before = out[out.length - 1]
-    if (before === undefined || period.start >= before.end) out.push(period)
-    else out.splice(-1, 1, ...resolved(before, period))
+    if (before === undefined || period.start >= before.end) {
+      out.push(period)
+      continue
+    }
+    const laterLonger = lengthOf(period) >= lengthOf(before)
+    // The parts cut from the longer one keep its length.
+    const cut = laterLonger ? period : before
+    const parts = resolved(before, period, laterLonger)
+    for (const part of parts)
+      if (part !== before && part !== period) lengths.set(part, lengthOf(cut))
+    out.splice(-1, 1, ...parts)
   }
   return out
 }
@@ -201,15 +214,19 @@ export function readPeriods(nodes: readonly Node[]): ReportPeriod[] {
  * whole, and the longer keeps the parts outside it, its time on battery shared out by length -
  * dropping it whole lost four days of a fortnight's average (found in review).
  */
-function resolved(before: ReportPeriod, period: ReportPeriod): ReportPeriod[] {
-  if (period.end - period.start >= before.end - before.start) {
-    return [before, ...present(clipped(period, before.end, period.end))]
-  }
+function resolved(
+  before: ReportPeriod,
+  period: ReportPeriod,
+  laterLonger: boolean,
+): ReportPeriod[] {
+  if (laterLonger) return [before, ...present(clipped(period, before.end, period.end))]
+  const after = clipped(before, period.end, before.end)
   return [
     ...present(clipped(before, before.start, period.start)),
     period,
-    // A shorter one inside the longer: the longer's part after it, too.
-    ...present(clipped(before, period.end, before.end)),
+    // A shorter one inside the longer: the longer's part after it, too - which is not where a
+    // replaced battery started, so `sinceOf` still finds the period's start (found in review).
+    ...present(after === null ? null : { ...after, changed: false }),
   ]
 }
 

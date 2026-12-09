@@ -228,6 +228,30 @@ describe('parseWindowsReport', () => {
     expect(hours).toBeCloseTo(30 * (6 / 7))
   })
 
+  it('keeps every day whole where a week reaches past the first, and its replacement where it was', async () => {
+    // Found in the third review: a piece cut from the week was judged by what was left of it,
+    // shorter than the next day, and the day was cut instead; and the part after a period
+    // inside the week carried its battery-replaced mark, moving `since`.
+    const longer = FIXTURE.replace(
+      'EndDate="2026-12-02T09:18:00Z" LocalEndDate="2026-12-02T09:18:00"',
+      'EndDate="2026-12-03T09:18:00Z" LocalEndDate="2026-12-03T09:18:00"',
+    )
+    const report = await parseWindowsReport(longer)
+    if (report?.kind !== 'ok') throw new Error('no report')
+    const day3 = report.periods.find((p) => p.start === t('2026-12-03T00:00:00Z'))
+    expect(day3?.activeDc).toEqual({ hours: 2, energy: 24000 })
+    const inside = FIXTURE.replace(
+      'StartDate="2026-12-02T00:00:00Z" LocalStartDate="2026-12-02T00:00:00" EndDate="2026-12-02T23:59:59Z"',
+      'StartDate="2026-11-28T00:00:00Z" LocalStartDate="2026-11-28T00:00:00" EndDate="2026-11-29T00:00:00Z"',
+    ).replace(
+      'CycleCount="115" ActiveAcTime="PT1H" ActiveDcTime="PT30H" CsAcTime="PT0S" CsDcTime="P2DT0H" ActiveDcEnergy="300000" CsDcEnergy="20000" EstimatedDesignActiveTime="PT4H30M" EstimatedFullChargeActiveTime="PT3H50M" EstimatedDesignCsTime="P5DT0H0M0S" EstimatedFullChargeCsTime="P4DT7H48M4S" BatteryChanged="0"',
+      'CycleCount="115" ActiveAcTime="PT1H" ActiveDcTime="PT30H" CsAcTime="PT0S" CsDcTime="P2DT0H" ActiveDcEnergy="300000" CsDcEnergy="20000" EstimatedDesignActiveTime="PT4H30M" EstimatedFullChargeActiveTime="PT3H50M" EstimatedDesignCsTime="P5DT0H0M0S" EstimatedFullChargeCsTime="P4DT7H48M4S" BatteryChanged="1"',
+    )
+    const replaced = await parseWindowsReport(inside)
+    if (replaced?.kind !== 'ok') throw new Error('no report')
+    expect(replaced.since).toBe(t('2026-11-25T09:18:00Z'))
+  })
+
   it('reads relative capacities as no unit', async () => {
     const report = await parseWindowsReport(
       FIXTURE.replace(
