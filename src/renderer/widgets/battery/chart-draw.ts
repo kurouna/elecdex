@@ -1,6 +1,6 @@
 import { LOW_BATTERY_PERCENT } from '../../lib/format.ts'
 import type { ChartBox, ChartColors } from '../common/chart-types.ts'
-import type { AxisTick, LivePoint } from './battery-view.ts'
+import { type AxisTick, type LivePoint, trendLabelTops } from './battery-view.ts'
 
 /**
  * Drawing the BATTERY pane's charts (docs/battery.md §5.1). The charge: its line in
@@ -303,10 +303,9 @@ export function drawTrend(
   ctx.fillStyle = c.muted
   ctx.textAlign = 'left'
   ctx.textBaseline = 'top'
-  ctx.fillText(hiText, 0, Math.max(0, y(hi) - c.fontPx / 2))
-  ctx.textBaseline = 'bottom'
-  // Never below the line's foot, where the month is written (found in review).
-  ctx.fillText(loText, 0, Math.min(y1, y(lo) + c.fontPx / 2))
+  const tops = trendLabelTops(y(hi), y(lo), c.fontPx, box.height)
+  ctx.fillText(hiText, 0, tops.hi)
+  if (tops.lo !== null) ctx.fillText(loText, 0, tops.lo)
   ctx.textBaseline = 'alphabetic'
   ctx.fillText(m.startLabel, gutter, box.height - 1)
   ctx.textAlign = 'right'

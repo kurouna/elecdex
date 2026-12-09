@@ -77,6 +77,17 @@ export function whenText(at: number, now: number): string {
   return `${d.getMonth() + 1}/${d.getDate()} ${clockText(at)}`
 }
 
+/**
+ * The CHARGE head's note: when the report was read and, when it could not be read again, why.
+ * Short, the reason stays and `report` goes: an ellipsis cut the reason in a narrow pane
+ * (found in review).
+ */
+export function reportLabel(scannedAt: number, failure: string | null, short: boolean): string {
+  const read = `report ${clockText(scannedAt)}`
+  if (failure === null) return read
+  return short ? `${clockText(scannedAt)} · ${failure}` : `${read} · not updated (${failure})`
+}
+
 /** "3H 10M", "33M", "4D 7H": the two largest parts. */
 export function durationText(seconds: number | null): string {
   if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return '--'
@@ -405,6 +416,7 @@ export function recentRows(
   battery: Battery,
   live: readonly LivePoint[],
   now: number,
+  short = false,
 ): Row[] {
   const plugged = battery.isCharging || battery.acConnected
   // After the report, the live line knows better: it has seen the plug go in or out. It starts
@@ -413,9 +425,9 @@ export function recentRows(
   const tail = last === null ? live : [last, ...live.filter((p) => p.at > last.at)]
   return [
     ...(plugged ? onAcRow(report, tail, now) : []),
-    ...chargeRow(report, now),
-    ...(plugged ? [] : unpluggedRow(report, battery, tail, now)),
-    ...sleepRow(report),
+    ...chargeRow(report, now, short),
+    ...(plugged ? [] : unpluggedRow(report, battery, tail, now, short)),
+    ...sleepRow(report, short),
   ]
 }
 
@@ -424,12 +436,18 @@ function onAcRow(report: BatteryReportOk, tail: readonly LivePoint[], now: numbe
   return since === null ? [] : [{ key: 'onac', label: 'on ac since', value: whenText(since, now) }]
 }
 
-function chargeRow(report: BatteryReportOk, now: number): Row[] {
+/** Short, today is the clock alone: in a narrow card the day went before the percent did. */
+const shortWhen = (at: number, now: number, short: boolean): string => {
+  const text = whenText(at, now)
+  return short && text.startsWith('TODAY ') ? text.slice('TODAY '.length) : text
+}
+
+function chargeRow(report: BatteryReportOk, now: number, short: boolean): Row[] {
   const charge = lastCharge(report.usage, report.last)
   if (charge === null) return []
-  if (charge.kind === 'full')
-    return [{ key: 'full', label: 'last full', value: whenText(charge.at, now) }]
-  const value = `${whenText(charge.at, now)} · ${Math.round(charge.percent)}%`
+  const when = shortWhen(charge.at, now, short)
+  if (charge.kind === 'full') return [{ key: 'full', label: 'last full', value: when }]
+  const value = `${when} · ${Math.round(charge.percent)}%`
   return [{ key: 'full', label: 'last charge', value }]
 }
 
@@ -438,17 +456,19 @@ function unpluggedRow(
   battery: Battery,
   tail: readonly LivePoint[],
   now: number,
+  short: boolean,
 ): Row[] {
   const unplug = liveSwitch(tail, false) ?? lastUnplugged(report.usage, report.last)
   if (unplug === null) return []
   const drop =
     battery.percent === null ? null : Math.max(0, Math.round(unplug.percent - battery.percent))
   // `now` moves by ten minutes over weeks, and the live line may have seen the unplug since.
-  const value = `${durationText(Math.max(0, now - unplug.at) / 1000)}${drop === null ? '' : ` · −${drop}%`}`
+  const sep = short ? ' ' : ' · '
+  const value = `${durationText(Math.max(0, now - unplug.at) / 1000)}${drop === null ? '' : `${sep}−${drop}%`}`
   return [{ key: 'unplugged', label: 'unplugged', value }]
 }
 
-function sleepRow(report: BatteryReportOk): Row[] {
+function sleepRow(report: BatteryReportOk, short: boolean): Row[] {
   const sleep = lastSleep(report.usage)
   if (sleep === null) return []
   const day = WEEKDAYS[new Date(sleep.from).getDay()] ?? ''
@@ -456,7 +476,24 @@ function sleepRow(report: BatteryReportOk): Row[] {
     {
       key: 'sleep',
       label: 'last sleep',
-      value: `${durationText((sleep.to - sleep.from) / 1000)} · ${day}`,
+      value: `${durationText((sleep.to - sleep.from) / 1000)}${short ? ' ' : ' · '}${day}`,
     },
   ]
+}
+
+/**
+ * Where a trend's highest and lowest labels go (their tops), each beside its point: in the left
+ * column, apart from the month under the line. A flat line put them on each other (found in
+ * review: 88 % and 86 % under the 100 % line); the lowest goes under the highest, or is left out
+ * where the two cannot fit.
+ */
+export function trendLabelTops(
+  hiY: number,
+  loY: number,
+  fontPx: number,
+  height: number,
+): { hi: number; lo: number | null } {
+  const hi = Math.max(0, hiY - fontPx / 2)
+  const lo = Math.max(Math.min(loY - fontPx / 2, height - fontPx), hi + fontPx)
+  return { hi, lo: lo > height - fontPx ? null : lo }
 }

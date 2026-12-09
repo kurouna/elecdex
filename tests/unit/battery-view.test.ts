@@ -11,7 +11,9 @@ import {
   nowView,
   powerView,
   recentRows,
+  reportLabel,
   runtimeView,
+  trendLabelTops,
   trendStart,
   trends,
   whenText,
@@ -269,6 +271,15 @@ describe('recentRows', () => {
     ])
   })
 
+  it('short: the same rows in a narrow card, never cut', () => {
+    // Found in the fourth review: in a narrow card of 9 rem the drop and the day were cut.
+    expect(values(recentRows(report(), battery(), [], NOW, true))).toEqual([
+      ['last full', '12:40'],
+      ['unplugged', '3H 00M −28%'],
+      ['last sleep', '10H 00M TUE'],
+    ])
+  })
+
   it('takes the unplug the live line saw after the report, and the drop from the charge then', () => {
     const r = report({ last: { at: NOW - 10 * 60_000, percent: 80, ac: true } })
     const live: LivePoint[] = [
@@ -327,6 +338,10 @@ describe('recentRows', () => {
       label: 'last charge',
       value: 'TODAY 00:40 · 80%',
     })
+    // Short, the day goes before the percent does (found in the fourth review).
+    expect(recentRows(capped, battery({ percent: 70 }), [], NOW, true)[0]?.value).toBe(
+      '00:40 · 80%',
+    )
   })
 })
 
@@ -397,6 +412,39 @@ describe('chartSpan', () => {
     const long = chartSpan('7d', true, live(200), at(99.5))
     expect(long).toEqual({ from: at(0), to: at(99.5) })
     expect(chartSpan('7d', true, [], at(0))).toEqual({ from: at(-60), to: at(0) })
+  })
+})
+
+describe('reportLabel', () => {
+  const at = new Date(2026, 11, 9, 14, 3).getTime()
+
+  it('says when the report was read, and why it was not read again', () => {
+    expect(reportLabel(at, null, false)).toBe('report 14:03')
+    expect(reportLabel(at, 'timeout', false)).toBe('report 14:03 · not updated (timeout)')
+  })
+
+  it('short, keeps the reason: an ellipsis cut it in a narrow pane', () => {
+    // Found in the fourth review: the timeout just reported on macOS could not be read there.
+    expect(reportLabel(at, 'timeout', true)).toBe('14:03 · timeout')
+    expect(reportLabel(at, null, true)).toBe('report 14:03')
+  })
+})
+
+describe('trendLabelTops', () => {
+  it('keeps the highest and lowest labels apart when the line is flat', () => {
+    // Found in the fourth review: 88 % and 86 % under the 100 % line were drawn on each other.
+    const tops = trendLabelTops(20, 21, 10, 41.6)
+    expect(tops.hi).toBe(15)
+    expect(tops.lo).not.toBeNull()
+    expect((tops.lo ?? 0) - tops.hi).toBeGreaterThanOrEqual(10)
+  })
+
+  it('leaves the lowest out where two labels cannot fit', () => {
+    expect(trendLabelTops(8, 9, 10, 17).lo).toBeNull()
+  })
+
+  it('draws both where they are apart', () => {
+    expect(trendLabelTops(5, 30, 10, 60)).toEqual({ hi: 0, lo: 25 })
   })
 })
 

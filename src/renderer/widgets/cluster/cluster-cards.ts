@@ -295,6 +295,8 @@ function powerRows(r: CardReadings): CardRow[] {
  */
 function reportRows(r: CardReadings): CardRow[] {
   const report = r.report
+  // A report that failed says so: it had looked like one still being read (found in review).
+  if (report?.kind === 'failed') return [row('REPORT', `not read (${report.reason})`)]
   if (report?.kind !== 'ok') return []
   const health = healthOf(report.batteries)
   const cycles = report.batteries.map((b) => b.cycles).filter((c): c is number => c !== null)

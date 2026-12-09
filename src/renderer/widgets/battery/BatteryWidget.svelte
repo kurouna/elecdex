@@ -23,6 +23,7 @@ import {
   powerView,
   type Row,
   recentRows,
+  reportLabel as reportNote,
   runtimeView,
   trendStart,
   trends,
@@ -124,7 +125,8 @@ $effect(() => {
 })
 /** min: gauge, charge and chart only; narrow: stacked, cards two by two, short figures. */
 const shape = $derived(
-  width > 0 && (width < 18 * rem || height < 13 * rem)
+  // Below 20 rem two cards across cut even the short figures (found in review at 18.4 rem).
+  width > 0 && (width < 20 * rem || height < 13 * rem)
     ? 'small'
     : width > 0 && width < 44 * rem
       ? 'narrow'
@@ -188,8 +190,7 @@ const unavailable = $derived(report === null && failure !== null)
 const reportLabel = $derived.by(() => {
   if (liveOnly) return `since ${clockText(shownPoints[0]?.at ?? now)} · while open`
   if (report === null) return ''
-  const read = `report ${clockText(report.scannedAt)}`
-  return failure === null ? read : `${read} · not updated (${failure})`
+  return reportNote(report.scannedAt, failure, short)
 })
 const liveLegend = $derived(liveOnly || range === '24h')
 
@@ -238,7 +239,7 @@ const power = $derived(report === null || !windowsRecord ? null : powerView(repo
 const recent = $derived(
   report === null || battery === null || !windowsRecord
     ? []
-    : recentRows(report, battery, shownPoints, now),
+    : recentRows(report, battery, shownPoints, now, shortFigures),
 )
 const trendPoints = $derived(report === null || !windowsRecord ? null : trends(report))
 
@@ -430,7 +431,12 @@ const setRange = (next: ChargeRange) => widgetState.patch(paneId, { range: next 
               {#if withTrends || !short}
                 <div class="row">
                   <span>standby</span><span
-                    >{[power?.standby, power?.perHour].filter(Boolean).join(' · ') || '--'}</span
+                    >{(shortFigures
+                      ? [power?.perHour ?? power?.standby]
+                      : [power?.standby, power?.perHour]
+                    )
+                      .filter(Boolean)
+                      .join(' · ') || '--'}</span
                   >
                 </div>
               {/if}

@@ -200,18 +200,20 @@ test('the chart is not drawn again while the window is minimised', async () => {
   }
 })
 
-for (const [share, form] of [
-  [0.38, 'JUN 2026 · 4/MO'],
-  [0.62, 'JUN 2026 · 4 CYC/MO'],
+// The narrowest narrow pane, the narrowest wide ones, and a wide one with room.
+for (const [share, shape, form] of [
+  [0.177, 'narrow', 'JUN 2026 · 4/MO'],
+  [0.38, 'wide', 'JUN 2026 · 4/MO'],
+  [0.62, 'wide', 'JUN 2026 · 4 CYC/MO'],
 ] as const) {
-  test(`the cards write every figure whole in a wide pane ${share * 100}% across`, async () => {
+  test(`the cards write every figure whole in a ${shape} pane ${share * 100}% across`, async () => {
     // Found in review: in the narrowest wide panes (45 rem across here, the README's shot) IN
     // USE and the capacity were cut ("SINCE JUN 2026 · 4 CYC...").
     const { app, page, close } = await launch(undefined, { layout: layout([share, 1 - share]) })
     try {
       await exactDesignSize(app, page)
       const battery = page.getByTestId('battery')
-      await expect(battery).toHaveAttribute('data-shape', 'wide', { timeout: 20_000 })
+      await expect(battery).toHaveAttribute('data-shape', shape, { timeout: 20_000 })
       const since = page.getByTestId('battery-health').locator('[data-row=since]')
       await expect(since).toContainText(form, { timeout: 20_000 })
       expect(await cutValues(page)).toEqual([])

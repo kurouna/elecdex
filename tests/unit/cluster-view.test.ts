@@ -414,9 +414,21 @@ describe('cards', () => {
     }
     const labels = (report: CardReadings['report']) =>
       cardRows('power', cardReadings({ battery, now, report }), time).map((row) => row.label)
-    // Before the report is read, and where it failed: the live rows only.
+    // Before the report is read: the live rows only. Where it failed, it says so (found in the
+    // fourth review: a failure looked like a report still being read, for ever).
     expect(labels(null)).toEqual(['STATE', 'LEFT', 'FROM'])
-    expect(labels({ kind: 'failed', reason: 'timeout' })).toEqual(['STATE', 'LEFT', 'FROM'])
+    expect(labels({ kind: 'failed', reason: 'timeout' })).toEqual([
+      'STATE',
+      'LEFT',
+      'REPORT',
+      'FROM',
+    ])
+    const failed = cardRows(
+      'power',
+      cardReadings({ battery, now, report: { kind: 'failed', reason: 'timeout' } }),
+      time,
+    )
+    expect(failed.find((row) => row.label === 'REPORT')?.value).toBe('not read (timeout)')
     const report = stubReport('1', now)
     expect(labels(report)).toEqual([
       'STATE',
