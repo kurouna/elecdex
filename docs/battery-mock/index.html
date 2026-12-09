@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BATTERY mock</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Saira+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*
+ * A mock of the BATTERY pane, standalone: no elecdex code, made-up data in the
+ * shape of a real `powercfg /batteryreport /xml` (docs/battery.md §3.1): usage as
+ * intervals with the charge at their start, few vertices, AC charging drawn end to
+ * end, a long Suspend, History weekly then daily.
+ * Colours follow tokens.css (primitive -> semantic) so the themes can be switched.
+ */
+:root {
+  --accent-h: 183; --accent-s: 22%; --accent-l: 74%;
+  --surface-1: #05080d; --surface-2: #0b1118; --grid: #262828;
+  --hue-danger: 0; --hue-warn: 45; --hue-ok: 130; --hue-info: 212;
+  --status-l: 60%;
+  --accent: hsl(var(--accent-h) var(--accent-s) var(--accent-l));
+  --accent-strong: hsl(var(--accent-h) var(--accent-s) calc(var(--accent-l) + 12%));
+  --accent-dim: hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 0.45);
+  --accent-faint: hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 0.12);
+  --text: var(--accent);
+  --text-muted: hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 0.55);
+  --panel-rule: hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 0.3);
+  --panel-border: hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 0.5);
+  --danger: hsl(var(--hue-danger) 80% var(--status-l));
+  --ok: hsl(var(--hue-ok) 60% calc(var(--status-l) - 8%));
+  --font-display: "Chakra Petch", system-ui, sans-serif;
+  --font-ui: "Saira Condensed", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --step--2: 0.625rem; --step--1: 0.75rem; --step-0: 0.875rem; --step-1: 1.125rem; --step-2: 1.5rem; --step-3: 2rem;
+  --tracking-wide: 0.12em;
+}
+:root[data-theme="green"] { --accent-h: 120; --accent-s: 100%; --accent-l: 45%; --surface-1: #000; --surface-2: #031003; --grid: #0d1f0d; }
+:root[data-theme="black"] { --accent-h: 0; --accent-s: 0%; --accent-l: 86%; --surface-1: #000; --surface-2: #0d0d0d; --grid: #141414; }
+:root[data-theme="business"] {
+  --accent-h: 214; --accent-s: 55%; --accent-l: 34%; --surface-1: #f4f6f9; --surface-2: #ffffff; --grid: #e2e6ec;
+  --status-l: 42%; color-scheme: light;
+}
+html { font-size: clamp(14px, 1.48vh, 22px); }
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; color: var(--text); font-family: var(--font-ui);
+  background-color: var(--surface-1);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 2.2rem 2.2rem;
+  padding: 1rem;
+}
+button { font: inherit; color: inherit; }
+
+/* ---------- mock controls (not part of the pane) ---------- */
+.mockbar {
+  display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; align-items: center;
+  font-size: var(--step--1); letter-spacing: var(--tracking-wide); text-transform: uppercase;
+  margin-bottom: 0.8rem; color: var(--text-muted);
+}
+.mockbar .grp { display: flex; gap: 0.25rem; align-items: center; }
+.mockbar .grp > span { margin-right: 0.3rem; }
+.mockbar button {
+  background: transparent; border: 1px solid var(--panel-rule); padding: 0.1rem 0.5rem; cursor: pointer;
+  font-family: var(--font-ui); font-size: var(--step--1); letter-spacing: var(--tracking-wide);
+}
+.mockbar button[aria-pressed="true"] { background: var(--accent); color: var(--surface-1); border-color: var(--accent); }
+.note { font-size: var(--step--1); color: var(--text-muted); margin: 0.8rem 0 0; max-width: 70rem; line-height: 1.6; }
+.note a { color: inherit; }
+
+/* ---------- the pane ---------- */
+.pane {
+  position: relative; display: flex; flex-direction: column; min-width: 0;
+  height: 32rem; width: 64rem; max-width: 100%;
+  border-top: 1px solid var(--panel-rule);
+}
+.pane.narrow { width: 26rem; height: 40rem; }
+.pane.small { width: 15rem; height: 10rem; }
+.pane::before, .pane::after { content: ""; position: absolute; top: -1px; width: 1px; height: 0.4rem; background: var(--panel-rule); }
+.pane::before { left: 0; } .pane::after { right: 0; }
+.hud { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: 0.15rem 0.4rem 0.2rem; white-space: nowrap; min-width: 0; }
+.hud .title { font-family: var(--font-display); font-size: var(--step-1); letter-spacing: 0.04em; }
+.hud .sub { font-size: var(--step--2); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; }
+
+.body { flex: 1; min-height: 0; display: grid; gap: 0.5rem 0.9rem; padding: 0.3rem 0.4rem 0.4rem;
+  grid-template-columns: 10rem 1fr; grid-template-rows: 1fr auto; }
+.narrow .body { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
+.small .body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; gap: 0.2rem; }
+
+.label { font-size: var(--step--2); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--text-muted); }
+.num { font-family: var(--font-display); font-variant-numeric: tabular-nums; line-height: 1; }
+.mono { font-family: var(--font-mono); font-size: var(--step--1); }
+
+/* NOW */
+.now { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
+.narrow .now, .small .now { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.9rem; }
+.gaugebig { width: 7rem; height: 3rem; }
+.narrow .gaugebig, .small .gaugebig { width: 3.6rem; height: 1.6rem; }
+.gaugebig svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.pct { font-size: var(--step-3); }
+.narrow .pct, .small .pct { font-size: var(--step-2); }
+.state { font-size: var(--step-0); letter-spacing: var(--tracking-wide); text-transform: uppercase; }
+.state.low { color: var(--danger); }
+.left { font-family: var(--font-mono); font-size: var(--step--1); }
+.small .left { display: none; }
+
+/* CHARGE */
+.charge { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.charge .head { display: flex; align-items: center; gap: 0.6rem; }
+.charge .head .spacer { flex: 1; }
+.small .charge .head { display: none; }
+.btn {
+  background: transparent; border: 1px solid var(--panel-rule); padding: 0.02rem 0.45rem; cursor: pointer;
+  font-family: var(--font-ui); font-size: var(--step--2); letter-spacing: var(--tracking-wide); text-transform: uppercase;
+}
+.btn:hover { border-color: var(--accent); }
+.btn[aria-pressed="true"] { background: var(--accent); color: var(--surface-1); border-color: var(--accent); }
+.chartbox { position: relative; flex: 1; min-height: 5rem; margin-top: 0.25rem; }
+.small .chartbox { min-height: 3rem; margin: 0; }
+.chartbox canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.legend { display: flex; gap: 1rem; font-size: var(--step--2); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); margin-top: 0.15rem; flex-wrap: wrap; }
+.small .legend { display: none; }
+.legend i { display: inline-block; width: 1rem; margin-right: 0.3rem; vertical-align: 0.2rem; }
+.legend .ac i { height: 0.28rem; background: var(--accent); vertical-align: 0.12rem; }
+.legend .act i { border-top: 1.5px solid var(--accent); }
+.legend .sb i { border-top: 1.5px dashed var(--accent-dim); }
+.legend .sus i { border-top: 1.5px dotted var(--accent-dim); }
+.legend .live i { border-top: 2.5px solid var(--accent-strong); }
+.overlay { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--step--1); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--text-muted); text-align: center; pointer-events: none; line-height: 1.6; }
+.overlay b { color: var(--text); font-weight: 500; }
+.tip { position: absolute; pointer-events: none; font-family: var(--font-mono); font-size: var(--step--2);
+  background: var(--surface-2); border: 1px solid var(--panel-border); padding: 0.15rem 0.35rem; white-space: nowrap; display: none; }
+.cursor { position: absolute; top: 0; bottom: 1.2rem; width: 1px; background: var(--accent-dim); display: none; pointer-events: none; }
+
+/* the four cards */
+.lower { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.9rem; border-top: 1px solid var(--panel-rule); padding-top: 0.4rem; }
+.narrow .lower { grid-template-columns: 1fr 1fr; gap: 0.6rem 0.8rem; }
+.small .lower { display: none; }
+.card { display: flex; flex-direction: column; gap: 0.12rem; min-width: 0; }
+.card .big { font-size: var(--step-2); }
+.card .big small { font-family: var(--font-ui); font-size: var(--step--2); letter-spacing: var(--tracking-wide); color: var(--text-muted); margin-left: 0.25rem; }
+.row { display: flex; justify-content: space-between; gap: 0.5rem; font-size: var(--step--1); white-space: nowrap; }
+.row span:first-child { color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; font-size: var(--step--2); align-self: center; }
+.row span:last-child { font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; }
+.row .was { color: var(--text-muted); }
+.mini { position: relative; height: 2.6rem; margin-top: 0.15rem; }
+.narrow .mini { height: 2rem; }
+.mini canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wearbar { position: relative; height: 0.4rem; margin: 0.1rem 0 0.15rem; border-right: 1px solid var(--panel-border); }
+.wearbar::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--accent-dim); }
+.wearbar span { position: absolute; left: 0; top: 25%; height: 50%; background: var(--accent); }
+
+.center { grid-column: 1 / -1; grid-row: 1 / -1; display: grid; place-items: center; text-align: center; }
+.center .num { font-size: var(--step-2); letter-spacing: 0.1em; }
+</style>
+</head>
+<body>
+<div class="mockbar">
+  <div class="grp" data-k="theme"><span>theme</span>
+    <button data-v="tron" aria-pressed="true">tron</button><button data-v="green">green</button><button data-v="black">black</button><button data-v="business">business light</button>
+  </div>
+  <div class="grp" data-k="width"><span>size</span>
+    <button data-v="wide" aria-pressed="true">wide</button><button data-v="narrow">narrow</button><button data-v="small">min size</button>
+  </div>
+  <div class="grp" data-k="platform"><span>system</span>
+    <button data-v="win" aria-pressed="true">windows</button><button data-v="loading">loading</button><button data-v="failed">report failed</button><button data-v="linux">linux / macos</button><button data-v="relative">relative capacity</button><button data-v="none">no battery</button>
+  </div>
+  <div class="grp" data-k="state"><span>now</span>
+    <button data-v="dc" aria-pressed="true">on battery</button><button data-v="chg">charging</button><button data-v="full">full on ac</button><button data-v="low">low</button>
+  </div>
+</div>
+
+<section class="pane" id="pane">
+  <div class="hud"><span class="title">BATTERY</span><span class="sub" id="sub"></span></div>
+  <div class="body" id="body"></div>
+</section>
+
+<p class="note">
+  モック。データは作り物だが、形は実際のレポートに合わせてある: 区間は少なく（充電は始まりと終わりを結ぶ直線）、
+  Suspend（電源オフ・休止）は細い点線、スタンバイは破線、線の下の帯は AC、右端の太い線は 30 秒ごとの
+  <code>power.battery</code> で描き足した「生の尾」。ホバーはカーソル時刻の補間値（~）。NOW の切り替えは NOW と尾と RECENT だけを変える。
+  linux / macos はペインを開いてからの点だけで、横軸はその長さに合わせる。設計は <a href="../battery.md">battery.md</a>。
+</p>
+
+<script>
+const S = { theme: 'tron', width: 'wide', platform: 'win', state: 'dc', range: '7d' }
+// #width=narrow&platform=linux opens the mock in that state (for screenshots).
+for (const [k, v] of new URLSearchParams(location.hash.slice(1))) if (k in S) S[k] = v
+addEventListener('DOMContentLoaded', () => document.querySelectorAll('.mockbar .grp').forEach((grp) =>
+  grp.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === S[grp.dataset.k])))))
+const MIN = 60e3, H = 3600e3, D = 24 * H
+// "Now" fixed so the mock is the same every time: Wed 2026-12-09 15:40 local; the report was read at 15:30.
+const NOW = new Date(2026, 11, 9, 15, 40).getTime()
+const SCAN = NOW - 10 * MIN
+const DESIGN = 42772, FULL = 36947
+
+// ---- made-up data, deterministic ----
+let seed = 11
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+const clamp = (v) => Math.max(2, Math.min(100, v))
+
+/**
+ * Usage intervals in the report's shape: each starts at `at` with `percent`, lasts
+ * until the next one. Workdays: standby overnight, a morning on battery, charging
+ * at lunch, AC in the afternoon, an evening on battery, charging overnight. One
+ * long Suspend over a weekend.
+ */
+function makeUsage() {
+  seed = 11
+  const out = []
+  let t = NOW - 14 * D, p = 71
+  const add = (hours, state, ac, to) => { out.push({ at: t, percent: clamp(p), state, ac }); t += hours * H; p = clamp(to) }
+  const start = new Date(t); start.setHours(0, 0, 0, 0)
+  // align to the next midnight with a standby stretch
+  add((start.getTime() + D - t) / H, 'standby', true, 100)
+  while (t < SCAN - D) {
+    const dow = new Date(t).getDay()
+    if (dow === 6 && t > NOW - 7 * D && !out.some((u) => u.state === 'suspend')) {
+      add(1.5, 'active', false, p - 12)
+      add(41, 'suspend', false, p - 15) // Sat 01:30 -> Sun 18:30, powered off
+      const midnight = new Date(t); midnight.setHours(24, 0, 0, 0)
+      add((midnight.getTime() - t) / H, 'active', true, 100)
+      continue
+    }
+    if (dow === 0 || dow === 6) {
+      add(10, 'standby', false, p - 8 - rnd() * 3)
+      add(2.5, 'active', false, p - 25 - rnd() * 10)
+      add(11.5, 'active', true, 100)
+      continue
+    }
+    add(8.5, 'standby', rnd() < 0.5, p - 7 - rnd() * 3)
+    add(3.5, 'active', false, p - 38 - rnd() * 14)
+    add(6, 'active', true, 100) // lunch to evening on AC: one long interval, charged end to end
+    add(3, 'active', false, p - 25 - rnd() * 12)
+    add(3, 'standby', true, 100)
+  }
+  // Today: overnight standby, on AC through the morning, unplugged at 13:00 at 100 %.
+  const today13 = new Date(NOW); today13.setHours(13, 0, 0, 0)
+  add((new Date(NOW).setHours(8, 30, 0, 0) - t) / H, 'standby', false, p - 6)
+  add((today13.getTime() - t) / H, 'active', true, 100)
+  add((SCAN - t) / H, 'active', false, 74)
+  return out
+}
+/** History: weekly from April, daily for the last ten days; today has no row. */
+function makePeriods() {
+  const out = []
+  const start = new Date(2026, 3, 9).getTime()
+  let t = start, i = 0
+  const lastMidnight = new Date(NOW); lastMidnight.setHours(0, 0, 0, 0)
+  while (t < lastMidnight.getTime()) {
+    const step = lastMidnight.getTime() - t > 10 * D ? 7 * D : D
+    const end = Math.min(t + step, lastMidnight.getTime())
+    const frac = (end - start) / (NOW - start)
+    const full = Math.round(DESIGN - (DESIGN - FULL) * Math.pow(frac, 1.2) + (rnd() - 0.45) * 260)
+    const watts = 8.2 + rnd() * 6.5 + (frac > 0.7 ? 1 : 0)
+    const used = rnd() > 0.15
+    out.push({ end, full, cycles: 5 + Math.round(40 * frac), watts: used ? watts : null, standbyMw: used ? 300 + rnd() * 120 : null,
+      activeRuntime: full / 1000 / 9.7 * H, standbyRuntime: full / 0.356 * H })
+    t = end; i++
+  }
+  out[out.length - 1].full = FULL
+  return out
+}
+const USAGE = makeUsage(), PERIODS = makePeriods()
+const SINCE = new Date(2026, 3, 9).getTime()
+
+// ---- helpers ----
+const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim()
+/** Canvas text follows the root font size, as StreamChart's labelSize does. */
+const px = (rem) => parseFloat(getComputedStyle(document.documentElement).fontSize) * rem
+const fmtHM = (ms) => { const m = Math.round(ms / MIN); return `${Math.floor(m / 60)}H ${String(m % 60).padStart(2, '0')}M` }
+const fmtDH = (ms) => { const h = Math.round(ms / H); return `${Math.floor(h / 24)}D ${h % 24}H` }
+const hhmm = (t) => new Date(t).toTimeString().slice(0, 5)
+const DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
+const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
+const nf = new Intl.NumberFormat('en-US')
+function fit(canvas) {
+  const r = canvas.getBoundingClientRect(), dpr = devicePixelRatio || 1
+  canvas.width = Math.max(1, Math.round(r.width * dpr)); canvas.height = Math.max(1, Math.round(r.height * dpr))
+  const g = canvas.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0)
+  return { g, w: r.width, h: r.height }
+}
+
+function nowState() {
+  const st = S.state
+  const pct = st === 'chg' ? 58 : st === 'full' ? 100 : st === 'low' ? 14 : 72
+  return {
+    pct, low: st === 'low', plugged: st === 'chg' || st === 'full', charging: st === 'chg',
+    word: st === 'chg' ? 'CHARGING' : st === 'full' ? 'ON AC' : st === 'low' ? 'LOW' : 'DISCHARGING',
+    left: st === 'dc' ? 3 * H + 10 * MIN : st === 'low' ? 33 * MIN : null,
+  }
+}
+/** The live tail: power.battery every 30 s from the report's end point to now. */
+function tail(n) {
+  const from = S.state === 'dc' ? 74 : S.state === 'chg' ? n.pct - 4 : S.state === 'full' ? 100 : n.pct + 3
+  const out = []
+  for (let t = SCAN; t <= NOW; t += 30e3) out.push({ at: t, percent: from + ((n.pct - from) * (t - SCAN)) / (NOW - SCAN), ac: n.plugged })
+  return out
+}
+/** Linux / macOS: only what this page has read since the pane opened at 12:58. */
+function session(n) {
+  const out = []; const t0 = NOW - (2 * H + 42 * MIN)
+  for (let t = t0; t <= NOW; t += 30e3) out.push({ at: t, percent: 88 + ((n.pct - 88) * (t - t0)) / (NOW - t0) + Math.sin(t / 7e5) * 0.6, ac: false })
+  out[out.length - 1].percent = n.pct
+  return out
+}
+
+function gaugeSvg(n) {
+  const fill = n.low ? css('--danger') : css('--ok')
+  return `<svg viewBox="${n.plugged ? '-9 0 35 12' : '0 0 26 12'}" aria-hidden="true">
+    ${n.plugged ? `<path d="M-3.4 0.4-8.6 6.9h3.5l-1.3 4.7 5.3-6.6h-3.5z" fill="${css('--text')}"/>` : ''}
+    <rect x="0.5" y="0.5" width="22" height="11" rx="1.5" fill="none" stroke="${css('--text')}" stroke-width="0.8"/>
+    <rect x="23.2" y="3.5" width="2.3" height="5" rx="0.6" fill="${css('--text')}"/>
+    <rect x="2" y="2" height="8" width="${(19 * n.pct) / 100}" rx="0.6" fill="${fill}"/></svg>`
+}
+
+/** RECENT, derived from the intervals and the tail (docs/battery.md §4.1). */
+function recent(n) {
+  if (n.plugged) {
+    return [['on ac since', n.charging ? '15:12' : 'TODAY 08:30'], ['last full', n.charging ? 'TODAY 13:00' : 'NOW'], ['last sleep', '41H 00M · SAT']]
+  }
+  const unplug = new Date(NOW); unplug.setHours(n.low ? 8 : 13, n.low ? 40 : 0, 0, 0)
+  return [['last full', `TODAY ${hhmm(unplug)}`], ['unplugged', `${fmtHM(NOW - unplug)} · −${100 - n.pct}%`], ['last sleep', '41H 00M · SAT']]
+}
+
+// ---- render ----
+function render() {
+  document.documentElement.dataset.theme = S.theme === 'tron' ? '' : S.theme
+  const pane = document.getElementById('pane')
+  pane.classList.toggle('narrow', S.width === 'narrow'); pane.classList.toggle('small', S.width === 'small')
+  const body = document.getElementById('body'), sub = document.getElementById('sub')
+  if (S.platform === 'none') {
+    sub.textContent = 'ON AC POWER'
+    body.innerHTML = `<div class="center"><div><div class="num">NO BATTERY</div><div class="label" style="margin-top:.4rem">on ac power</div></div></div>`
+    return
+  }
+  const linux = S.platform === 'linux', relative = S.platform === 'relative'
+  const winHistory = !linux
+  const n = nowState()
+  sub.textContent = [`${n.pct}%`, n.word === 'DISCHARGING' ? 'ON BATTERY' : n.word, n.left ? `${fmtHM(n.left)} LEFT` : null].filter(Boolean).join(' · ')
+  const range = linux ? 'since' : S.range // the state keeps 7d; only the view falls back
+  const health = FULL / DESIGN
+  const cap = relative ? '' : linux ? '36,947 / 42,772 mWh' : `${nf.format(FULL)} / ${nf.format(DESIGN)} mWh`
+  const p = PERIODS.filter((x) => x.watts !== null)
+  const recentAvgW = p.slice(-14).reduce((a, x) => a + x.watts, 0) / Math.min(14, p.length)
+  const recentMw = p.slice(-14).reduce((a, x) => a + x.standbyMw, 0) / Math.min(14, p.length)
+  const months = (NOW - SINCE) / (30.4 * D)
+
+  const cards = [`
+      <div class="card">
+        <span class="label">health</span>
+        <span class="num big">${Math.round(health * 100)}%<small>of design</small></span>
+        <div class="wearbar"><span style="width:${health * 100}%"></span></div>
+        ${cap ? `<div class="row"><span>capacity</span><span>${cap}</span></div>` : ''}
+        <div class="row"><span>cycles</span><span>45</span></div>
+        ${winHistory ? `<div class="row"><span>in use</span><span>SINCE APR 2026 · ${Math.round(40 / months)}/MO</span></div>` : ''}
+        <div class="row"><span>cell</span><span>HP · LI-ION</span></div>
+        ${winHistory ? '<div class="mini"><canvas id="wear"></canvas></div>' : ''}
+      </div>`]
+  if (winHistory) cards.push(`
+      <div class="card">
+        <span class="label">runtime on full charge</span>
+        <span class="num big">3H 47M<small>new 4H 23M</small></span>
+        <div class="row"><span>standby</span><span>4D 7H <span class="was">/ 5D 0H</span></span></div>
+        <div class="mini"><canvas id="runtime"></canvas></div>
+      </div>`, `
+      <div class="card">
+        <span class="label">power on battery · 14d</span>
+        <span class="num big">${relative ? '--' : recentAvgW.toFixed(1)}<small>w avg</small></span>
+        <div class="row"><span>standby</span><span>${relative ? '' : `${Math.round(recentMw)} mW · `}${(recentMw / FULL * 100).toFixed(1)}%/H</span></div>
+        <div class="mini"><canvas id="watts"></canvas></div>
+      </div>`, `
+      <div class="card">
+        <span class="label">recent</span>
+        ${recent(n).map(([k, v]) => `<div class="row"><span>${k}</span><span>${v}</span></div>`).join('')}
+      </div>`)
+
+  const overlay = S.platform === 'loading' ? '<div class="overlay">reading battery report…</div>'
+    : S.platform === 'failed' ? '<div class="overlay"><span><b>history unavailable</b><br>powercfg: timeout · next read 15:50</span></div>' : ''
+
+  body.innerHTML = `
+    <div class="now">
+      <div class="gaugebig">${gaugeSvg(n)}</div>
+      <div class="num pct">${n.pct}<span class="label"> %</span></div>
+      <div class="state ${n.low ? 'low' : ''}">${n.word}</div>
+      <div class="left">${n.left ? `${fmtHM(n.left)} LEFT` : ''}</div>
+    </div>
+    <div class="charge">
+      <div class="head"><span class="label">charge</span>
+        <span class="label">${linux ? 'since 12:58 · while open' : S.platform === 'loading' ? '' : 'report 15:30'}</span><span class="spacer"></span>
+        ${linux ? '' : ['24h', '7d', '14d'].map((r) => `<button class="btn" data-range="${r}" aria-pressed="${S.range === r}">${r}</button>`).join('')}</div>
+      <div class="chartbox" id="chartbox"><canvas id="chart"></canvas><div class="cursor" id="cursor"></div><div class="tip" id="tip"></div>${overlay}</div>
+      <div class="legend">${linux ? '<span class="live"><i></i>read while open</span>'
+        : '<span class="act"><i></i>active</span><span class="sb"><i></i>standby</span><span class="sus"><i></i>off / hibernate</span><span class="ac"><i></i>on ac</span><span class="live"><i></i>live</span>'}</div>
+    </div>
+    <div class="lower">${S.platform === 'loading' ? '<div class="label">…</div>' : cards.join('')}</div>`
+  body.querySelectorAll('[data-range]').forEach((b) => b.addEventListener('click', () => { S.range = b.dataset.range; render() }))
+  drawCharge(n, range, linux)
+  if (winHistory && S.platform !== 'loading') {
+    trend('wear', PERIODS.map((x) => ({ at: x.end, v: (x.full / DESIGN) * 100 })), { ref: 100, refLabel: 'DESIGN', unit: '%' })
+    trend('runtime', PERIODS.map((x) => ({ at: x.end, v: x.activeRuntime / H })), { unit: 'h' })
+    trend('watts', PERIODS.filter((x) => x.watts !== null).map((x) => ({ at: x.end, v: x.watts })), { unit: 'w' })
+  }
+}
+
+function drawCharge(n, range, linux) {
+  const c = document.getElementById('chart'); const { g, w, h } = fit(c)
+  const live = linux ? session(n) : tail(n)
+  const span = range === 'since' ? Math.max(H, NOW - live[0].at) : range === '24h' ? D : range === '7d' ? 7 * D : 14 * D
+  const t0 = NOW - span, fs = px(0.62), padL = fs * 2.4, padB = fs * 1.9, padT = 4, lane = Math.round(fs * 0.45)
+  const X = (t) => padL + ((t - t0) / span) * (w - padL - 4)
+  const Y = (p) => padT + (1 - p / 100) * (h - padT - padB - lane - 2)
+  const accent = css('--accent'), dim = css('--accent-dim'), faint = css('--accent-faint'), muted = css('--text-muted')
+  g.font = `${fs}px ${css('--font-mono')}`; g.fillStyle = muted; g.textBaseline = 'middle'
+  for (const p of [0, 50, 100]) { g.strokeStyle = faint; g.beginPath(); g.moveTo(padL, Y(p)); g.lineTo(w, Y(p)); g.stroke(); g.fillText(String(p), 0, Y(p)) }
+  g.strokeStyle = css('--danger'); g.globalAlpha = 0.7; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(padL, Y(20)); g.lineTo(w, Y(20)); g.stroke(); g.setLineDash([]); g.globalAlpha = 1
+  // time axis: days for 7d and 14d, hours otherwise
+  g.textBaseline = 'alphabetic'; g.textAlign = 'center'
+  const ticks = []
+  if (span > 2 * D) {
+    for (let i = 0; i <= 14; i++) { const d = new Date(NOW - i * D); d.setHours(0, 0, 0, 0); if (d.getTime() >= t0) ticks.push({ at: d.getTime(), mid: d.getTime() + D / 2, text: span > 8 * D ? DOW[d.getDay()].slice(0, 2) : DOW[d.getDay()] }) }
+  } else {
+    const step = span > 6 * H ? 6 * H : H
+    for (let t = Math.ceil(t0 / step) * step; t <= NOW; t += step) ticks.push({ at: t, mid: t, text: hhmm(t) })
+  }
+  for (const k of ticks) {
+    g.strokeStyle = faint; g.beginPath(); g.moveTo(X(k.at), padT); g.lineTo(X(k.at), Y(0)); g.stroke()
+    if (X(k.mid) < w - fs * 3 && X(k.mid) > padL + fs) g.fillText(k.text, X(k.mid), h - 1)
+  }
+  g.textAlign = 'right'; g.fillText('NOW', w - 2, h - 1); g.textAlign = 'left'
+
+  if (S.platform === 'loading' || S.platform === 'failed') {
+    if (S.platform === 'failed' || S.platform === 'loading') line(g, X, Y, live, css('--accent-strong'), 2.2)
+    return
+  }
+  const ivs = linux ? [] : USAGE.map((u, i) => ({ ...u, to: (USAGE[i + 1] ?? { at: SCAN }).at, end: (USAGE[i + 1] ?? { percent: 74 }).percent }))
+  // fill under the recorded line, then the line by state
+  g.globalAlpha = 0.08; g.fillStyle = accent; g.beginPath(); g.moveTo(X(Math.max(t0, ivs[0]?.at ?? t0)), Y(0))
+  for (const iv of ivs) if (iv.to >= t0) { g.lineTo(X(Math.max(iv.at, t0)), Y(at(iv, Math.max(iv.at, t0)))); g.lineTo(X(iv.to), Y(iv.end)) }
+  if (ivs.length) { g.lineTo(X(SCAN), Y(0)); g.fill() }
+  g.globalAlpha = 1
+  for (const iv of ivs) {
+    if (iv.to < t0) continue
+    const style = iv.state === 'suspend' ? { c: dim, wd: 1.2, dash: [1, 3] } : iv.state === 'standby' ? { c: dim, wd: 1.2, dash: [4, 3] } : { c: accent, wd: 1.6, dash: [] }
+    g.strokeStyle = style.c; g.lineWidth = style.wd; g.setLineDash(style.dash)
+    g.beginPath(); g.moveTo(X(Math.max(iv.at, t0)), Y(at(iv, Math.max(iv.at, t0)))); g.lineTo(X(iv.to), Y(iv.end)); g.stroke()
+  }
+  g.setLineDash([]); g.lineWidth = 1
+  // the power lane: AC filled, standby as a row of dots
+  const ly = Y(0) + 2
+  for (const iv of ivs) {
+    if (iv.to < t0) continue
+    const x0 = X(Math.max(iv.at, t0)), x1 = X(iv.to)
+    if (iv.ac) { g.fillStyle = accent; g.fillRect(x0, ly, Math.max(1, x1 - x0), lane) }
+    else if (iv.state === 'standby') { g.fillStyle = dim; for (let x = x0; x < x1; x += 4) g.fillRect(x, ly + lane / 2 - 1, 2, 2) }
+  }
+  if (!linux) { g.fillStyle = accent; if (n.plugged) g.fillRect(X(SCAN), ly, X(NOW) - X(SCAN), lane) }
+  line(g, X, Y, live, css('--accent-strong'), 2.2)
+
+  // hover: the interpolated value at the cursor's time, with its state
+  const box = document.getElementById('chartbox'), tip = document.getElementById('tip'), cur = document.getElementById('cursor')
+  box.onmousemove = (e) => {
+    const r = box.getBoundingClientRect(), x = e.clientX - r.left
+    const t = t0 + ((x - padL) / (w - padL - 4)) * span
+    if (x < padL || t > NOW) { tip.style.display = cur.style.display = 'none'; return }
+    let text
+    if (t >= (live[0]?.at ?? NOW)) {
+      const pt = live.reduce((a, b) => (Math.abs(b.at - t) < Math.abs(a.at - t) ? b : a))
+      text = `${DOW[new Date(t).getDay()]} ${hhmm(t)}  ${Math.round(pt.percent)}%  ${pt.ac ? 'AC' : 'BATTERY'} · LIVE`
+    } else {
+      const iv = ivs.find((v) => v.at <= t && t < v.to)
+      if (!iv) { tip.style.display = cur.style.display = 'none'; return }
+      const st = iv.state === 'suspend' ? 'OFF' : iv.state === 'standby' ? 'STANDBY' : iv.ac ? 'AC' : 'BATTERY'
+      text = `${DOW[new Date(t).getDay()]} ${hhmm(t)}  ~${Math.round(at(iv, t))}%  ${st}`
+    }
+    cur.style.display = 'block'; cur.style.left = `${x}px`
+    tip.style.display = 'block'; tip.textContent = text
+    tip.style.left = `${Math.min(x + 8, r.width - tip.offsetWidth)}px`; tip.style.top = '0'
+  }
+  box.onmouseleave = () => { tip.style.display = cur.style.display = 'none' }
+}
+const at = (iv, t) => iv.percent + ((iv.end - iv.percent) * (t - iv.at)) / (iv.to - iv.at)
+function line(g, X, Y, pts, color, width) {
+  g.strokeStyle = color; g.lineWidth = width; g.beginPath()
+  pts.forEach((p, i) => (i ? g.lineTo(X(p.at), Y(p.percent)) : g.moveTo(X(p.at), Y(p.percent)))); g.stroke(); g.lineWidth = 1
+  const last = pts[pts.length - 1]; g.fillStyle = color; g.beginPath(); g.arc(X(last.at), Y(last.percent), 2.5, 0, 7); g.fill()
+}
+/** A small trend line over the History periods; the y range follows the values. */
+function trend(id, pts, { ref, refLabel, unit }) {
+  const el = document.getElementById(id); if (!el || pts.length < 2) return
+  const { g, w, h } = fit(el), fs = px(0.55)
+  const vs = pts.map((p) => p.v).concat(ref ?? []), lo = Math.min(...vs), hi = Math.max(...vs), pad = (hi - lo) * 0.12 || 1
+  const t0 = pts[0].at, t1 = pts[pts.length - 1].at
+  const X = (t) => 1 + ((t - t0) / (t1 - t0)) * (w - 2), Y = (v) => 2 + (1 - (v - lo + pad) / (hi - lo + 2 * pad)) * (h - fs - 4)
+  g.font = `${fs}px ${css('--font-mono')}`
+  if (ref !== undefined) { g.strokeStyle = css('--accent-faint'); g.setLineDash([3, 3]); g.beginPath(); g.moveTo(0, Y(ref)); g.lineTo(w, Y(ref)); g.stroke(); g.setLineDash([]) }
+  g.strokeStyle = css('--accent'); g.lineWidth = 1.4; g.beginPath()
+  pts.forEach((p, i) => (i ? g.lineTo(X(p.at), Y(p.v)) : g.moveTo(X(p.at), Y(p.v)))); g.stroke(); g.lineWidth = 1
+  g.fillStyle = css('--text-muted'); g.textBaseline = 'alphabetic'
+  g.fillText(MON[new Date(t0).getMonth()], 1, h - 1); g.textAlign = 'right'; g.fillText(MON[new Date(t1).getMonth()], w - 1, h - 1)
+  if (refLabel) { g.textBaseline = 'top'; g.fillText(refLabel, w - 1, Y(ref) + 2) }
+  g.textAlign = 'left'
+}
+
+document.querySelectorAll('.mockbar .grp').forEach((grp) => grp.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return
+  S[grp.dataset.k] = b.dataset.v
+  grp.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
+  render()
+}))
+addEventListener('resize', render)
+document.fonts.ready.then(render)
+render()
+</script>
+</body>
+</html>
