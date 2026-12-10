@@ -600,9 +600,13 @@ const setRange = (next: ChargeRange) => widgetState.patch(paneId, { range: next 
 .small .head.failing {
   position: absolute;
   top: 0;
-  left: 0;
-  right: 0;
+  /* Past the axis gutter, the chart's own 2.4 font sizes (chart-draw.ts): over 100 both were
+     garbled (found in review). Backed like the readout, which draws over it. */
+  left: calc(var(--step--2) * 2.4 + 1px);
   z-index: 1;
+  max-width: calc(100% - var(--step--2) * 2.4 - 1px);
+  padding: 0 var(--space-1);
+  background: color-mix(in srgb, var(--app-bg) 82%, transparent);
   pointer-events: none;
 }
 
@@ -675,6 +679,8 @@ const setRange = (next: ChargeRange) => widgetState.patch(paneId, { range: next 
   position: absolute;
   top: 0;
   right: 0;
+  /* Over a small pane's failure note: the reading the pointer asked for comes first. */
+  z-index: 2;
   padding: 0 var(--space-1);
   background: color-mix(in srgb, var(--app-bg) 82%, transparent);
   font-family: var(--font-mono);

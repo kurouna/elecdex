@@ -271,6 +271,26 @@ test('a small pane keeps the note of a report it could not read again, over its 
     ])
     if (chart === null || pane === null) throw new Error('no box')
     expect(chart.y + chart.height).toBeLessThanOrEqual(pane.y + pane.height + 0.5)
+    // Past the axis gutter, never over the 100 label (found in the eighth review).
+    const [note, font] = await Promise.all([
+      label.boundingBox(),
+      page
+        .getByTestId('battery-chart')
+        .evaluate((c) => Number.parseFloat(getComputedStyle(c).fontSize)),
+    ])
+    if (note === null) throw new Error('no note')
+    expect(note.x).toBeGreaterThanOrEqual(chart.x + font * 2.4 - 0.5)
+    // The readout the pointer asks for draws over the note: both take no pointer, so their
+    // stacking is read (one context, neither parent makes its own).
+    await page.mouse.move(chart.x + chart.width * 0.6, chart.y + chart.height / 2)
+    const readout = page.getByTestId('battery-readout')
+    await expect(readout).toBeVisible()
+    const [over, under] = await Promise.all([
+      readout.evaluate((el) => Number(getComputedStyle(el).zIndex) || 0),
+      label.evaluate((el) => Number(getComputedStyle(el.parentElement as Element).zIndex) || 0),
+    ])
+    expect(under).toBeGreaterThan(0)
+    expect(over).toBeGreaterThan(under)
   } finally {
     await close()
   }
