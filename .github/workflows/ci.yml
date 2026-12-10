@@ -1,9 +1,10 @@
 name: CI
 
+# Only a release tag runs it (user decision 2026-12-11): a commit or a branch push runs nothing,
+# and the release workflow waits for this run on the tagged commit before it builds.
 on:
   push:
-    branches: [main]
-  pull_request:
+    tags: ['v*']
   # By hand, a run can be narrowed to what is being looked into: some e2e specs on some systems,
   # nothing else (the lint, unit and package jobs then skip). Left empty, it is the whole run.
   workflow_dispatch:

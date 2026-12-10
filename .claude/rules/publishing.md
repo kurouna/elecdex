@@ -49,19 +49,19 @@ the files above is read or edited.
   beside the executable. New bundled data goes into `DATA_SOURCES`
   (scripts/third-party-notices.mjs) and the README table.
 - **Releases** (the procedure, user decision 2026-10-18; the whole suite moved to CI by user
-  decision 2026-11-22), in this order:
+  decision 2026-11-22; CI runs only on a `v*` tag by user decision 2026-12-11), in this order:
   1. Bump `package.json` (and package-lock.json, `npm version --no-git-tag-version`); in all
      three READMEs, name the new version in the status line and drop the *unreleased* marks of
      what it carries - in the READMEs and in docs/guide, all three languages.
   2. Run here: `npm run verify`, `npm run build`, `npm run test:e2e:smoke`, then
      `npm run package:dir` and `npm run test:packaged`. Not the whole e2e suite: CI runs it in
-     step 3, on every system.
-  3. Commit `chore(release): v<version> / v<version> をリリース` and push the branch, not the
-     tag yet. Wait for that commit's CI run (every system's whole suite, `perf` too, about 20
-     minutes) and read it: only when every job is green go on (a failure is fixed, committed
-     and pushed, and the new commit's run read again).
-  4. Tag the green commit `v<version>` and push the tag (.github/workflows/release.yml makes a
-     pre-release a person promotes, and stops if CI on that commit is not green).
+     step 4, on every system.
+  3. Commit `chore(release): v<version> / v<version> をリリース` and push the branch (a branch
+     push runs no CI).
+  4. Tag that commit `v<version>` and push the tag. The tag starts CI (every system's whole
+     suite, `perf` too, about 20 minutes) and .github/workflows/release.yml, which waits for that
+     run and stops if it is not green; otherwise it makes a pre-release a person promotes. Read
+     the CI run: a failure is fixed, committed and pushed, and released as a new version's tag.
   5. Once the release workflow is done, read the release and its notes (`gh release view`):
      the assets for every platform, and the notes in English and Japanese.
 - **The builds are unsigned**: the README's *If a warning appears* (per OS) and release.yml's

@@ -55,21 +55,29 @@ jobs:
             echo "::error::tag $TAG does not match package.json version $version"
             exit 1
           fi
-      # The whole e2e suite of every system is CI's run of the release commit, and a release is
-      # tagged only on a green one (.claude/rules/publishing.md): a tag pushed before that run
-      # ends, or on a red or cancelled one, stops here. A rebuild by hand of a tag already out
-      # is not asked again.
+      # The whole e2e suite of every system is CI's run of the release commit, and CI runs only on
+      # a tag (user decision 2026-12-11): the same tag push starts it, so this waits for that run
+      # to end (about 20 minutes) and stops on a red or cancelled one. A rebuild by hand of a tag
+      # already out is not asked again.
       - name: CI passed on the tagged commit
         if: github.event_name == 'push'
+        timeout-minutes: 90
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           sha="$(git rev-parse HEAD)"
-          result="$(gh run list --workflow ci.yml --commit "$sha" --event push --json status,conclusion \
-            --jq '[.[] | select(.status == "completed")][0].conclusion // "none"')"
+          while :; do
+            status="$(gh run list --workflow ci.yml --commit "$sha" --event push --limit 1 \
+              --json status --jq '.[0].status // "none"')"
+            if [ "$status" = "completed" ]; then break; fi
+            echo "CI on $sha: $status"
+            sleep 60
+          done
+          result="$(gh run list --workflow ci.yml --commit "$sha" --event push --limit 1 \
+            --json conclusion --jq '.[0].conclusion // "none"')"
           if [ "$result" != "success" ]; then
-            echo "::error::CI on $sha is '$result', not a green run: wait for it, or fix and tag a commit whose run passed"
+            echo "::error::CI on $sha is '$result', not a green run: fix it and tag a new version"
             exit 1
           fi
       - run: npm ci

@@ -121,7 +121,7 @@ npx playwright test tests/e2e/<folder>/<file>.spec.ts -g "<name>"   # folders: a
 
 ## Tests
 
-End-to-end tests never contact a real service, and never touch the machine they run on: weather, markets and the update check are pointed at closed ports or local stubs (JMA's earthquake and tsunami lists with the forecasts, and the USGS and NOAA feeds), RSS feeds, AI providers, plugin hosts and the web panes' sites are served by a local server, and the sound, the notification-area icon, the sign-in entry, the socket table and the encryption of API keys are stand-ins. The whole suite takes about 50 minutes on one machine; CI runs it in full on every push, on every system, in about 20, a release is tagged only on a green run, and a change runs the specs it can reach.
+End-to-end tests never contact a real service, and never touch the machine they run on: weather, markets and the update check are pointed at closed ports or local stubs (JMA's earthquake and tsunami lists with the forecasts, and the USGS and NOAA feeds), RSS feeds, AI providers, plugin hosts and the web panes' sites are served by a local server, and the sound, the notification-area icon, the sign-in entry, the socket table and the encryption of API keys are stand-ins. The whole suite takes about 50 minutes on one machine; CI runs it in full only when a `v*` tag is pushed, on every system, in about 20, and a release goes out only on a green run, and a change runs the specs it can reach.
 
 | Folder | Runner | What it holds |
 | --- | --- | --- |
@@ -177,12 +177,12 @@ The rules a change must keep - the security boundary, where the network lives, w
 ## Releasing
 
 1. Set `version` in `package.json`, commit, and push.
-2. Once that commit's CI run is green on every system, tag it `v<version>` and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
-3. The Release workflow checks the tag against `package.json` and that CI passed on the tagged commit, runs lint, typecheck and unit tests, creates a GitHub pre-release with generated notes, and attaches installers for Windows (x64, arm64), macOS (arm64, x64) and Linux (AppImage and deb, x64 and arm64).
+2. Tag it `v<version>` and push the tag: `git tag v0.1.0 && git push origin v0.1.0`. A commit or branch push runs no CI; the tag starts it.
+3. The Release workflow checks the tag against `package.json`, waits for the tag's CI run and stops unless it is green, runs lint, typecheck and unit tests, creates a GitHub pre-release with generated notes, and attaches installers for Windows (x64, arm64), macOS (arm64, x64) and Linux (AppImage and deb, x64 and arm64).
 4. Review the pre-release and, when it is ready, untick "Set as a pre-release". The update check ignores pre-releases, so only then do running copies announce it.
 
 - The workflow ([.github/workflows/release.yml](../../.github/workflows/release.yml)) also starts each package once as a user gets it, where the runner can run what it built (not the cross-built Windows arm64 and macOS x64).
 - The builds are unsigned; the README's *If a warning appears* says what each OS shows and how to get past it.
-- The maintainers' full checklist, which runs the checks and the packaged app here, waits for a green CI run before tagging and reads the release afterwards, is under *Releases* in [.claude/rules/publishing.md](../../.claude/rules/publishing.md).
+- The maintainers' full checklist, which runs the checks and the packaged app here, reads the tag's CI run and the release afterwards, is under *Releases* in [.claude/rules/publishing.md](../../.claude/rules/publishing.md).
 
 See also: [Keyboard and layouts](keyboard.md) · [Themes and settings](themes-settings.md) · [Plugins](plugins-use.md)

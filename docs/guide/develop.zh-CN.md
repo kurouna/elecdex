@@ -121,7 +121,7 @@ npx playwright test tests/e2e/<folder>/<file>.spec.ts -g "<name>"   # folders: a
 
 ## 测试
 
-端到端测试从不连接真实服务，也从不触碰运行它们的机器：天气、行情和更新检查都指向关闭的端口或本地桩服务（JMA 的地震和海啸列表连同天气预报，以及 USGS 和 NOAA 的数据源），RSS 订阅源、AI 提供方、插件主机和网页窗格的网站由本地服务器提供，声音、通知区域图标、登录启动项、套接字表和 API 密钥加密都使用替身。整套测试在一台机器上约需 50 分钟；CI 每次推送都会在所有系统上用约 20 分钟完整运行，发布标签只打在 CI 全部通过的提交上，平时的改动则运行它可能影响到的测试。
+端到端测试从不连接真实服务，也从不触碰运行它们的机器：天气、行情和更新检查都指向关闭的端口或本地桩服务（JMA 的地震和海啸列表连同天气预报，以及 USGS 和 NOAA 的数据源），RSS 订阅源、AI 提供方、插件主机和网页窗格的网站由本地服务器提供，声音、通知区域图标、登录启动项、套接字表和 API 密钥加密都使用替身。整套测试在一台机器上约需 50 分钟；CI 只在推送 `v*` 标签时才会在所有系统上用约 20 分钟完整运行，只有 CI 全部通过时才会发布，平时的改动则运行它可能影响到的测试。
 
 | 文件夹 | 运行器 | 内容 |
 | --- | --- | --- |
@@ -177,12 +177,12 @@ docs/           architecture.md (the design, in Japanese), decisions.md (the dec
 ## 发布流程
 
 1. 在 `package.json` 中设置 `version`，提交并推送。
-2. 该提交的 CI 在所有系统上通过后，给它打上 `v<version>` 标签并推送标签：`git tag v0.1.0 && git push origin v0.1.0`。
-3. Release 工作流会核对标签与 `package.json` 是否一致、打标签的提交是否已通过 CI，运行 lint、类型检查和单元测试，创建一个带自动生成说明的 GitHub 预发布，并附上 Windows（x64、arm64）、macOS（arm64、x64）和 Linux（AppImage 和 deb，x64 和 arm64）的安装包。
+2. 给它打上 `v<version>` 标签并推送标签：`git tag v0.1.0 && git push origin v0.1.0`。推送提交或分支不会运行 CI，推送标签才会开始。
+3. Release 工作流会核对标签与 `package.json` 是否一致，等待该标签的 CI 运行结束，未全部通过则停止，运行 lint、类型检查和单元测试，创建一个带自动生成说明的 GitHub 预发布，并附上 Windows（x64、arm64）、macOS（arm64、x64）和 Linux（AppImage 和 deb，x64 和 arm64）的安装包。
 4. 检查预发布，准备好后取消勾选 "Set as a pre-release"。更新检查会忽略预发布，所以只有到那时，正在运行的副本才会提示新版本。
 
 - 工作流（[.github/workflows/release.yml](../../.github/workflows/release.yml)）还会在运行器能运行自己构建产物的情况下，把每个安装包按用户拿到的样子启动一次（交叉构建的 Windows arm64 和 macOS x64 除外）。
 - 构建未经签名；各操作系统会显示什么警告以及如何继续，见 README 的 *出现警告时*。
-- 维护者的完整清单（在本地运行检查和打包后的应用，等 CI 全部通过后再打标签，发布后检查发布内容）见 [.claude/rules/publishing.md](../../.claude/rules/publishing.md) 中的 *Releases*。
+- 维护者的完整清单（在本地运行检查和打包后的应用，发布后检查标签的 CI 运行和发布内容）见 [.claude/rules/publishing.md](../../.claude/rules/publishing.md) 中的 *Releases*。
 
 另见：[键盘与布局](keyboard.zh-CN.md) · [主题与设置](themes-settings.zh-CN.md) · [插件](plugins-use.zh-CN.md)
