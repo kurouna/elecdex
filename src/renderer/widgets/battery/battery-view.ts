@@ -306,9 +306,9 @@ function makerRow(report: BatteryReportOk, short: boolean): Row[] {
   const kind = chemistry ? (CHEMISTRY[chemistry.toUpperCase()] ?? chemistry).toUpperCase() : null
   const both = [maker, kind].filter((p): p is string => p !== null && p !== '').join(' · ')
   if (both === '') return []
-  if (!short || maker === null || kind === null) {
-    return [{ key: 'cell', label: 'cell', value: short ? (kind ?? maker ?? '') : both }]
-  }
+  // One of the two alone is short already.
+  if (!short || maker === null || kind === null)
+    return [{ key: 'cell', label: 'cell', value: both }]
   return [{ key: 'cell', label: 'cell', value: kind, hint: `Made by ${maker}.` }]
 }
 
@@ -457,16 +457,22 @@ export function recentRows(
   const last = report.last
   const tail = last === null ? live : [last, ...live.filter((p) => p.at > last.at)]
   return [
-    ...(plugged ? onAcRow(report, tail, now) : []),
+    ...(plugged ? onAcRow(report, tail, now, short) : []),
     ...chargeRow(report, now, short),
     ...(plugged ? [] : unpluggedRow(report, battery, tail, now, short)),
     ...sleepRow(report, short),
   ]
 }
 
-function onAcRow(report: BatteryReportOk, tail: readonly LivePoint[], now: number): Row[] {
+function onAcRow(
+  report: BatteryReportOk,
+  tail: readonly LivePoint[],
+  now: number,
+  short: boolean,
+): Row[] {
   const since = liveSwitch(tail, true)?.at ?? pluggedSince(report.usage, report.last)
-  return since === null ? [] : [{ key: 'onac', label: 'on ac since', value: whenText(since, now) }]
+  if (since === null) return []
+  return [{ key: 'onac', label: 'on ac since', value: shortWhen(since, now, short) }]
 }
 
 /** Short, today is the clock alone: in a narrow card the day went before the percent did. */

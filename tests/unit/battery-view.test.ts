@@ -345,6 +345,11 @@ describe('recentRows', () => {
     const r = report({ last: { at: NOW - 10 * 60_000, percent: 100, ac: true } })
     const rows = recentRows(r, battery({ acConnected: true, percent: 100 }), [], NOW)
     expect(rows.map((x) => x.label)).toEqual(['on ac since', 'last full', 'last sleep'])
+    // Short, today is the clock alone, as in the other rows (found in the ninth review: its label
+    // is the longest of the card's).
+    const short = recentRows(r, battery({ acConnected: true, percent: 100 }), [], NOW, true)
+    expect(short[0]?.value).toMatch(/^\d\d:\d\d$/)
+    expect(rows[0]?.value).toMatch(/^TODAY \d\d:\d\d$/)
   })
 
   it('where the maker stops at 80 %, the last charge and how far it went', () => {

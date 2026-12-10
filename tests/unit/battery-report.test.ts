@@ -656,6 +656,7 @@ describe('the stub', () => {
     expect(batteryStubFrom('1')).toBe('1')
     expect(batteryStubFrom('linux')).toBe('linux')
     expect(batteryStubFrom('stale')).toBe('stale')
+    expect(batteryStubFrom('charging')).toBe('charging')
     expect(batteryStubFrom('yes')).toBeNull()
     expect(batteryStubFrom(undefined)).toBeNull()
   })

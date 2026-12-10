@@ -15,7 +15,7 @@ import type { Battery } from '@shared/metrics'
  * read, `none` a desk machine.
  */
 
-export type BatteryStub = '1' | 'demo' | 'linux' | 'failed' | 'stale' | 'none'
+export type BatteryStub = '1' | 'demo' | 'linux' | 'failed' | 'stale' | 'charging' | 'none'
 
 export function batteryStubFrom(value: string | undefined): BatteryStub | null {
   return value === '1' ||
@@ -23,6 +23,7 @@ export function batteryStubFrom(value: string | undefined): BatteryStub | null {
     value === 'linux' ||
     value === 'failed' ||
     value === 'stale' ||
+    value === 'charging' ||
     value === 'none'
     ? value
     : null
@@ -44,12 +45,14 @@ export function stubBattery(stub: BatteryStub): Battery {
       acConnected: true,
       remainingSeconds: null,
     }
+  // `charging`: the same battery plugged in, so RECENT reads ON AC SINCE.
+  const charging = stub === 'charging'
   return {
     hasBattery: true,
     percent: NOW_PERCENT,
-    isCharging: false,
-    acConnected: false,
-    remainingSeconds: NOW_LEFT,
+    isCharging: charging,
+    acConnected: charging,
+    remainingSeconds: charging ? null : NOW_LEFT,
   }
 }
 
@@ -75,7 +78,7 @@ const midnight = (at: number): number => {
 }
 
 /** The record: two weeks of the day above, then two hours of use down to the charge now. */
-function stubUsage(now: number): UsageSpan[] {
+function stubUsage(now: number, charging = false): UsageSpan[] {
   const end = Math.floor(now / HOUR) * HOUR
   const lastLeg = end - 2 * HOUR
   const starts: { at: number; state: UsageState; ac: boolean; percent: number }[] = []
@@ -84,7 +87,8 @@ function stubUsage(now: number): UsageSpan[] {
     for (const [hour, state, ac, percent] of DAY_PLAN)
       starts.push({ at: day + hour * HOUR, state, ac, percent })
   const kept = starts.filter((s) => s.at >= end - 14 * DAY && s.at < lastLeg)
-  kept.push({ at: lastLeg, state: 'active', ac: false, percent: 84 })
+  // Charging, the last leg is on AC: the report has seen the plug go in.
+  kept.push({ at: lastLeg, state: 'active', ac: charging, percent: charging ? 60 : 84 })
   return kept.map((s, i) => ({
     from: s.at,
     to: kept[i + 1]?.at ?? now,
@@ -135,7 +139,7 @@ export function stubReport(stub: BatteryStub, now: number): BatteryReport {
   if (stub === 'stale' && staleReads++ > 0) return { kind: 'failed', reason: 'timeout' }
   const full = 43_000
   const linux = stub === 'linux'
-  const usage = linux ? [] : stubUsage(now)
+  const usage = linux ? [] : stubUsage(now, stub === 'charging')
   const periods = linux ? [] : stubPeriods(now)
   const report: BatteryReportOk = {
     kind: 'ok',
@@ -146,7 +150,7 @@ export function stubReport(stub: BatteryStub, now: number): BatteryReport {
       { design: DESIGN, full, cycles: 45, chemistry: 'LIon', manufacturer: 'Elecdex Power Co' },
     ],
     usage,
-    last: linux ? null : { at: now, percent: NOW_PERCENT, ac: false },
+    last: linux ? null : { at: now, percent: NOW_PERCENT, ac: stub === 'charging' },
     periods,
     runtime: linux
       ? null

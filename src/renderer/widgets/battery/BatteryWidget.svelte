@@ -197,7 +197,7 @@ const reportLabel = $derived(
   }),
 )
 /** A kept report that could not be read again: said even in a small pane, where the head goes. */
-const failing = $derived(failure !== null && (report !== null || liveOnly))
+const failing = $derived(failure !== null && report !== null)
 const liveLegend = $derived(liveOnly || range === '24h')
 
 // The readout under the pointer: the charge at that moment, drawn straight between points.
