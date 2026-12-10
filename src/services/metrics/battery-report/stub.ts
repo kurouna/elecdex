@@ -15,13 +15,14 @@ import type { Battery } from '@shared/metrics'
  * read, `none` a desk machine.
  */
 
-export type BatteryStub = '1' | 'demo' | 'linux' | 'failed' | 'none'
+export type BatteryStub = '1' | 'demo' | 'linux' | 'failed' | 'stale' | 'none'
 
 export function batteryStubFrom(value: string | undefined): BatteryStub | null {
   return value === '1' ||
     value === 'demo' ||
     value === 'linux' ||
     value === 'failed' ||
+    value === 'stale' ||
     value === 'none'
     ? value
     : null
@@ -119,9 +120,19 @@ function stubPeriods(now: number): ReportPeriod[] {
   })
 }
 
+let staleReads = 0
+
+/** For the tests: a collector that starts again. */
+export function resetStaleReads(): void {
+  staleReads = 0
+}
+
 export function stubReport(stub: BatteryStub, now: number): BatteryReport {
   if (stub === 'none') return { kind: 'none' }
   if (stub === 'failed') return { kind: 'failed', reason: 'exit' }
+  // `stale`: the first read answers, every one after it times out - a report kept on screen
+  // that could not be read again.
+  if (stub === 'stale' && staleReads++ > 0) return { kind: 'failed', reason: 'timeout' }
   const full = 43_000
   const linux = stub === 'linux'
   const usage = linux ? [] : stubUsage(now)

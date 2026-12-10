@@ -365,7 +365,8 @@ export const SOURCES: Record<MetricSourceId, SourceDefinition> = {
   'os.info': { once: true, collect: osInfo },
   'os.uptime': { intervalMs: 5000, collect: osUptime },
   'power.battery': { intervalMs: 30_000, collect: battery },
-  'power.report': { intervalMs: 600_000, collect: batteryReport },
+  // The stale stub reads again within seconds, so a test sees the read after the first fail.
+  'power.report': { intervalMs: batteryStub === 'stale' ? 3000 : 600_000, collect: batteryReport },
   'hardware.system': { once: true, collect: hardwareSystem },
   'net.interface': { intervalMs: byPlatform(5000, 30_000), collect: netInterface },
   'net.throughput': { intervalMs: 1000, collect: netThroughput },

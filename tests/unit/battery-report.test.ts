@@ -36,6 +36,7 @@ import {
 } from '../../src/services/metrics/battery-report/parse-windows'
 import {
   batteryStubFrom,
+  resetStaleReads,
   stubBattery,
   stubReport,
 } from '../../src/services/metrics/battery-report/stub'
@@ -654,8 +655,16 @@ describe('the stub', () => {
   it('takes only the values it knows', () => {
     expect(batteryStubFrom('1')).toBe('1')
     expect(batteryStubFrom('linux')).toBe('linux')
+    expect(batteryStubFrom('stale')).toBe('stale')
     expect(batteryStubFrom('yes')).toBeNull()
     expect(batteryStubFrom(undefined)).toBeNull()
+  })
+
+  it('stale: a report, then a timeout every read after it', () => {
+    resetStaleReads()
+    expect(stubReport('stale', now).kind).toBe('ok')
+    expect(stubReport('stale', now)).toEqual({ kind: 'failed', reason: 'timeout' })
+    expect(stubReport('stale', now)).toEqual({ kind: 'failed', reason: 'timeout' })
   })
 
   it('gives two weeks that meet, end at the charge now, and count charges', () => {

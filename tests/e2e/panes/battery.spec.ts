@@ -238,6 +238,44 @@ test('a pane under 20 rem shows the charge and the chart alone', async () => {
   }
 })
 
+test('a small pane keeps the note of a report it could not read again, over its chart', async () => {
+  // Found in the seventh review: nothing showed the failure in a small pane, and a line for it
+  // would have pushed the chart past a pane at its smallest. `stale` reads once, then times out.
+  const { app, page, close } = await launch(undefined, {
+    layout: {
+      version: 1,
+      root: {
+        kind: 'split',
+        id: 's',
+        direction: 'column',
+        sizes: [0.115, 0.885],
+        children: [
+          { kind: 'pane', id: 'b', widget: 'battery' },
+          { kind: 'pane', id: 't', widget: 'terminal' },
+        ],
+      },
+    },
+    env: { ELECDEX_BATTERY_STUB: 'stale' },
+  })
+  try {
+    await exactDesignSize(app, page)
+    const battery = page.getByTestId('battery')
+    await expect(battery).toHaveAttribute('data-shape', 'small', { timeout: 20_000 })
+    const label = page.getByTestId('battery-report-label')
+    await expect(label).toHaveText(/^\d\d:\d\d · timeout$/, { timeout: 20_000 })
+    await expect(label).toBeVisible()
+    await expect(page.getByTestId('battery-range-7d')).toBeHidden()
+    const [chart, pane] = await Promise.all([
+      page.getByTestId('battery-chart').boundingBox(),
+      page.locator('[data-testid=pane][data-widget=battery]').boundingBox(),
+    ])
+    if (chart === null || pane === null) throw new Error('no box')
+    expect(chart.y + chart.height).toBeLessThanOrEqual(pane.y + pane.height + 0.5)
+  } finally {
+    await close()
+  }
+})
+
 test('a desk machine says it has no battery', async () => {
   const { page, close } = await launch(undefined, {
     layout: layout(),

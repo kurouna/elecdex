@@ -576,6 +576,7 @@ const setRange = (next: ChargeRange) => widgetState.patch(paneId, { range: next 
 
 /* CHARGE */
 .charge {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -594,7 +595,17 @@ const setRange = (next: ChargeRange) => widgetState.patch(paneId, { range: next 
   display: none;
 }
 
-/* Small, a failure keeps its note alone. */
+/* Small, a failure keeps its note alone, over the chart's top: it takes no height from a pane
+   at its smallest (found in review). */
+.small .head.failing {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
 .small .head.failing > :not(.report) {
   display: none;
 }
@@ -641,6 +652,13 @@ const setRange = (next: ChargeRange) => widgetState.patch(paneId, { range: next 
   margin-top: 0.25rem;
   font-size: var(--step--2);
   cursor: crosshair;
+}
+
+/* Small, the chart takes what is left: at its least, 3 rem pushed its foot past the pane
+   (found in review). */
+.small .chartbox {
+  min-height: 1.5rem;
+  margin-top: 0;
 }
 
 .cross {
