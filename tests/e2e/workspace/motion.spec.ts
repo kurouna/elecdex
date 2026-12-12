@@ -217,7 +217,10 @@ const effectAt = (page: Page, selector: string, name: string, at = 0) =>
   page.evaluate(
     async ([selector, name, at]) => {
       const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
-      for (let i = 0; i < 60; i++) {
+      // By the clock, not by frames: on a slow runner (macOS on CI, v0.1.13's tag) the click
+      // or key that starts the effect took longer than 60 frames to land.
+      const until = performance.now() + 5_000
+      while (performance.now() < until) {
         const el = document.querySelector<HTMLElement>(selector)
         const effect = el?.getAnimations().find((a) => (a as CSSAnimation).animationName === name)
         if (el && effect) {
