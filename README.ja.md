@@ -22,7 +22,7 @@ SF 風のターミナルエミュレーター兼システムモニターです�
   ▶ <a href="https://youtu.be/JlCZzLhp_PM">3 分の紹介動画</a> · <a href="https://youtube.com/shorts/K-Is8LihR1w">ショート（縦型）</a>
 </p>
 
-> **v0.1.12 — プレリリース。** 以下に書いた機能はすべて現時点で動作します。ビルドには署名がありません。
+> **v0.1.13 — プレリリース。** 以下に書いた機能はすべて現時点で動作します。ビルドには署名がありません。
 > *unreleased* と記したものは `main` にあり、次のリリースで入ります。
 >
 > **Windows で開発し、使っています。** macOS と Linux もリリースごとにビルドしていますが、
@@ -161,7 +161,7 @@ xattr -dr com.apple.quarantine /Applications/elecdex.app
 
 elecdex はフルスクリーンで起動します。**F11** でフルスクリーンを抜け、**Ctrl+Shift+Q** で、yes で確かめてから終了します。
 `--windowed` を付けるとウィンドウで起動し、`--no-intro` を付けると起動シーケンスを省略します。
-ディスプレイが複数あるときは、`--monitor=N` で左から N 番目に開き、settings › window で毎回のディスプレイを選べます（*unreleased*）。
+ディスプレイが複数あるときは、`--monitor=N` で左から N 番目に開き、settings › window で毎回のディスプレイを選べます。
 
 ### ソースから動かす
 

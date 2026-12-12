@@ -124,8 +124,8 @@ Its sections, in order:
 
 | Section | What is in it |
 | --- | --- |
-| general | appearance (theme, themes folder, motion), clock (face), sound, terminal (start folder, type size, ask before pasting several lines, bell), reading type (ai chat, elec system, translate, rss article), network (echo host, *unreleased*), git (open files with), chip-8 (show the core, buzzer volume), elec-16 (buzzer volume, skin of a new pane), layouts (ask before switching layout), launcher (list installed applications), web panes (tint pages in the theme's colour, sign out of all sites) |
-| window | The display elecdex opens on (*unreleased*). The icon outside the window, minimising and closing to it, the system-wide show/hide shortcut, launching at sign-in and starting in the background, each only where the machine offers it ([Keyboard and layouts](keyboard.md#running-in-the-background)) |
+| general | appearance (theme, themes folder, motion), clock (face), sound, terminal (start folder, type size, ask before pasting several lines, bell), reading type (ai chat, elec system, translate, rss article), network (echo host), git (open files with), chip-8 (show the core, buzzer volume), elec-16 (buzzer volume, skin of a new pane), layouts (ask before switching layout), launcher (list installed applications), web panes (tint pages in the theme's colour, sign out of all sites) |
+| window | The display elecdex opens on. The icon outside the window, minimising and closing to it, the system-wide show/hide shortcut, launching at sign-in and starting in the background, each only where the machine offers it ([Keyboard and layouts](keyboard.md#running-in-the-background)) |
 | keyboard | Every shortcut, rebindable ([Keyboard and layouts](keyboard.md#rebinding-shortcuts)) |
 | alerts | Earthquakes and tsunamis: source, alerts, thresholds, system notification, alert sound |
 | ai | AI providers, the system prompt, summaries, and the ELEC system's seats |
@@ -179,11 +179,11 @@ The keys and their defaults (from `src/shared/settings.ts`):
 | `window.closeToTray` | `false` | Closing the window hides it there, and elecdex keeps running |
 | `window.globalShortcut` | `false` | The show/hide shortcut works from every app |
 | `window.startInBackground` | `false` | Launched at sign-in, elecdex starts hidden |
-| `window.display` | `null` | *unreleased.* The display elecdex opens on, counted from the left from 1 (from the top where two share a left edge); `null` is the primary display. The settings dialog lists the displays by number, name and pixels. Read at launch only: a change takes effect the next time elecdex starts, and `--monitor=N` chooses for one launch. A display that is not connected opens on the primary display, and the setting is kept for when it is back. Anything but a whole number from 1 to 16 reads as `null`. Not under Wayland, where the desktop places every window |
+| `window.display` | `null` | The display elecdex opens on, counted from the left from 1 (from the top where two share a left edge); `null` is the primary display. The settings dialog lists the displays by number, name and pixels. Read at launch only: a change takes effect the next time elecdex starts, and `--monitor=N` chooses for one launch. A display that is not connected opens on the primary display, and the setting is kept for when it is back. Anything but a whole number from 1 to 16 reads as `null`. Not under Wayland, where the desktop places every window |
 | `layout.confirmSwitch` | `true` | Ask before applying a saved layout while shells are open |
 | `web.tint` | `false` | Draw web pages in the theme's accent |
 | `updates.check` | `true` | Ask GitHub once a day for a newer release |
-| `network.pingHost` | `"1.1.1.1"` | *unreleased.* The host the network panes echo to tell whether the internet answers ([Network panes](panes-network.md#how-network-readings-are-taken)): an IPv4 address, for example a resolver that answers where 1.1.1.1 does not. A name, an IPv6 address, 0.0.0.0/8 or a multicast address is not taken: the file falls back to `1.1.1.1`, and the dialog refuses it. A change applies at once |
+| `network.pingHost` | `"1.1.1.1"` | The host the network panes echo to tell whether the internet answers ([Network panes](panes-network.md#how-network-readings-are-taken)): an IPv4 address, for example a resolver that answers where 1.1.1.1 does not. A name, an IPv6 address, 0.0.0.0/8 or a multicast address is not taken: the file falls back to `1.1.1.1`, and the dialog refuses it. A change applies at once |
 | `quakes.source` | `"auto"` | `auto` (Japan when the system is set up for it), `jma`, `usgs` |
 | `quakes.notify` | `false` | Earthquake alerts; while on, the source is checked every minute whether or not a quakes pane is open |
 | `quakes.minIntensity` | `"5-"` | Japan: the weakest maximum intensity announced (`1` … `7`) |

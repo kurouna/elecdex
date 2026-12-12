@@ -20,7 +20,7 @@ elecdex は Windows・macOS・Linux 向けの SF 風ターミナルエミュレ�
 
 - ページ（レンダラー）はネットワークにアクセスできません。このページの読み取りはすべて、別の utility process で動くメトリクスのコレクタが、ペインが購読している間だけ行います（[システムのペイン: 読み取りのしくみ](panes-system.ja.md#読み取りのしくみ)）。
 - Windows では、頻繁な読み取りは常駐する PowerShell 1 本（`WindowsSampler`）が .NET と Win32 の API（IP Helper、ICMP、WLAN API、パフォーマンスカウンタ）をループで読んで得ます。読み取りのたびにプロセスを起こすことはありません。
-- **1 つの ping を 3 つのペインが読みます。** インターネットへの ping の相手は `1.1.1.1` です。1.1.1.1 が応答しない場所では、`network.pingHost`（*unreleased*。設定ダイアログの *echo host*、[テーマと設定](themes-settings.ja.md#settingsjson)）で IPv4 アドレスを指定できます。ネットワークの状態・通信量・ワールドビュー・Cluster・Wi-Fi・Ethernet のすべてがこの宛先に従い、変更はすぐ反映されます。ネットワークの状態・Wi-Fi・Ethernet の 3 つのペインが同じ往復を読むので、同じ相手に 2 度問い合わせることはありません。ネットワークの状態だけなら 5 秒ごと、Wi-Fi か Ethernet のペインが画面に出ている間は毎秒です。ping はコレクタから送り、main プロセスからは送りません。
+- **1 つの ping を 3 つのペインが読みます。** インターネットへの ping の相手は `1.1.1.1` です。1.1.1.1 が応答しない場所では、`network.pingHost`（設定ダイアログの *echo host*、[テーマと設定](themes-settings.ja.md#settingsjson)）で IPv4 アドレスを指定できます。ネットワークの状態・通信量・ワールドビュー・Cluster・Wi-Fi・Ethernet のすべてがこの宛先に従い、変更はすぐ反映されます。ネットワークの状態・Wi-Fi・Ethernet の 3 つのペインが同じ往復を読むので、同じ相手に 2 度問い合わせることはありません。ネットワークの状態だけなら 5 秒ごと、Wi-Fi か Ethernet のペインが画面に出ている間は毎秒です。ping はコレクタから送り、main プロセスからは送りません。
 - **インターネットへ出ていく経路**（Ethernet ペインの *via Wi-Fi*、*via VPN*）: Windows は ping の宛先への経路を問い合わせ、macOS と Linux は既定の経路を読みます。宛先がローカルネットワーク上（ルーターやローカルのリゾルバ）にあると、両者が食い違うことがあります。
 - **私的な読み取り。** ソケット表（`net.sockets`）、Wi-Fi の読み取り（`net.wifi`、`net.wifi.events`）、Ethernet の読み取り（`net.ethernet`）は、プラグインには決して許可できません。このマシンがどこにいたか、何と通信しているかを語るものだからです。ネットワークの状態・通信量・国ごとの接続数は許可できます。
 

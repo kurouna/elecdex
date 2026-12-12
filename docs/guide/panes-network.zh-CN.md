@@ -20,7 +20,7 @@ elecdex 是一款面向 Windows、macOS 和 Linux 的科幻风格终端模拟器
 
 - 页面（渲染进程）没有网络访问权限。本页的所有读数都由运行在独立 utility process 中的指标采集器读取，而且只在有窗格订阅时（[系统窗格：读取方式](panes-system.zh-CN.md#读取方式)）。
 - 在 Windows 上，频繁的读数来自一个常驻的 PowerShell（`WindowsSampler`），它循环读取 .NET 和 Win32 API（IP Helper、ICMP、WLAN API、性能计数器）——从不为每次读取启动进程。
-- **一次 ping 供三个窗格使用。** 对互联网的 ping 发往 `1.1.1.1`。在 1.1.1.1 无响应的地方，可以用 `network.pingHost`（*unreleased*；设置对话框中的 *echo host*，[主题与设置](themes-settings.zh-CN.md#settingsjson)）指定一个 IPv4 地址：网络状态、流量、世界视图、Cluster、Wi-Fi 和 Ethernet 都跟随它，修改立即生效。网络状态、Wi-Fi 和 Ethernet 三个窗格读取同一次往返，因此从不重复询问同一主机。只有网络状态时每 5 秒一次；Wi-Fi 或 Ethernet 窗格显示在屏幕上时每秒一次。ping 由采集器发出，从不由主进程发出。
+- **一次 ping 供三个窗格使用。** 对互联网的 ping 发往 `1.1.1.1`。在 1.1.1.1 无响应的地方，可以用 `network.pingHost`（设置对话框中的 *echo host*，[主题与设置](themes-settings.zh-CN.md#settingsjson)）指定一个 IPv4 地址：网络状态、流量、世界视图、Cluster、Wi-Fi 和 Ethernet 都跟随它，修改立即生效。网络状态、Wi-Fi 和 Ethernet 三个窗格读取同一次往返，因此从不重复询问同一主机。只有网络状态时每 5 秒一次；Wi-Fi 或 Ethernet 窗格显示在屏幕上时每秒一次。ping 由采集器发出，从不由主进程发出。
 - **互联网从哪条路径出去**（Ethernet 窗格的 *via Wi-Fi*、*via VPN*）：Windows 查询到 ping 目标的路由，macOS 和 Linux 读取默认路由。ping 目标在本地网络上（路由器、本地解析服务器）时，两者可能不同。
 - **私有读数。** 套接字表（`net.sockets`）、Wi-Fi 读数（`net.wifi`、`net.wifi.events`）和 Ethernet 读数（`net.ethernet`）永远不能授予插件：它们说明了这台机器去过哪里、在和什么通信。网络状态、流量和按国家统计的连接数可以授予。
 

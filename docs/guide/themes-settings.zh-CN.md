@@ -124,8 +124,8 @@ elecdex 是面向 Windows、macOS 和 Linux 的科幻风格终端模拟器兼系
 
 | 分区 | 内容 |
 | --- | --- |
-| general | appearance（主题、themes folder、动效）、clock（表盘）、sound、terminal（起始文件夹、字号、粘贴多行前询问、响铃）、reading type（ai chat、elec system、translate、rss article）、network（echo host，*unreleased*）、git（打开文件的方式）、chip-8（显示核心、蜂鸣器音量）、elec-16（蜂鸣器音量、新窗格的皮肤）、layouts（切换布局前询问）、launcher（列出已安装的应用）、web panes（按主题颜色给页面着色、退出所有网站的登录） |
-| window | elecdex 打开在哪个显示器上（*unreleased*）。窗口之外的图标、最小化和关闭到图标、全局显示/隐藏快捷键、登录时启动和在后台启动，各项只在机器能提供时显示（[键盘与布局](keyboard.zh-CN.md#在后台运行)） |
+| general | appearance（主题、themes folder、动效）、clock（表盘）、sound、terminal（起始文件夹、字号、粘贴多行前询问、响铃）、reading type（ai chat、elec system、translate、rss article）、network（echo host）、git（打开文件的方式）、chip-8（显示核心、蜂鸣器音量）、elec-16（蜂鸣器音量、新窗格的皮肤）、layouts（切换布局前询问）、launcher（列出已安装的应用）、web panes（按主题颜色给页面着色、退出所有网站的登录） |
+| window | elecdex 打开在哪个显示器上。窗口之外的图标、最小化和关闭到图标、全局显示/隐藏快捷键、登录时启动和在后台启动，各项只在机器能提供时显示（[键盘与布局](keyboard.zh-CN.md#在后台运行)） |
 | keyboard | 所有快捷键，可重新绑定（[键盘与布局](keyboard.zh-CN.md#重新绑定快捷键)） |
 | alerts | 地震和海啸：数据源、警报、阈值、系统通知、提示音 |
 | ai | AI 提供方、系统提示词、摘要，以及 ELEC system 的席位 |
@@ -179,11 +179,11 @@ elecdex 是面向 Windows、macOS 和 Linux 的科幻风格终端模拟器兼系
 | `window.closeToTray` | `false` | 关闭窗口时隐藏到那里，elecdex 继续运行 |
 | `window.globalShortcut` | `false` | 显示/隐藏快捷键在任何应用中都有效 |
 | `window.startInBackground` | `false` | 登录时启动的 elecdex 以隐藏状态开始 |
-| `window.display` | `null` | *unreleased。* elecdex 打开的显示器，从左往右从 1 开始数（左边缘相同时从上往下）；`null` 为主显示器。设置对话框按编号、名称和像素列出显示器。只在启动时读取：修改在下次启动 elecdex 时生效，`--monitor=N` 只对一次启动生效。未连接的显示器会改在主显示器上打开，设置保留，待它接回后再生效。1 到 16 以外的值或非整数按 `null` 读取。在 Wayland 下无效，那里由桌面放置每个窗口 |
+| `window.display` | `null` | elecdex 打开的显示器，从左往右从 1 开始数（左边缘相同时从上往下）；`null` 为主显示器。设置对话框按编号、名称和像素列出显示器。只在启动时读取：修改在下次启动 elecdex 时生效，`--monitor=N` 只对一次启动生效。未连接的显示器会改在主显示器上打开，设置保留，待它接回后再生效。1 到 16 以外的值或非整数按 `null` 读取。在 Wayland 下无效，那里由桌面放置每个窗口 |
 | `layout.confirmSwitch` | `true` | 有 shell 打开时，应用已保存布局前询问 |
 | `web.tint` | `false` | 用主题的强调色绘制网页 |
 | `updates.check` | `true` | 每天向 GitHub 查询一次是否有更新的版本 |
-| `network.pingHost` | `"1.1.1.1"` | *unreleased。* 网络类窗格为判断互联网是否有响应而 ping 的目标（[网络窗格](panes-network.zh-CN.md#网络读数的读取方式)）。须为 IPv4 地址，例如在 1.1.1.1 无响应的地方能响应的解析服务器。不接受主机名、IPv6 地址、0.0.0.0/8 和组播地址：文件中会回到 `1.1.1.1`，对话框会拒绝输入。修改立即生效 |
+| `network.pingHost` | `"1.1.1.1"` | 网络类窗格为判断互联网是否有响应而 ping 的目标（[网络窗格](panes-network.zh-CN.md#网络读数的读取方式)）。须为 IPv4 地址，例如在 1.1.1.1 无响应的地方能响应的解析服务器。不接受主机名、IPv6 地址、0.0.0.0/8 和组播地址：文件中会回到 `1.1.1.1`，对话框会拒绝输入。修改立即生效 |
 | `quakes.source` | `"auto"` | `auto`（系统为日本设置时使用日本）、`jma`、`usgs` |
 | `quakes.notify` | `false` | 地震警报；开启期间，无论是否打开了地震窗格，每分钟都会检查数据源 |
 | `quakes.minIntensity` | `"5-"` | 日本：发出提醒的最低最大震度（`1` … `7`） |

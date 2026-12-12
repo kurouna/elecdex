@@ -25,7 +25,7 @@ current, secure stack.
   ▶ <a href="https://youtu.be/JlCZzLhp_PM">Watch the 3-minute tour</a> · <a href="https://youtube.com/shorts/K-Is8LihR1w">Shorts (vertical)</a>
 </p>
 
-> **v0.1.12 — pre-release.** Everything below works today; builds are unsigned. What is marked
+> **v0.1.13 — pre-release.** Everything below works today; builds are unsigned. What is marked
 > *unreleased* is on `main` and arrives with the next release.
 >
 > **Developed and used on Windows.** macOS and Linux are built for every release, but they have
@@ -181,7 +181,7 @@ xattr -dr com.apple.quarantine /Applications/elecdex.app
 
 elecdex starts fullscreen. **F11** leaves fullscreen and **Ctrl+Shift+Q** quits after a yes; `--windowed`
 starts in a window and `--no-intro` skips the boot sequence. On several displays, `--monitor=N` opens on the
-Nth from the left, and settings › window chooses one for every launch (*unreleased*).
+Nth from the left, and settings › window chooses one for every launch.
 
 ### Build from source
 
