@@ -51,10 +51,10 @@ let lastGood: NetEthernet | null = null
  */
 export async function readEthernet(
   sampler: WindowsSampler | null,
-  host: string,
+  echoHost: () => string,
 ): Promise<NetEthernet> {
   try {
-    const net = await readOnce(sampler, host)
+    const net = await readOnce(sampler, echoHost)
     lastGood = net
     return net
   } catch (error) {
@@ -68,13 +68,18 @@ export async function readEthernet(
   }
 }
 
-async function readOnce(sampler: WindowsSampler | null, host: string): Promise<NetEthernet> {
+/** The echo host is asked for after the adapters are read, as the Wi-Fi reader does. */
+async function readOnce(
+  sampler: WindowsSampler | null,
+  echoHost: () => string,
+): Promise<NetEthernet> {
   if (stub !== null) return stubEthernet(stub, startedAt, Date.now())
   if (sampler !== null) return sampler.ethernet()
   reader ??= process.platform === 'linux' ? new LinuxEtherReader() : new DarwinEtherReader()
   const links = await reader.read()
   const now = Date.now()
   const gateways = etherEchoes(links, now)
+  const host = echoHost()
   const internet = readInternet(host, now)
   return {
     links,

@@ -33,7 +33,7 @@ import { summarizeConnections } from './geoip.js'
 import { readGpuInfo, readGpuUsage } from './gpu/index.js'
 import { parseBsdNetstat, parseProcNetTcp, publicRemotes } from './net-connections.js'
 import { parseWindowsVersion } from './os-version.js'
-import { pingHostFrom } from './ping-host.js'
+import { echoFollowingHost, pingHostFrom } from './ping-host.js'
 import type { SourceDefinition } from './scheduler.js'
 import { readSockets } from './sockets/index.js'
 import { readWifi, readWifiEvents, sharedInternetPing } from './wifi/index.js'
@@ -286,11 +286,9 @@ async function netThroughput(): Promise<NetThroughput> {
 
 async function netPing(): Promise<NetPing> {
   if (windowsSampler) return windowsSampler.netPing()
-  const host = pingHost
-  const ms = await internetEcho(host)
-  // An echo to a host changed while it was on its way counts in no run of losses: not the old
-  // host's, which is done with, nor the new one's.
-  if (host !== pingHost) return { host, ms, lost: 0 }
+  // An echo to a host changed while it was on its way is sent again to the new one: the old
+  // host's answer is never the reading, nor counted in the new host's run of losses.
+  const { host, result: ms } = await echoFollowingHost(() => pingHost, internetEcho)
   pingLost = lostAfter(pingLost, ms)
   return { host, ms, lost: pingLost }
 }
@@ -365,14 +363,14 @@ async function diskIo(): Promise<DiskIo> {
  * The Wi-Fi pane's link and echoes, every second, and the OS's log of
  * connections every five (wifi/index.ts). Read only while the pane is seen.
  */
-const netWifi = () => readWifi(windowsSampler, pingHost)
+const netWifi = () => readWifi(windowsSampler, () => pingHost)
 const netWifiEvents = () => readWifiEvents(windowsSampler)
 
 /**
  * The Ethernet pane's wired adapters and the echo round they share with Wi-Fi
  * (ethernet/index.ts). Read only while the pane is seen.
  */
-const netEthernet = () => readEthernet(windowsSampler, pingHost)
+const netEthernet = () => readEthernet(windowsSampler, () => pingHost)
 
 export const SOURCES: Record<MetricSourceId, SourceDefinition> = {
   'cpu.info': { once: true, collect: cpuInfo },

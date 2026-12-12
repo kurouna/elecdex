@@ -34,13 +34,21 @@ const wifiEchoes = (links: readonly WifiLink[], now: number): WifiGatewayEcho[] 
     now,
   )
 
-export async function readWifi(sampler: WindowsSampler | null, host: string): Promise<NetWifi> {
+/**
+ * `host` is asked for after the adapters are read, not before: the echo host may change in
+ * between (settings.json), and pinging the one there was would start the old host's ping again.
+ */
+export async function readWifi(
+  sampler: WindowsSampler | null,
+  echoHost: () => string,
+): Promise<NetWifi> {
   if (stub !== null) return stubWifi(stub, startedAt, Date.now())
   if (sampler !== null) return sampler.wifi()
   reader ??= process.platform === 'linux' ? new LinuxWifiReader() : new DarwinWifiReader()
   const links = await reader.read()
   const now = Date.now()
   const gateways = wifiEchoes(links, now)
+  const host = echoHost()
   const internet = internetPing.read(host, now)
   return {
     links,

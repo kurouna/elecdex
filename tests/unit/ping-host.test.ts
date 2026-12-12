@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pingHostFrom } from '../../src/services/metrics/ping-host.js'
+import { echoFollowingHost, pingHostFrom } from '../../src/services/metrics/ping-host.js'
 import { DEFAULT_ECHO_HOST, isEchoHost } from '../../src/shared/echo-host.js'
 
 /**
@@ -101,5 +101,41 @@ describe('pingHostFrom', () => {
     expect(pingHostFrom('127.0.0.1', '223.5.5.5')).toBe('127.0.0.1')
     expect(pingHostFrom('127.0.0.1', 'nonsense')).toBe('127.0.0.1')
     expect(pingHostFrom('127.0.0.1', '127.0.0.2')).toBe('127.0.0.2')
+  })
+})
+
+/**
+ * An echo to a host that was changed while the echo was on its way is the old host's: it is sent
+ * again to the new one rather than come back as the reading (Linux and macOS, where the network
+ * status pane's echo waits for its answer). Found in review: the old host's sample reached the
+ * panes just after the broker had dropped the one it kept.
+ */
+describe('echoFollowingHost', () => {
+  it('echoes the host there is now', async () => {
+    const asked: string[] = []
+    const got = await echoFollowingHost(
+      () => '1.1.1.1',
+      async (host) => {
+        asked.push(host)
+        return 9
+      },
+    )
+    expect(got).toEqual({ host: '1.1.1.1', result: 9 })
+    expect(asked).toEqual(['1.1.1.1'])
+  })
+
+  it('echoes again, to the new host, when the host changed on the way', async () => {
+    let host = '1.1.1.1'
+    const asked: string[] = []
+    const got = await echoFollowingHost(
+      () => host,
+      async (to) => {
+        asked.push(to)
+        if (to === '1.1.1.1') host = '223.5.5.5'
+        return to === '1.1.1.1' ? null : 12
+      },
+    )
+    expect(asked).toEqual(['1.1.1.1', '223.5.5.5'])
+    expect(got).toEqual({ host: '223.5.5.5', result: 12 })
   })
 })

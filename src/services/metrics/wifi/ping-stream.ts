@@ -143,12 +143,14 @@ export class PingStream {
         newline = buffer.indexOf('\n')
       }
     })
-    child.on('error', () => {
-      if (this.child === child) this.child = null
-    })
-    child.on('exit', () => {
-      if (this.child === child) this.child = null
-    })
+    // A ping that ended on its own (or never started) is no longer running.
+    const gone = () => {
+      if (this.child !== child) return
+      this.child = null
+      running.delete(this)
+    }
+    child.on('error', gone)
+    child.on('exit', gone)
     this.idle = setInterval(() => {
       if (Date.now() - this.lastAsked > IDLE_MS) this.end()
     }, 5000)

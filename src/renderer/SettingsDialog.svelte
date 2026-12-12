@@ -118,7 +118,10 @@ const clashes = $derived(conflicts(settings.keybindings, platform, { globalActiv
 
 $effect(() => {
   if (!ui.settingsOpen) return
+  // What the dialog said last time is not about this opening: it stays mounted while closed.
   globalRefusal = null
+  webCleared = false
+  pingHostTyped = null
   // Read again on every opening: the user may have turned the sign-in entry off
   // in the platform's own settings since it was last asked.
   void background.refresh()
@@ -196,6 +199,14 @@ $effect(() => {
  */
 let pingHostTyped = $state<string | null>(null)
 let pingHostField = $state<HTMLInputElement>()
+
+// The note is about what was typed in the field as it is: the field is drawn again with the host
+// kept when another section was shown, and changes with the file when settings.json is edited.
+$effect(() => {
+  void section
+  void settings.network.pingHost
+  pingHostTyped = null
+})
 
 function defaultPingHost(): void {
   pingHostTyped = null
@@ -395,9 +406,10 @@ function describeUpdate(status: UpdateStatus): string {
           {#if section === 'general'}
             <section>
               <h3>appearance</h3>
-              <label class="row">
-                <span>theme</span>
+              <div class="row">
+                <label for="settings-theme-field">theme</label>
                 <select
+                  id="settings-theme-field"
                   value={appearance.theme.id}
                   onchange={(e) => {
                     patch({ theme: e.currentTarget.value })
@@ -416,7 +428,7 @@ function describeUpdate(status: UpdateStatus): string {
                 >
                   themes folder
                 </button>
-              </label>
+              </div>
               {#if appearance.catalog.problems.length > 0}
                 <!-- A theme file that does not parse is simply left out of the list
                      above, which from the outside looks like the file being ignored
@@ -503,9 +515,10 @@ function describeUpdate(status: UpdateStatus): string {
 
             <section>
               <h3>terminal</h3>
-              <label class="row">
-                <span>start folder</span>
+              <div class="row">
+                <label for="settings-start-directory-field">start folder</label>
                 <input
+                  id="settings-start-directory-field"
                   type="text"
                   class="path"
                   spellcheck="false"
@@ -528,7 +541,7 @@ function describeUpdate(status: UpdateStatus): string {
                 >
                   home
                 </button>
-              </label>
+              </div>
               <p class="note" class:problem={startDirectory?.fellBack} data-testid="settings-start-directory-note">
                 {#if startDirectory?.share}
                   A network share is never used: new shells start at home ({startDirectory.path}) instead.
@@ -624,9 +637,10 @@ function describeUpdate(status: UpdateStatus): string {
                  each change starts the echo over. -->
             <section>
               <h3>network</h3>
-              <label class="row">
-                <span>echo host</span>
+              <div class="row">
+                <label for="settings-ping-host-field">echo host</label>
                 <input
+                  id="settings-ping-host-field"
                   type="text"
                   class="path"
                   spellcheck="false"
@@ -645,7 +659,7 @@ function describeUpdate(status: UpdateStatus): string {
                 >
                   default
                 </button>
-              </label>
+              </div>
               <p class="note" class:problem={pingHostTyped !== null} data-testid="settings-ping-host-note">
                 {#if pingHostTyped !== null}
                   Not an IPv4 address the echo can go to: it still goes to {settings.network.pingHost}.
@@ -1268,7 +1282,8 @@ h3 {
   color: var(--text);
 }
 
-.row > span:first-child {
+.row > span:first-child,
+.row > label:first-child {
   min-width: 11rem;
   color: var(--text-muted);
 }

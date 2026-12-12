@@ -41,6 +41,7 @@ beforeEach(() => {
       startDirectory: async () => null,
       openFile: async () => {},
     },
+    web: { clearData: async () => {} },
     background: {
       suspendShortcut: async () => {},
       state: async () => null,
@@ -128,5 +129,66 @@ describe('the echo host field', () => {
     await hostField()
     const reset = screen.getByTestId('settings-ping-host-default') as HTMLButtonElement
     expect(reset.disabled).toBe(true)
+  })
+})
+
+/**
+ * What the dialog said about something typed or done goes when the dialog does: it stays mounted
+ * while closed, so a note kept in its own state outlived the field it was about. Found in review:
+ * a host typed amiss, closed and opened again, showed 1.1.1.1 in the field under a red note that
+ * it was not usable.
+ */
+describe('what the dialog said, opened again', () => {
+  async function reopen(): Promise<void> {
+    ui.closeSettings()
+    await settle()
+    ui.openSettings('general')
+    await settle()
+  }
+
+  it('no longer says a host typed amiss is refused', async () => {
+    await type(await hostField(), 'dns.alidns.com')
+    expect(note().classList.contains('problem')).toBe(true)
+    await reopen()
+    expect((screen.getByTestId('settings-ping-host') as HTMLInputElement).value).toBe('1.1.1.1')
+    expect(note().classList.contains('problem')).toBe(false)
+    expect((screen.getByTestId('settings-ping-host-default') as HTMLButtonElement).disabled).toBe(
+      true,
+    )
+  })
+
+  it('no longer says so once settings.json names a host by hand', async () => {
+    await type(await hostField(), 'dns.alidns.com')
+    appearance.settings = { ...appearance.settings, network: { pingHost: '223.5.5.5' } }
+    await settle()
+    expect((screen.getByTestId('settings-ping-host') as HTMLInputElement).value).toBe('223.5.5.5')
+    expect(note().classList.contains('problem')).toBe(false)
+  })
+
+  it('no longer says the web panes were signed out', async () => {
+    render(SettingsDialog)
+    await settle()
+    const clear = screen.getByTestId('settings-web-clear')
+    await fireEvent.click(clear)
+    await settle()
+    await fireEvent.click(screen.getByTestId('settings-web-clear'))
+    await settle()
+    expect(screen.queryByTestId('settings-web-cleared')).not.toBeNull()
+    await reopen()
+    expect(screen.queryByTestId('settings-web-cleared')).toBeNull()
+  })
+})
+
+// A label names the one field it holds: with a button inside it too, the button's word went into
+// the field's name ("echo host default"), and a click on the label's words could reach the button.
+describe('the rows with a field and buttons', () => {
+  it.each([
+    ['textbox', 'echo host', 'settings-ping-host'],
+    ['textbox', 'start folder', 'settings-start-directory'],
+    ['combobox', 'theme', 'settings-theme'],
+  ] as const)('name the %s %j alone', async (role, name, testid) => {
+    render(SettingsDialog)
+    await settle()
+    expect(screen.getByRole(role, { name })).toBe(screen.getByTestId(testid))
   })
 })

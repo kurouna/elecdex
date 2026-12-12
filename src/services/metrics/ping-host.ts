@@ -21,3 +21,19 @@ export function pingHostFrom(testHost: string | undefined, setting?: unknown): s
   if (testHost === undefined || !isLoopback(testHost)) return host
   return isLoopback(host) ? host : testHost
 }
+
+/**
+ * `echo` to the host there is now, and again to the new one if the host changed while the echo
+ * was on its way: an answer from the old host is never the reading. Settings change by hand, so
+ * this goes round once at most in practice.
+ */
+export async function echoFollowingHost<T>(
+  current: () => string,
+  echo: (host: string) => Promise<T>,
+): Promise<{ host: string; result: T }> {
+  for (;;) {
+    const host = current()
+    const result = await echo(host)
+    if (current() === host) return { host, result }
+  }
+}
