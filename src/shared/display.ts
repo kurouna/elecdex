@@ -50,7 +50,8 @@ export function monitorFromArgv(argv: readonly string[]): number | null {
     const match = SWITCH.exec(arg)
     if (match === null) continue
     const n = Number(match[1])
-    wanted = n <= MAX_DISPLAY_NUMBER ? n : null
+    // Past what any display could be, it is passed over like 0 or a word: it never drops one before.
+    if (n <= MAX_DISPLAY_NUMBER) wanted = n
   }
   return wanted
 }
@@ -106,12 +107,17 @@ export interface DisplayList {
   placeable: boolean
 }
 
-/** How the window is made: where, whether fullscreen at once, and what is done to it then. */
+/** How the window is made, where it is put, and when it goes fullscreen. */
 export interface WindowPlan {
   create: DisplayRect
-  fullscreen: boolean
-  /** Done once the window exists, before it is shown: null when it is made as it will stay. */
-  settle: { bounds: DisplayRect; fullscreen: boolean } | null
+  /** The bounds it is given once made, before it is shown: null when it is made where it stays. */
+  bounds: DisplayRect | null
+  /**
+   * When it goes fullscreen: as it is made ('made', BrowserWindow's own option), once it is put
+   * on its display ('placed', still before it is shown), when it is first shown ('shown'), or
+   * not at all (null, `--windowed`).
+   */
+  fullscreen: 'made' | 'placed' | 'shown' | null
 }
 
 /**
@@ -122,15 +128,21 @@ export interface WindowPlan {
  * whatever the scale - then given the display's bounds there, then made fullscreen. On macOS,
  * where fullscreen is a Space of its own and asking for it before the window is shown is untried,
  * it is made fullscreen where it is made, as before.
+ *
+ * A window started hidden (in the background at sign-in) must stay hidden. On Windows a hidden
+ * window made fullscreen does (measured, Electron 45). On Linux Electron shows a hidden window it
+ * is asked to make fullscreen, so there it goes fullscreen when it is first shown.
  */
 export function windowPlan(
   display: DisplayLike,
   primary: DisplayLike,
-  fullscreen: boolean,
-  platform: string,
+  how: { fullscreen: boolean; shown: boolean; platform: string },
 ): WindowPlan {
-  if (display.id === primary.id || platform === 'darwin')
-    return { create: display.bounds, fullscreen, settle: null }
+  const late = how.platform === 'linux' && !how.shown
+  const when = (now: 'made' | 'placed'): WindowPlan['fullscreen'] =>
+    !how.fullscreen ? null : late ? 'shown' : now
+  if (display.id === primary.id || how.platform === 'darwin')
+    return { create: display.bounds, fullscreen: when('made'), bounds: null }
   const area = display.workArea
   const width = Math.max(1, Math.floor(area.width / 2))
   const height = Math.max(1, Math.floor(area.height / 2))
@@ -141,7 +153,21 @@ export function windowPlan(
       width,
       height,
     },
-    fullscreen: false,
-    settle: { bounds: display.bounds, fullscreen },
+    fullscreen: when('placed'),
+    bounds: display.bounds,
   }
+}
+
+/** The part of a BrowserWindow `placeWindow` uses. */
+export interface PlaceableWindow {
+  setBounds(bounds: DisplayRect): void
+  setFullScreen(on: boolean): void
+  once(event: 'show', handler: () => void): unknown
+}
+
+/** Carries out the rest of a plan on the window just made (its `create` and 'made' are done). */
+export function placeWindow(win: PlaceableWindow, plan: WindowPlan): void {
+  if (plan.bounds !== null) win.setBounds(plan.bounds)
+  if (plan.fullscreen === 'placed') win.setFullScreen(true)
+  else if (plan.fullscreen === 'shown') win.once('show', () => win.setFullScreen(true))
 }

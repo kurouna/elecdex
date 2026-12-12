@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import type { WindowState } from '@shared/api'
 import { isWayland } from '@shared/background'
 import { CH } from '@shared/channels'
-import { chooseDisplay, windowPlan } from '@shared/display'
+import { chooseDisplay, placeWindow, windowPlan } from '@shared/display'
 import { BrowserWindow, screen, shell } from 'electron'
 import { serveApp } from './app-protocol.js'
 import { appPage } from './app-scheme.js'
@@ -61,7 +61,11 @@ export function createMainWindow(opts: CreateWindowOptions): BrowserWindow {
   const display = isWayland(process.env)
     ? primary
     : chooseDisplay(screen.getAllDisplays(), primary, opts.wanted)
-  const plan = windowPlan(display, primary, opts.fullscreen, process.platform)
+  const plan = windowPlan(display, primary, {
+    fullscreen: opts.fullscreen,
+    shown: opts.show,
+    platform: process.platform,
+  })
   const icon = windowIcon()
 
   const win = new BrowserWindow({
@@ -81,7 +85,7 @@ export function createMainWindow(opts: CreateWindowOptions): BrowserWindow {
       : {
           titleBarOverlay: { color: '#05080d', symbolColor: '#8fe3ea', height: TITLE_BAR_HEIGHT },
         }),
-    fullscreen: plan.fullscreen,
+    fullscreen: plan.fullscreen === 'made',
     webPreferences: {
       preload: PRELOAD,
       // The whole point of the rewrite: the renderer is a plain web page.
@@ -101,11 +105,9 @@ export function createMainWindow(opts: CreateWindowOptions): BrowserWindow {
   })
 
   // Made small inside another display, it is on that display now: sized there, at its own
-  // scale, then made fullscreen there - before it is ever shown.
-  if (plan.settle !== null) {
-    win.setBounds(plan.settle.bounds)
-    if (plan.settle.fullscreen) win.setFullScreen(true)
-  }
+  // scale, then made fullscreen there - before it is shown, or as it is shown where a hidden
+  // window would come up on the screen (shared/display.ts).
+  placeWindow(win, plan)
 
   if (opts.show) win.once('ready-to-show', () => win.show())
 
