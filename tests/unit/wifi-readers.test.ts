@@ -11,7 +11,11 @@ import {
   resolvers,
   standardOfRate,
 } from '../../src/services/metrics/wifi/linux'
-import { PingStream, parsePingReply } from '../../src/services/metrics/wifi/ping-stream'
+import {
+  endAllPings,
+  PingStream,
+  parsePingReply,
+} from '../../src/services/metrics/wifi/ping-stream'
 import { stubWifi, stubWifiEvents } from '../../src/services/metrics/wifi/stub'
 import {
   parseWifiLine,
@@ -413,6 +417,39 @@ describe('the ping stream', () => {
     const stream = new PingStream(ping.spawn)
     expect(stream.read('1.1.1.1; rm -rf /')).toBeUndefined()
     expect(ping.started).toEqual([])
+  })
+
+  // The target and the source are ping's own arguments: one starting with a dash would be read
+  // as an option (`-f` floods), not as a host.
+  it.each(['-f', '-c1', '--help'])('refuses %j as a target or a source', (value) => {
+    const ping = fakePing()
+    const stream = new PingStream(ping.spawn)
+    expect(stream.read(value)).toBeUndefined()
+    expect(stream.read('192.0.2.1', Date.now(), value)).toBeUndefined()
+    expect(ping.started).toEqual([])
+  })
+
+  // The collector's pings are its children, and a ping whose echoes go unanswered writes nothing
+  // (iputils), so it never meets the closed pipe: ended with the collector or left running for good.
+  it('ends every running ping, the internet one and the gateways, when the collector goes', () => {
+    const killed: string[] = []
+    const spawn = (target: string): ChildProcess =>
+      Object.assign(new EventEmitter(), {
+        stdout: new PassThrough(),
+        kill: () => {
+          killed.push(target)
+          return true
+        },
+      }) as unknown as ChildProcess
+    const internet = new PingStream(spawn)
+    const gateway = new PingStream(spawn)
+    internet.read('192.0.2.1')
+    gateway.read('192.0.2.254', Date.now(), 'eth0')
+    endAllPings()
+    expect(killed.sort()).toEqual(['192.0.2.1', '192.0.2.254'])
+    // Ended once: a stream that was ended is not ended again.
+    endAllPings()
+    expect(killed).toHaveLength(2)
   })
 })
 

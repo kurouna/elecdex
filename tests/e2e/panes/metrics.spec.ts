@@ -166,6 +166,37 @@ test('the collector is never started for a layout without monitoring widgets', a
   }
 })
 
+/** The host of the internet echo the page is given now: the last one kept, or the next. */
+const echoHost = (page: Launched['page']) =>
+  page.evaluate(
+    () =>
+      new Promise<string>((resolve) => {
+        const off = window.elecdex.metrics.subscribe('net.ping', (sample) => {
+          resolve(sample.data.host)
+          queueMicrotask(() => off())
+        })
+      }),
+  )
+
+// settings.json's network.pingHost (issue #47), from the start and changed while the app runs:
+// main tells the collector, which moves its echoes over without starting again. Loopback hosts,
+// which the tests' ELECDEX_PING_HOST lets through, so nothing leaves the machine; only the host
+// is checked, since macOS answers on 127.0.0.1 alone.
+test('the internet echo goes to the host settings.json names, and to a new one at once', async () => {
+  const { page, close } = await launch(undefined, {
+    layout: { version: 1, root: { kind: 'pane', id: 'n', widget: 'netstat' } },
+    settings: { network: { pingHost: '127.0.0.2' } },
+  })
+  try {
+    await expect.poll(() => echoHost(page), { timeout: 30_000 }).toBe('127.0.0.2')
+    await page.evaluate(() => window.elecdex.settings.patch({ network: { pingHost: '127.0.0.3' } }))
+    await expect.poll(() => echoHost(page), { timeout: 30_000 }).toBe('127.0.0.3')
+    await expect(page.getByTestId('net-state')).toHaveText(/ONLINE|OFFLINE/)
+  } finally {
+    await close()
+  }
+})
+
 test('what cannot change is collected once, however often it is subscribed again', async () => {
   const STATIC = ['cpu.info', 'os.info', 'hardware.system'] as const
   const { page, userData, close } = await launch()

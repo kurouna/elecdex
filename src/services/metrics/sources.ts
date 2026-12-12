@@ -72,11 +72,31 @@ import { WindowsSampler } from './windows-sampler.js'
 const isWindows = process.platform === 'win32'
 const byPlatform = (windows: number, other: number): number => (isWindows ? windows : other)
 
-/** Host pinged for latency: 1.1.1.1, or a loopback address in the tests (ping-host.ts). */
-export const PING_HOST = pingHostFrom(process.env.ELECDEX_PING_HOST)
+/**
+ * Host pinged for latency: the one settings.json names, 1.1.1.1 by default, or a loopback address
+ * in the tests (ping-host.ts). Main tells it before anything is read (`setEchoHost`).
+ */
+let pingHost = pingHostFrom(process.env.ELECDEX_PING_HOST)
+
+/** Echoes lost in a row, outside Windows: the sampler counts its own there. */
+let pingLost = 0
 
 /** One long-lived sampler shared by every frequent Windows source. */
-const windowsSampler = isWindows ? new WindowsSampler(PING_HOST) : null
+const windowsSampler = isWindows ? new WindowsSampler(pingHost) : null
+
+/**
+ * settings.json's `network.pingHost`, from main: at the collector's start and on every change.
+ * The echoes switch over where they are made - the Windows sampler starts its script again, the
+ * long-lived pings elsewhere follow the host they are read for - and the run of losses starts
+ * again, since the old host's losses are not the new one's.
+ */
+export function setEchoHost(setting: unknown): void {
+  const next = pingHostFrom(process.env.ELECDEX_PING_HOST, setting)
+  if (next === pingHost) return
+  pingHost = next
+  pingLost = 0
+  windowsSampler?.setPingHost(next)
+}
 
 /** Processes reported in the top list. */
 const TOP_PROCESSES = 12
@@ -264,22 +284,23 @@ async function netThroughput(): Promise<NetThroughput> {
   }
 }
 
-/** Echoes lost in a row, outside Windows: the sampler counts its own there. */
-let pingLost = 0
-
 async function netPing(): Promise<NetPing> {
   if (windowsSampler) return windowsSampler.netPing()
-  const ms = await internetEcho()
+  const host = pingHost
+  const ms = await internetEcho(host)
+  // An echo to a host changed while it was on its way counts in no run of losses: not the old
+  // host's, which is done with, nor the new one's.
+  if (host !== pingHost) return { host, ms, lost: 0 }
   pingLost = lostAfter(pingLost, ms)
-  return { host: PING_HOST, ms, lost: pingLost }
+  return { host, ms, lost: pingLost }
 }
 
-async function internetEcho(): Promise<number | null> {
+async function internetEcho(host: string): Promise<number | null> {
   // While the Wi-Fi or Ethernet pane pings the same host every second (one stream serves both,
   // wifi/index.ts), its echo is this one's too.
-  const shared = sharedInternetPing(PING_HOST)
+  const shared = sharedInternetPing(host)
   if (shared !== undefined) return shared
-  const ms = await si.inetLatency(PING_HOST)
+  const ms = await si.inetLatency(host)
   return typeof ms === 'number' && ms >= 0 ? ms : null
 }
 
@@ -344,14 +365,14 @@ async function diskIo(): Promise<DiskIo> {
  * The Wi-Fi pane's link and echoes, every second, and the OS's log of
  * connections every five (wifi/index.ts). Read only while the pane is seen.
  */
-const netWifi = () => readWifi(windowsSampler, PING_HOST)
+const netWifi = () => readWifi(windowsSampler, pingHost)
 const netWifiEvents = () => readWifiEvents(windowsSampler)
 
 /**
  * The Ethernet pane's wired adapters and the echo round they share with Wi-Fi
  * (ethernet/index.ts). Read only while the pane is seen.
  */
-const netEthernet = () => readEthernet(windowsSampler, PING_HOST)
+const netEthernet = () => readEthernet(windowsSampler, pingHost)
 
 export const SOURCES: Record<MetricSourceId, SourceDefinition> = {
   'cpu.info': { once: true, collect: cpuInfo },

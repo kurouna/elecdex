@@ -18,7 +18,7 @@ import type { ElectronApplication } from '@playwright/test'
  *    session, `net.fetch` too) from the very first request, through Chromium's own net log; Node's
  *    own requests at start are not covered by anything a test can do.
  *  - other processes: the metrics collector (a utilityProcess) and the Windows sampler it starts.
- *    Their internet echo (`PING_HOST`, services/metrics/sources.ts) is ICMP and not a request at
+ *    Their internet echo (`pingHost`, services/metrics/sources.ts) is ICMP and not a request at
  *    all; contracts/no-external.spec.ts reads it from the samples instead.
  */
 

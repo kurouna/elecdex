@@ -35,7 +35,9 @@ the files above is read or edited.
   WlanQueryInterface opcode 7 (a unit test holds the script to it); on macOS never CoreWLAN. Only
   the named event-log fields leave the script.
   - One echo round serves the network status pane and this one, pinged in the collector, never
-    in main.
+    in main. Its host is `network.pingHost` (IPv4 only, shared/echo-host.ts; 1.1.1.1 by default),
+    told to the collector as an `echoHost` message and switched without restarting it; under the
+    tests' `ELECDEX_PING_HOST` a setting is taken only if it is loopback too (ping-host.ts).
   - `net.wifi` and `net.wifi.events` are private and not kept while hidden. Judgements are pure
     in shared/wifi/. Every `data-hint` figure has a card in widgets/wifi/hints.ts quoting
     `WIFI_LIMITS` (a unit test checks).

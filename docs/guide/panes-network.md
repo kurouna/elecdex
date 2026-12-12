@@ -20,7 +20,8 @@ The other panes of the system column are on [System panes](panes-system.md). Eve
 
 - The page (the renderer) has no network access. Every reading on this page is taken by the metrics collector, a separate utility process, and only while a pane subscribes to it ([System panes: how readings are taken](panes-system.md#how-readings-are-taken)).
 - On Windows the frequent readings come from one long-lived PowerShell, the `WindowsSampler`, reading .NET and Win32 APIs (IP Helper, ICMP, the WLAN API, performance counters) in a loop - never a process per reading.
-- **One echo serves three panes.** The internet echo goes to `1.1.1.1`. The network status pane, the Wi-Fi pane and the Ethernet pane read the same echo, so the host is never asked twice. It is sent every 5 seconds for network status alone, and every second while a Wi-Fi or Ethernet pane is on screen. Echoes are sent from the collector, never from the main process.
+- **One echo serves three panes.** The internet echo goes to `1.1.1.1`, or to the IPv4 address set as `network.pingHost` (*unreleased*; *echo host* in the settings dialog, [Themes and settings](themes-settings.md#settingsjson)) where 1.1.1.1 does not answer: network status, traffic, world view, Cluster, Wi-Fi and Ethernet all follow it, and a change applies at once. The network status pane, the Wi-Fi pane and the Ethernet pane read the same echo, so the host is never asked twice. It is sent every 5 seconds for network status alone, and every second while a Wi-Fi or Ethernet pane is on screen. Echoes are sent from the collector, never from the main process.
+- **Which way the internet leaves** (the Ethernet pane's *via Wi-Fi*, *via VPN*): Windows asks for the route to the echo host, macOS and Linux read the default route. With an echo host on the local network (the router, a local resolver) the two can differ.
 - **Private readings.** The socket table (`net.sockets`), the Wi-Fi readings (`net.wifi`, `net.wifi.events`) and the Ethernet reading (`net.ethernet`) can never be granted to a plugin: they say where this machine has been and what it talks to. Network status, traffic and the per-country connection counts can be.
 
 | Source | Interval | Used by |
@@ -41,7 +42,7 @@ The other panes of the system column are on [System panes](panes-system.md). Eve
 | Reads | `net.interface` (the adapter that holds the default route) and `net.ping` |
 | Platforms | Windows: the sampler (IP Helper for the interface, ICMP for the echo). macOS, Linux: systeminformation, or the Wi-Fi or Ethernet pane's running echo when there is one |
 
-- Three figures: **STATE**, the interface's **IPV4** address, and **PING** to `1.1.1.1` in milliseconds. The subtitle names the interface.
+- Three figures: **STATE**, the interface's **IPV4** address, and **PING** to the echo host (`1.1.1.1` by default) in milliseconds. The subtitle names the interface.
 - **ONLINE** means the interface is up *and* the ping host answers: an interface can be up on a network with no route out, and that is reported as **OFFLINE**. With no reading yet, **UNKNOWN**.
 - **OFFLINE** comes after two echoes in a row go unanswered (about 10 seconds), never after one: a Wi-Fi link can pass nothing for a few seconds without dropping. A single lost echo shows as `--ms` in **PING** while the state stays.
 - With no default route, Windows falls back to any real adapter with an address (never loopback) and reports it down.
@@ -58,14 +59,14 @@ The other panes of the system column are on [System panes](panes-system.md). Eve
 
 - Running totals (`OUT` and `IN`) over one graph labelled in MB/s: upload above the axis, download mirrored below it, on one scale set by the larger direction.
 - The traffic goes on being sampled behind another tab or with the window put away, so the graph has no gap when the pane is seen again; the totals written on the pane are updated only while it is seen.
-- **OFFLINE** is written over the graph when two echoes to `1.1.1.1` in a row go unanswered, the same rule as network status.
+- **OFFLINE** is written over the graph when two echoes to the echo host in a row go unanswered, the same rule as network status.
 
 ## World view
 
 | | |
 | --- | --- |
 | Where | standard, network and earth presets; picker: *world view* |
-| Reads | `net.connections` (5 s): the public peers of established TCP connections, placed by country with a bundled GeoIP database |
+| Reads | `net.connections` (5 s): the public peers of established TCP connections, placed by country with a bundled GeoIP database; and `net.ping` |
 | Platforms | Windows: the sampler's TCP table. Linux: `/proc/net/tcp` and `/proc/net/tcp6`. macOS: `netstat -anp tcp` |
 | Privacy | No address is sent anywhere. The OS location service is never asked |
 
@@ -76,6 +77,7 @@ The other panes of the system column are on [System panes](panes-system.md). Eve
 
 - Connections by country on a turning globe, with the number of connections, the number of countries, and the six countries with the most connections.
 - **"You are here"** is the country of the system time zone, or of the locale when the zone names none (marked *approx.*). The OS location service is never asked, because it would prompt you. eDEX-UI asked an online IP-lookup service instead. If neither gives a country, the pane says *location unavailable* once and still shows the connections.
+- **offline** is written over the globe when two echoes in a row go unanswered and no connection is left, the network status rule with one more condition: a connection still open shows the machine is not cut off.
 - Earthquakes are marked on the globe while the earthquake list is being kept current anyway (quake alerts on, or a quakes pane seen); the globe never makes the app fetch it. See [World panes](panes-world.md).
 - The globe takes one WebGL context and gives it back when the pane closes. It draws on the shared 10 fps frame loop, not on a timer of its own, draws nothing while the pane or window is hidden, and holds still when motion is reduced.
 - Credits shown in the pane: **GeoIP: NRO, CC BY 4.0 · map: Natural Earth**. The database is [`@ip-location-db/geo-whois-asn-country-mmdb`](https://github.com/sapics/ip-location-db), data by the [NRO](https://www.nro.net/), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
@@ -113,7 +115,7 @@ The other panes of the system column are on [System panes](panes-system.md). Eve
 | | |
 | --- | --- |
 | Where | network preset (over Ethernet), cockpit preset (right column); picker: *Wi-Fi status*; heading WI-FI |
-| Reads | The wireless adapter's link and counters from the OS, an echo to the gateway and to `1.1.1.1` every second, the OS's log of connections (Windows) |
+| Reads | The wireless adapter's link and counters from the OS, an echo to the gateway and to the echo host (`1.1.1.1` by default) every second, the OS's log of connections (Windows) |
 | Updates | Every second, only while the pane is on screen; nothing while it is hidden (the timeline shows the gap) |
 | Platforms | Windows: the WLAN API and WinRT through the sampler. Linux and macOS: parsers unit-tested only, not used on real hardware |
 | Privacy | Nothing behind the location permission: no BSSID and no scan of the networks around. Not available to plugins. **MASK** hides the network's name and the addresses |
@@ -179,7 +181,7 @@ How it reads, per platform:
 | | |
 | --- | --- |
 | Where | network preset (under Wi-Fi), cockpit preset (right column, under Wi-Fi); picker: *Ethernet status*; heading ETHERNET |
-| Reads | The wired adapter's state, speed, duplex, counters and driver settings from the OS; an echo to the gateway (from the adapter's own address) and to `1.1.1.1` every second |
+| Reads | The wired adapter's state, speed, duplex, counters and driver settings from the OS; an echo to the gateway (from the adapter's own address) and to the echo host (`1.1.1.1` by default) every second |
 | Updates | Every second, only while the pane is on screen (the timeline shows the gap) |
 | Platforms | Windows: IP Helper through the sampler. Linux: sysfs files. macOS: `ifconfig` and `netstat`, every 10 seconds. Linux and macOS have only been run on test data |
 | Privacy | The driver's settings are read and never changed. The adapter's GUID and device ids, the connection profile's name, the DNS suffix and the DHCP server are not passed out of the reading script. Not available to plugins |

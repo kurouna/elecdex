@@ -38,7 +38,7 @@ the files above is read or edited.
     powercfg, sysfs or ioreg (`=demo`, `=linux`, `=failed`, `=stale` - a report, then a timeout
     every 3 s - `=charging`, `=none`);
   - `ELECDEX_PING_HOST=127.0.0.1`: the network panes' internet echo stays on this machine (only a
-    loopback address is taken);
+    loopback address is taken, and then `network.pingHost` in settings.json only if it is loopback too);
   - TRANSLATE: closed ports for `ELECDEX_HF_BASE_URL` and `ELECDEX_LLAMA_RELEASES_URL` (no model
     or engine is ever fetched), and `ELECDEX_LLAMA_SERVER`, the llama-server stand-in
     tests/e2e/support/llama-stub.mjs (failures by `ELECDEX_LLAMA_STUB_MODE`); a spec that fetches

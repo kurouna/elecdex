@@ -124,7 +124,7 @@ elecdex 是面向 Windows、macOS 和 Linux 的科幻风格终端模拟器兼系
 
 | 分区 | 内容 |
 | --- | --- |
-| general | appearance（主题、themes folder、动效）、clock（表盘）、sound、terminal（起始文件夹、字号、粘贴多行前询问、响铃）、reading type（ai chat、elec system、translate、rss article）、git（打开文件的方式）、chip-8（显示核心、蜂鸣器音量）、elec-16（蜂鸣器音量、新窗格的皮肤）、layouts（切换布局前询问）、launcher（列出已安装的应用）、web panes（按主题颜色给页面着色、退出所有网站的登录） |
+| general | appearance（主题、themes folder、动效）、clock（表盘）、sound、terminal（起始文件夹、字号、粘贴多行前询问、响铃）、reading type（ai chat、elec system、translate、rss article）、network（echo host，*unreleased*）、git（打开文件的方式）、chip-8（显示核心、蜂鸣器音量）、elec-16（蜂鸣器音量、新窗格的皮肤）、layouts（切换布局前询问）、launcher（列出已安装的应用）、web panes（按主题颜色给页面着色、退出所有网站的登录） |
 | window | 窗口之外的图标、最小化和关闭到图标、全局显示/隐藏快捷键、登录时启动和在后台启动。只在机器能提供某些功能时显示（[键盘与布局](keyboard.zh-CN.md#在后台运行)） |
 | keyboard | 所有快捷键，可重新绑定（[键盘与布局](keyboard.zh-CN.md#重新绑定快捷键)） |
 | alerts | 地震和海啸：数据源、警报、阈值、系统通知、提示音 |
@@ -182,6 +182,7 @@ elecdex 是面向 Windows、macOS 和 Linux 的科幻风格终端模拟器兼系
 | `layout.confirmSwitch` | `true` | 有 shell 打开时，应用已保存布局前询问 |
 | `web.tint` | `false` | 用主题的强调色绘制网页 |
 | `updates.check` | `true` | 每天向 GitHub 查询一次是否有更新的版本 |
+| `network.pingHost` | `"1.1.1.1"` | *unreleased。* 网络类窗格为判断互联网是否有响应而 ping 的目标（[网络窗格](panes-network.zh-CN.md#网络读数的读取方式)）。须为 IPv4 地址，例如在 1.1.1.1 无响应的地方能响应的解析服务器。不接受主机名、IPv6 地址、0.0.0.0/8 和组播地址：文件中会回到 `1.1.1.1`，对话框会拒绝输入。修改立即生效 |
 | `quakes.source` | `"auto"` | `auto`（系统为日本设置时使用日本）、`jma`、`usgs` |
 | `quakes.notify` | `false` | 地震警报；开启期间，无论是否打开了地震窗格，每分钟都会检查数据源 |
 | `quakes.minIntensity` | `"5-"` | 日本：发出提醒的最低最大震度（`1` … `7`） |

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { isAgentSource } from './agents.js'
 import { AI_LIMITS, AiProviderSchema } from './ai.js'
+import { DEFAULT_ECHO_HOST, isEchoHost } from './echo-host.js'
 import { defaultElecSettings, ElecSettingsSchema } from './elec.js'
 import { ELEC16_SKINS } from './elec16-units.js'
 import {
@@ -91,6 +92,8 @@ const READING_DEFAULT = {
  * decision 2026-11-22, after WEEK on 2026-11-21).
  */
 export const DEFAULT_CLOCK_FACE = 'longitude'
+
+const NETWORK_DEFAULT = { pingHost: DEFAULT_ECHO_HOST }
 
 export const SettingsSchema = z.object({
   version: z.literal(SETTINGS_VERSION).default(SETTINGS_VERSION),
@@ -221,6 +224,17 @@ export const SettingsSchema = z.object({
       tint: z.boolean().default(false),
     })
     .default({ tint: false }),
+  /**
+   * The network panes' internet echo (issue #47): its host, an IPv4 address (shared/echo-host.ts),
+   * for where 1.1.1.1 does not answer. A host that is not usable reads as the default, and a
+   * broken `network` costs only itself, never the rest of the file.
+   */
+  network: z
+    .object({
+      pingHost: z.string().refine(isEchoHost).catch(DEFAULT_ECHO_HOST).default(DEFAULT_ECHO_HOST),
+    })
+    .catch(NETWORK_DEFAULT)
+    .default(NETWORK_DEFAULT),
   updates: z
     .object({
       /** Ask GitHub once a day whether a newer release exists. Nothing is downloaded. */
@@ -469,6 +483,7 @@ export interface SettingsPatch {
   layout?: Partial<Settings['layout']>
   window?: Partial<Settings['window']>
   updates?: Partial<Settings['updates']>
+  network?: Partial<Settings['network']>
   web?: Partial<Settings['web']>
   /** `sources` replaces the whole list. */
   agents?: Partial<Settings['agents']>
@@ -503,10 +518,18 @@ function mergePlugins(current: Settings['plugins'], value: unknown): Settings['p
   return next
 }
 
+const patchedHostUsable = (network: unknown): boolean =>
+  typeof network !== 'object' ||
+  network === null ||
+  !('pingHost' in network) ||
+  isEchoHost((network as { pingHost: unknown }).pingHost)
+
 /** Applies a patch and validates the result; null if the result is invalid. */
 export function applySettingsPatch(current: Settings, patch: unknown): Settings | null {
   if (typeof patch !== 'object' || patch === null) return null
   const p = patch as Record<string, unknown>
+  // What was just typed is refused, not read as the default the file would fall back to.
+  if (!patchedHostUsable(p.network)) return null
   const merged = {
     ...current,
     ...(p.theme !== undefined ? { theme: p.theme } : {}),
@@ -515,6 +538,7 @@ export function applySettingsPatch(current: Settings, patch: unknown): Settings 
     sound: merge(current.sound, p.sound),
     window: merge(current.window, p.window),
     updates: merge(current.updates, p.updates),
+    network: merge(current.network, p.network),
     web: merge(current.web, p.web),
     agents: merge(current.agents, p.agents),
     layout: merge(current.layout, p.layout),

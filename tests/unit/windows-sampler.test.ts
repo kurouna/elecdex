@@ -1,3 +1,6 @@
+import type { ChildProcessWithoutNullStreams } from 'node:child_process'
+import { EventEmitter } from 'node:events'
+import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import {
   computeThroughput,
@@ -10,6 +13,7 @@ import {
   toBattery,
   toNetInterface,
   toSwap,
+  WindowsSampler,
 } from '../../src/services/metrics/windows-sampler.js'
 
 const net = (at: number, data: RawAdapter[]): Reading<RawAdapter> => ({ at, data })
@@ -260,5 +264,95 @@ describe('parseSamplerLine: other readings', () => {
       '{"t":"iface","data":[{"n":"x","ip4":null,"mac":"","gw":false}]}',
     )
     expect(parsed).toEqual({ kind: 'iface', data: [{ n: 'x', ip4: null, mac: null, gw: false }] })
+  })
+})
+
+/**
+ * settings.json's `network.pingHost` (issue #47) changed while the sampler runs: the host is
+ * written into its script, so the script is started again with the new one, at once while
+ * something reads. The collector around it goes on.
+ */
+describe('the Windows sampler, given a new echo host', () => {
+  function fakePowerShell() {
+    const scripts: string[] = []
+    const children: (EventEmitter & { stdout: PassThrough; killed: boolean })[] = []
+    const start = (script: string): ChildProcessWithoutNullStreams => {
+      scripts.push(script)
+      const child = Object.assign(new EventEmitter(), {
+        stdin: new PassThrough(),
+        stdout: new PassThrough(),
+        stderr: new PassThrough(),
+        killed: false,
+        kill() {
+          child.killed = true
+          return true
+        },
+      })
+      children.push(child)
+      return child as unknown as ChildProcessWithoutNullStreams
+    }
+    const echo = (ms: number | null) =>
+      children.at(-1)?.stdout.write(`{"t":"ping","data":{"ms":${ms}}}\n`)
+    return { scripts, children, start, echo }
+  }
+
+  const hostOf = (script: string | undefined) =>
+    /\$etherPingHost = '([^']*)'/.exec(script ?? '')?.[1]
+
+  it('starts its script again with the new host, and the echo comes from there', async () => {
+    const ps = fakePowerShell()
+    const sampler = new WindowsSampler('1.1.1.1', ps.start)
+    try {
+      const first = sampler.netPing()
+      ps.echo(null)
+      expect(await first).toEqual({ host: '1.1.1.1', ms: null, lost: 1 })
+      expect(hostOf(ps.scripts[0])).toBe('1.1.1.1')
+
+      sampler.setPingHost('223.5.5.5')
+      expect(ps.children[0]?.killed).toBe(true)
+      expect(ps.scripts).toHaveLength(2)
+      expect(hostOf(ps.scripts[1])).toBe('223.5.5.5')
+      // The old host's losses are not the new one's.
+      const next = sampler.netPing()
+      ps.echo(12)
+      expect(await next).toEqual({ host: '223.5.5.5', ms: 12, lost: 0 })
+    } finally {
+      sampler.stop()
+    }
+  })
+
+  it('does nothing for the host it has', async () => {
+    const ps = fakePowerShell()
+    const sampler = new WindowsSampler('1.1.1.1', ps.start)
+    try {
+      const first = sampler.netPing()
+      ps.echo(5)
+      await first
+      sampler.setPingHost('1.1.1.1')
+      expect(ps.scripts).toHaveLength(1)
+      expect(ps.children[0]?.killed).toBe(false)
+    } finally {
+      sampler.stop()
+    }
+  })
+
+  it('starts nothing while nothing reads: the next reading starts the script with the new host', async () => {
+    const ps = fakePowerShell()
+    const sampler = new WindowsSampler('1.1.1.1', ps.start)
+    sampler.setPingHost('223.5.5.5')
+    expect(ps.scripts).toHaveLength(0)
+    try {
+      const first = sampler.netPing()
+      ps.echo(7)
+      expect((await first).host).toBe('223.5.5.5')
+      expect(hostOf(ps.scripts[0])).toBe('223.5.5.5')
+    } finally {
+      sampler.stop()
+    }
+  })
+
+  it.each(["1.1.1.1'; Remove-Item x", '-f', ''])('refuses %j', (host) => {
+    const sampler = new WindowsSampler('1.1.1.1', fakePowerShell().start)
+    expect(() => sampler.setPingHost(host)).toThrow()
   })
 })

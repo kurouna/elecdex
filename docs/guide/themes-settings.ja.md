@@ -124,7 +124,7 @@ elecdex は Windows・macOS・Linux 向けの SF 風ターミナルエミュレ�
 
 | セクション | 内容 |
 | --- | --- |
-| general | appearance（テーマ、themes folder、モーション）、clock（文字盤）、sound、terminal（開始フォルダー、文字の大きさ、複数行の貼り付けの確認、ベル）、reading type（ai chat、elec system、translate、rss article）、git（ファイルを開くコマンド）、chip-8（コアの表示、ブザーの音量）、elec-16（ブザーの音量、新しいペインのスキン）、layouts（レイアウト切り替えの確認）、launcher（インストール済みアプリの一覧）、web panes（ページにテーマの色を付ける、すべてのサイトからサインアウト） |
+| general | appearance（テーマ、themes folder、モーション）、clock（文字盤）、sound、terminal（開始フォルダー、文字の大きさ、複数行の貼り付けの確認、ベル）、reading type（ai chat、elec system、translate、rss article）、network（echo host、*unreleased*）、git（ファイルを開くコマンド）、chip-8（コアの表示、ブザーの音量）、elec-16（ブザーの音量、新しいペインのスキン）、layouts（レイアウト切り替えの確認）、launcher（インストール済みアプリの一覧）、web panes（ページにテーマの色を付ける、すべてのサイトからサインアウト） |
 | window | ウィンドウの外のアイコン、そこへの最小化と格納、システム全体の表示 / 非表示ショートカット、サインイン時の起動とバックグラウンドでの開始。マシンが何かを提供できるときだけ表示されます（[キーボードとレイアウト](keyboard.ja.md#バックグラウンド実行)） |
 | keyboard | すべてのショートカット。割り当てを変えられます（[キーボードとレイアウト](keyboard.ja.md#ショートカットの割り当て変更)） |
 | alerts | 地震と津波: ソース、速報、しきい値、システム通知、警告音 |
@@ -182,6 +182,7 @@ elecdex は Windows・macOS・Linux 向けの SF 風ターミナルエミュレ�
 | `layout.confirmSwitch` | `true` | シェルが開いている間に保存したレイアウトを適用する前に確認する |
 | `web.tint` | `false` | Web ページをテーマのアクセント色で描く |
 | `updates.check` | `true` | 1 日 1 回、GitHub に新しいリリースを問い合わせる |
+| `network.pingHost` | `"1.1.1.1"` | *unreleased。* ネットワーク系のペインが、インターネットが応答するかを確かめるために ping を送る宛先（[ネットワークのペイン](panes-network.ja.md#ネットワークの読み取りのしくみ)）。IPv4 アドレスで指定します。たとえば 1.1.1.1 が応答しない場所で応答するリゾルバです。ホスト名、IPv6 アドレス、0.0.0.0/8、マルチキャストのアドレスは受け付けません。ファイルでは `1.1.1.1` に戻り、ダイアログでは入力を拒みます。変更はすぐ反映されます |
 | `quakes.source` | `"auto"` | `auto`（システムが日本向けの設定なら日本）、`jma`、`usgs` |
 | `quakes.notify` | `false` | 地震の速報。オンの間は、地震ペインが開いているかどうかに関係なく、ソースを毎分確認します |
 | `quakes.minIntensity` | `"5-"` | 日本: 知らせる最大震度の下限（`1` … `7`） |

@@ -6,13 +6,18 @@ import {
   type MetricSourceId,
   type MetricsStats,
 } from '@shared/metrics'
+import type { Settings } from '@shared/settings'
 import { type UtilityProcess, utilityProcess, type WebContents } from 'electron'
 import type { WorkerMessage, WorkerRequest } from '../../services/metrics.worker.js'
 import { whenPageGoes } from '../ipc/page-gone.js'
+import type { SettingsHandle } from '../ipc/settings.js'
 import { registerTable } from '../ipc/table.js'
 import { SubscriptionRegistry } from './subscriptions.js'
 
 const WORKER = fileURLToPath(new URL('./metrics.worker.js', import.meta.url))
+
+/** The readings that carry the internet echo: what was kept of them is for the old host. */
+const ECHO_SOURCES: readonly string[] = ['net.ping', 'net.wifi', 'net.ethernet']
 
 /** Restart delays after the collector crashes, capped. */
 const RESTART_BACKOFF_MS = [500, 2000, 5000, 15_000]
@@ -39,6 +44,24 @@ export class MetricsBroker {
   private disposed = false
   private nextNonce = 1
   private readonly pendingStats = new Map<number, (m: WorkerMessage & { t: 'stats' }) => void>()
+  /** settings.json's `network.pingHost`, as written: the collector checks it (ping-host.ts). */
+  private echoHost: string
+
+  constructor(echoHost: string) {
+    this.echoHost = echoHost
+  }
+
+  /**
+   * A new host for the internet echo goes to the running collector, which switches its pings
+   * over without a restart (a restart would lose every reading it holds). What was kept of the
+   * echo is the old host's, so it is not given to a pane that opens now.
+   */
+  setEchoHost(host: string): void {
+    if (host === this.echoHost) return
+    this.echoHost = host
+    for (const id of ECHO_SOURCES) this.latest.delete(id)
+    this.request({ t: 'echoHost', host })
+  }
 
   subscribe(sender: WebContents, id: MetricSourceId): void {
     this.track(sender)
@@ -114,6 +137,8 @@ export class MetricsBroker {
   private startWorker(): void {
     const child = utilityProcess.fork(WORKER, [], { serviceName: 'elecdex metrics' })
     this.worker = child
+    // Before what to read: the first echo already goes to the host settings.json names.
+    this.request({ t: 'echoHost', host: this.echoHost })
 
     child.on('message', (message: WorkerMessage) => {
       // A reading is what shows a collector works, not its start: every collector that dies has
@@ -164,8 +189,13 @@ export class MetricsBroker {
   }
 }
 
-export function registerMetricsIpc(): { dispose: () => void } {
-  const broker = new MetricsBroker()
+const echoHostOf = (settings: Settings): string => settings.network.pingHost
+
+export function registerMetricsIpc(settings: Pick<SettingsHandle, 'current' | 'onChange'>): {
+  dispose: () => void
+} {
+  const broker = new MetricsBroker(echoHostOf(settings.current()))
+  settings.onChange((next) => broker.setEchoHost(echoHostOf(next)))
 
   const unregister = registerTable({
     on: {

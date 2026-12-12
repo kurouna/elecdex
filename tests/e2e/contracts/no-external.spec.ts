@@ -88,28 +88,38 @@ test('with every built-in pane shown and at work, nothing goes to another host',
   }
 })
 
-test('the internet echo of the network panes goes to no host outside the machine', async () => {
-  // The collector echoes 1.1.1.1 for net.ping unless ELECDEX_PING_HOST names a loopback address
-  // (services/metrics/ping-host.ts), which STUB_ENV does: no echo leaves the machine whenever a
-  // network status, globe, throughput or CLUSTER pane is seen in a test.
-  const launched = await launch(undefined, {
-    layout: { version: 1, root: { kind: 'pane', id: 'n', widget: 'netstat' } },
+/** The host of the next internet echo the page is sent. */
+const echoHost = (page: import('@playwright/test').Page) =>
+  page.evaluate(
+    () =>
+      new Promise<string>((resolve) => {
+        const off = window.elecdex.metrics.subscribe('net.ping', (sample) => {
+          resolve(sample.data.host)
+          queueMicrotask(() => off())
+        })
+      }),
+  )
+
+// The collector echoes 1.1.1.1 for net.ping, or the host settings.json names (network.pingHost),
+// unless ELECDEX_PING_HOST names a loopback address (services/metrics/ping-host.ts), which
+// STUB_ENV does: no echo leaves the machine whenever a network status, globe, throughput, CLUSTER,
+// Wi-Fi or Ethernet pane is seen in a test - not even in one that writes a host in settings.json.
+for (const [what, settings] of [
+  ['nothing in settings.json', undefined],
+  ['a host outside it in settings.json', { network: { pingHost: '223.5.5.5' } }],
+] as const) {
+  test(`the internet echo of the network panes goes to no host outside the machine, with ${what}`, async () => {
+    const launched = await launch(undefined, {
+      layout: { version: 1, root: { kind: 'pane', id: 'n', widget: 'netstat' } },
+      ...(settings === undefined ? {} : { settings }),
+    })
+    try {
+      expect(await echoHost(launched.page)).toMatch(/^(127\.\d+\.\d+\.\d+|::1)$/)
+    } finally {
+      await launched.close()
+    }
   })
-  try {
-    const host = await launched.page.evaluate(
-      () =>
-        new Promise<string>((resolve) => {
-          const off = window.elecdex.metrics.subscribe('net.ping', (sample) => {
-            resolve(sample.data.host)
-            queueMicrotask(() => off())
-          })
-        }),
-    )
-    expect(host).toMatch(/^(127\.\d+\.\d+\.\d+|::1)$/)
-  } finally {
-    await launched.close()
-  }
-})
+}
 
 test('the page itself reaches no host: its CSP refuses a fetch before it is made', async () => {
   // A closed port on this machine, not another host: were the CSP ever loosened, the fetch still

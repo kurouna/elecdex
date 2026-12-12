@@ -193,6 +193,7 @@ describe('settings', () => {
         startInBackground: false,
       },
       updates: { check: true },
+      network: { pingHost: '1.1.1.1' },
       layout: { confirmSwitch: true },
       web: { tint: false },
       agents: { sources: ['claude-code'] },

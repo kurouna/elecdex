@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { CH } from '@shared/channels'
+import { SettingsSchema } from '@shared/settings'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
@@ -57,7 +58,7 @@ beforeEach(() => {
   forks.made.length = 0
   forks.at.length = 0
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  ipc = registerMetricsIpc()
+  ipc = registerMetricsIpc({ current: () => SettingsSchema.parse({}), onChange: () => {} })
   bus.emit(CH.metrics.subscribe, { sender: page }, 'cpu.load')
 })
 

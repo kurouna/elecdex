@@ -7,6 +7,7 @@ import {
   signInName,
   trayName,
 } from '@shared/background'
+import { DEFAULT_ECHO_HOST, isEchoHost } from '@shared/echo-host'
 import { ELEC16_SKINS, type Elec16SkinId } from '@shared/elec16-units'
 import {
   availableOn,
@@ -188,6 +189,32 @@ $effect(() => {
     current = false
   }
 })
+
+/**
+ * What was typed for the echo host when it is not one the echo can go to: said under the field
+ * and left there to be put right, never stored (applySettingsPatch refuses it too).
+ */
+let pingHostTyped = $state<string | null>(null)
+let pingHostField = $state<HTMLInputElement>()
+
+function defaultPingHost(): void {
+  pingHostTyped = null
+  if (pingHostField) pingHostField.value = DEFAULT_ECHO_HOST
+  if (settings.network.pingHost !== DEFAULT_ECHO_HOST)
+    patch({ network: { pingHost: DEFAULT_ECHO_HOST } })
+}
+
+function setPingHost(field: HTMLInputElement): void {
+  const typed = field.value.trim()
+  const host = typed === '' ? DEFAULT_ECHO_HOST : typed
+  if (!isEchoHost(host)) {
+    pingHostTyped = typed
+    return
+  }
+  pingHostTyped = null
+  field.value = host
+  if (host !== settings.network.pingHost) patch({ network: { pingHost: host } })
+}
 
 async function chooseStartDirectory(): Promise<void> {
   const chosen = await window.elecdex.settings.chooseStartDirectory()
@@ -590,6 +617,43 @@ function describeUpdate(status: UpdateStatus): string {
                 </label>
               {/each}
               <p class="note">The keys size the pane that has the keyboard, and every pane of its kind.</p>
+            </section>
+
+            <!-- The internet echo of the network panes (issue #47): an IPv4 address, for where
+                 1.1.1.1 does not answer. Stored on Enter or on leaving the field, never per key:
+                 each change starts the echo over. -->
+            <section>
+              <h3>network</h3>
+              <label class="row">
+                <span>echo host</span>
+                <input
+                  type="text"
+                  class="path"
+                  spellcheck="false"
+                  value={settings.network.pingHost}
+                  placeholder={DEFAULT_ECHO_HOST}
+                  onchange={(e) => setPingHost(e.currentTarget)}
+                  bind:this={pingHostField}
+                  data-testid="settings-ping-host"
+                />
+                <button
+                  type="button"
+                  class="link"
+                  disabled={settings.network.pingHost === DEFAULT_ECHO_HOST && pingHostTyped === null}
+                  onclick={defaultPingHost}
+                  data-testid="settings-ping-host-default"
+                >
+                  default
+                </button>
+              </label>
+              <p class="note" class:problem={pingHostTyped !== null} data-testid="settings-ping-host-note">
+                {#if pingHostTyped !== null}
+                  Not an IPv4 address the echo can go to: it still goes to {settings.network.pingHost}.
+                {:else}
+                  Network status, traffic, world view, CLUSTER, Wi-Fi and Ethernet echo
+                  {settings.network.pingHost} to tell whether the internet answers. An IPv4 address only.
+                {/if}
+              </p>
             </section>
 
             <section>

@@ -20,7 +20,8 @@ elecdex 是一款面向 Windows、macOS 和 Linux 的科幻风格终端模拟器
 
 - 页面（渲染进程）没有网络访问权限。本页的所有读数都由运行在独立 utility process 中的指标采集器读取，而且只在有窗格订阅时（[系统窗格：读取方式](panes-system.zh-CN.md#读取方式)）。
 - 在 Windows 上，频繁的读数来自一个常驻的 PowerShell（`WindowsSampler`），它循环读取 .NET 和 Win32 API（IP Helper、ICMP、WLAN API、性能计数器）——从不为每次读取启动进程。
-- **一次 ping 供三个窗格使用。** 对互联网的 ping 发往 `1.1.1.1`。网络状态、Wi-Fi 和 Ethernet 三个窗格读取同一次往返，因此从不重复询问同一主机。只有网络状态时每 5 秒一次；Wi-Fi 或 Ethernet 窗格显示在屏幕上时每秒一次。ping 由采集器发出，从不由主进程发出。
+- **一次 ping 供三个窗格使用。** 对互联网的 ping 发往 `1.1.1.1`。在 1.1.1.1 无响应的地方，可以用 `network.pingHost`（*unreleased*；设置对话框中的 *echo host*，[主题与设置](themes-settings.zh-CN.md#settingsjson)）指定一个 IPv4 地址：网络状态、流量、世界视图、Cluster、Wi-Fi 和 Ethernet 都跟随它，修改立即生效。网络状态、Wi-Fi 和 Ethernet 三个窗格读取同一次往返，因此从不重复询问同一主机。只有网络状态时每 5 秒一次；Wi-Fi 或 Ethernet 窗格显示在屏幕上时每秒一次。ping 由采集器发出，从不由主进程发出。
+- **互联网从哪条路径出去**（Ethernet 窗格的 *via Wi-Fi*、*via VPN*）：Windows 查询到 ping 目标的路由，macOS 和 Linux 读取默认路由。ping 目标在本地网络上（路由器、本地解析服务器）时，两者可能不同。
 - **私有读数。** 套接字表（`net.sockets`）、Wi-Fi 读数（`net.wifi`、`net.wifi.events`）和 Ethernet 读数（`net.ethernet`）永远不能授予插件：它们说明了这台机器去过哪里、在和什么通信。网络状态、流量和按国家统计的连接数可以授予。
 
 | 指标源 | 周期 | 使用的窗格 |
@@ -41,7 +42,7 @@ elecdex 是一款面向 Windows、macOS 和 Linux 的科幻风格终端模拟器
 | 读取 | `net.interface`（持有默认路由的网卡）和 `net.ping` |
 | 平台 | Windows：采样器（网络接口用 IP Helper，ping 用 ICMP）。macOS、Linux：systeminformation，或正在运行的 Wi-Fi 或 Ethernet 窗格的 ping |
 
-- 三个数值：**STATE**、网络接口的 **IPV4** 地址，以及到 `1.1.1.1` 的 **PING**（毫秒）。副标题是网络接口的名称。
+- 三个数值：**STATE**、网络接口的 **IPV4** 地址，以及到 ping 目标（默认 `1.1.1.1`）的 **PING**（毫秒）。副标题是网络接口的名称。
 - **ONLINE** 表示网络接口已启用*并且* ping 的目标有应答：网络接口可能已启用但没有通往外部的路由，此时显示 **OFFLINE**。尚无读数时为 **UNKNOWN**。
 - 只有 ping 连续两次没有应答（约 10 秒）才显示 **OFFLINE**，一次不会：Wi-Fi 可能在保持连接的同时几秒内什么也不通过。只丢失一次时，**PING** 显示 `--ms`，状态不变。
 - 没有默认路由时，Windows 会退而选择任何有地址的真实网卡（从不选回环），并显示为 down。
@@ -58,14 +59,14 @@ elecdex 是一款面向 Windows、macOS 和 Linux 的科幻风格终端模拟器
 
 - 累计流量（`OUT` 和 `IN`），以及一张以 MB/s 标注的曲线图：上传在坐标轴上方，下载在下方镜像显示，共用一个由较大方向决定的刻度。
 - 在其他标签页之后或窗口收起时，流量仍继续采样，因此窗格再次可见时曲线不会断开；窗格上写的累计值只在可见时更新。
-- 对 `1.1.1.1` 的 ping 连续两次没有应答时，曲线图上显示 **OFFLINE**，与网络状态的判定相同。
+- 对 ping 目标的 ping 连续两次没有应答时，曲线图上显示 **OFFLINE**，与网络状态的判定相同。
 
 ## World view
 
 | | |
 | --- | --- |
 | 位置 | standard、network 和 earth 预设；选择器名称 *world view* |
-| 读取 | `net.connections`（5 秒）：已建立的 TCP 连接中的公网对端，用内置的 GeoIP 数据库按国家定位 |
+| 读取 | `net.connections`（5 秒）：已建立的 TCP 连接中的公网对端，用内置的 GeoIP 数据库按国家定位；以及 `net.ping` |
 | 平台 | Windows：采样器的 TCP 表。Linux：`/proc/net/tcp` 和 `/proc/net/tcp6`。macOS：`netstat -anp tcp` |
 | 隐私 | 不向任何地方发送地址。从不询问操作系统的定位服务 |
 
@@ -76,6 +77,7 @@ elecdex 是一款面向 Windows、macOS 和 Linux 的科幻风格终端模拟器
 
 - 在旋转的地球上按国家显示连接，并列出连接数、国家数，以及连接最多的六个国家。
 - **"你在这里"**是系统时区所在的国家（时区无法对应国家时则用区域设置的国家，并标为 *approx.*）。从不询问操作系统的定位服务，因为那会弹出权限请求；eDEX-UI 则是向在线 IP 查询服务询问。两者都得不到国家时，窗格会一次性显示 *location unavailable*，连接仍照常显示。
+- ping 连续两次没有应答且已没有任何连接时，地球上显示 **offline**。这是在网络状态的判定上多加一个条件：仍有打开的连接，就说明这台机器没有断开。
 - 当地震列表因其他原因正在保持更新时（开启了地震提醒，或地震窗格可见），地震会标在地球上；地球本身从不让应用去获取它。见[外部世界窗格](panes-world.zh-CN.md)。
 - 地球占用一个 WebGL 上下文，窗格关闭时归还。它在共享的 10 fps 帧循环上绘制，而不是用自己的定时器；窗格或窗口隐藏时不绘制，开启减少动态效果时保持静止。
 - 窗格中显示的署名：**GeoIP: NRO, CC BY 4.0 · map: Natural Earth**。数据库为 [`@ip-location-db/geo-whois-asn-country-mmdb`](https://github.com/sapics/ip-location-db)，数据来自 [NRO](https://www.nro.net/)，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。
@@ -113,7 +115,7 @@ elecdex 是一款面向 Windows、macOS 和 Linux 的科幻风格终端模拟器
 | | |
 | --- | --- |
 | 位置 | network 预设（Ethernet 上方）、cockpit 预设（右栏）；选择器名称 *Wi-Fi status*；标题 WI-FI |
-| 读取 | 从操作系统读取无线网卡的链路和计数器，每秒对网关和 `1.1.1.1` 各 ping 一次，操作系统的连接日志（Windows） |
+| 读取 | 从操作系统读取无线网卡的链路和计数器，每秒对网关和 ping 目标（默认 `1.1.1.1`）各 ping 一次，操作系统的连接日志（Windows） |
 | 更新 | 每秒一次，只在窗格显示在屏幕上时；隐藏时什么都不读（时间线上留下空白） |
 | 平台 | Windows：通过采样器使用 WLAN API 和 WinRT。Linux 和 macOS：只对解析器做过单元测试，未在真机上使用 |
 | 隐私 | 不读取任何需要定位权限的内容：没有 BSSID，也不扫描周围的网络。不提供给插件。**MASK** 隐藏网络名称和地址 |
@@ -179,7 +181,7 @@ elecdex 是一款面向 Windows、macOS 和 Linux 的科幻风格终端模拟器
 | | |
 | --- | --- |
 | 位置 | network 预设（Wi-Fi 下方）、cockpit 预设（右栏，Wi-Fi 下方）；选择器名称 *Ethernet status*；标题 ETHERNET |
-| 读取 | 从操作系统读取有线网卡的状态、速度、双工、计数器和驱动设置；每秒对网关（从网卡自己的地址）和 `1.1.1.1` 各 ping 一次 |
+| 读取 | 从操作系统读取有线网卡的状态、速度、双工、计数器和驱动设置；每秒对网关（从网卡自己的地址）和 ping 目标（默认 `1.1.1.1`）各 ping 一次 |
 | 更新 | 每秒一次，只在窗格显示在屏幕上时（时间线上留下空白） |
 | 平台 | Windows：通过采样器使用 IP Helper。Linux：sysfs 文件。macOS：`ifconfig` 和 `netstat`，每 10 秒。在 Linux 和 macOS 上只用测试数据运行过 |
 | 隐私 | 驱动设置只读不改。网卡的 GUID 和设备 ID、连接配置文件的名称、DNS 后缀和 DHCP 服务器不会离开读取脚本。不提供给插件 |

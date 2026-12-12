@@ -844,8 +844,17 @@ const startPowerShell: StartSampler = (text) =>
     windowsHide: true,
   })
 
+/**
+ * The echo host is written into the script, so only an address goes in - never anything that
+ * could close the string, nor a leading dash.
+ */
+function scriptHost(host: string): string {
+  if (!/^[A-Za-z0-9.:][A-Za-z0-9.:-]*$/.test(host)) throw new Error(`Invalid ping host: ${host}`)
+  return host
+}
+
 export class WindowsSampler {
-  private readonly pingHost: string
+  private pingHost: string
   private readonly start: StartSampler
   private child: ChildProcessWithoutNullStreams | null = null
   private buffer = ''
@@ -882,11 +891,25 @@ export class WindowsSampler {
 
   /** `start` runs the script; a test gives one that answers for PowerShell. */
   constructor(pingHost: string, start: StartSampler = startPowerShell) {
-    // The host is interpolated into the script, so accept only an address or
-    // hostname - never anything that could close the string.
-    if (!/^[A-Za-z0-9.:-]+$/.test(pingHost)) throw new Error(`Invalid ping host: ${pingHost}`)
-    this.pingHost = pingHost
+    this.pingHost = scriptHost(pingHost)
     this.start = start
+  }
+
+  /**
+   * A new host for the internet echo (settings.json's `network.pingHost`). It is written into the
+   * script, so a running script is stopped and, while anything still reads, started again at once
+   * with the new host; one that is not running takes it when it next starts. Stopping forgets
+   * every reading (`stop`), so the old host's echoes and losses are never served as the new one's.
+   */
+  setPingHost(host: string): void {
+    if (scriptHost(host) === this.pingHost) return
+    this.pingHost = host
+    if (this.child === null) return
+    this.stop()
+    const now = Date.now()
+    if (now - this.lastRead > IDLE_TIMEOUT_MS && this.waiters.size === 0) return
+    this.ensureRunning()
+    this.tellWanted(now)
   }
 
   async throughput(): Promise<NetThroughput> {

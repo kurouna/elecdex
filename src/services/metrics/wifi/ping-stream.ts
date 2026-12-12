@@ -47,7 +47,20 @@ export function pingArgs(
 const spawnPing: SpawnPing = (target, source) =>
   spawn('ping', pingArgs(target, source), { stdio: ['ignore', 'pipe', 'ignore'] })
 
-const SAFE = /^[A-Za-z0-9.:_-]+$/
+/** An address, a host or an interface name: never one starting with a dash, which ping reads as an option. */
+const SAFE = /^[A-Za-z0-9.:_][A-Za-z0-9.:_-]*$/
+
+/**
+ * Every stream with a ping running. The pings are the collector's children and outlive it unless
+ * ended: iputils writes nothing for an unanswered echo, so a ping to a host that never answers
+ * never meets the closed pipe that would end it.
+ */
+const running = new Set<PingStream>()
+
+/** Ends every running ping: the collector calls it as it goes (metrics.worker.ts). */
+export function endAllPings(): void {
+  for (const stream of [...running]) stream.end()
+}
 
 export class PingStream {
   private child: ChildProcess | null = null
@@ -96,6 +109,7 @@ export class PingStream {
   }
 
   end(): void {
+    running.delete(this)
     this.child?.kill()
     this.child = null
     this.target = null
@@ -113,6 +127,7 @@ export class PingStream {
     this.lastMs = null
     const child = this.start(target, source)
     this.child = child
+    running.add(this)
     let buffer = ''
     child.stdout?.setEncoding('utf8')
     child.stdout?.on('data', (chunk: string) => {
