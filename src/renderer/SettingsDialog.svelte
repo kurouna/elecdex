@@ -1,12 +1,14 @@
 <script lang="ts">
 import type { StartDirectory } from '@shared/api'
 import {
+  backgroundOffered,
   chordToAccelerator,
   loginItemPlace,
   type ShortcutState,
   signInName,
   trayName,
 } from '@shared/background'
+import type { DisplayList } from '@shared/display'
 import { DEFAULT_ECHO_HOST, isEchoHost } from '@shared/echo-host'
 import { ELEC16_SKINS, type Elec16SkinId } from '@shared/elec16-units'
 import {
@@ -68,7 +70,7 @@ const READING_ROWS: ReadonlyArray<{ pane: ReadingPane; label: string }> = [
 ]
 /** What this machine can do in the background; main found it out (stores/background). */
 const capabilities = $derived(background.capabilities)
-const SECTIONS = $derived(settingsSections(capabilities))
+const SECTIONS = settingsSections()
 
 let section = $state<Section>('general')
 let version = $state('')
@@ -192,6 +194,27 @@ $effect(() => {
     current = false
   }
 })
+
+/**
+ * The displays elecdex can open on, asked of main each time the window section is shown: one may
+ * have come or gone since. The choice takes effect at the next launch (shared/display.ts).
+ */
+let displayList = $state<DisplayList | null>(null)
+
+$effect(() => {
+  if (!ui.settingsOpen || section !== 'window') return
+  let current = true
+  void window.elecdex.system.displays().then((list) => {
+    if (current) displayList = list
+  })
+  return () => {
+    current = false
+  }
+})
+
+function setDisplay(value: string): void {
+  patch({ window: { display: value === '' ? null : Number(value) } })
+}
 
 /**
  * What was typed for the echo host when it is not one the echo can go to: said under the field
@@ -821,6 +844,50 @@ function describeUpdate(status: UpdateStatus): string {
             {@const toggleClash = clashes['window.toggle']}
             {@const shortcutProblem =
               settings.window.globalShortcut && bgState !== null ? SHORTCUT_PROBLEMS[bgState.shortcut.state] : undefined}
+            {@const wantedDisplay = settings.window.display}
+            {@const missingDisplay =
+              displayList !== null && wantedDisplay !== null && wantedDisplay > displayList.displays.length}
+            <section>
+              <h3>display</h3>
+              {#if displayList !== null && !displayList.placeable}
+                <p class="note" data-testid="settings-display-note">
+                  A Wayland session places every window itself, so elecdex opens where the desktop
+                  puts it.
+                </p>
+              {:else if displayList !== null}
+                <div class="row">
+                  <label for="settings-display-field">open on</label>
+                  <select
+                    id="settings-display-field"
+                    value={wantedDisplay === null ? '' : String(wantedDisplay)}
+                    onchange={(e) => setDisplay(e.currentTarget.value)}
+                    data-testid="settings-display"
+                  >
+                    <option value="">primary display</option>
+                    {#each displayList.displays as d (d.number)}
+                      <option value={String(d.number)}
+                        >{d.number} · {d.label} · {d.width}×{d.height}{d.primary ? ' · primary' : ''}</option
+                      >
+                    {/each}
+                    {#if missingDisplay}
+                      <option value={String(wantedDisplay)}>{wantedDisplay} · not connected</option>
+                    {/if}
+                  </select>
+                </div>
+                {#if missingDisplay}
+                  <p class="note problem" data-testid="settings-display-note">
+                    Display {wantedDisplay} is not connected, so elecdex opens on the primary display
+                    until it is. A change takes effect the next time elecdex starts.
+                  </p>
+                {:else}
+                  <p class="note" data-testid="settings-display-note">
+                    Takes effect the next time elecdex starts. Displays are counted from the left;
+                    <code>--monitor=N</code> chooses one for a single launch.
+                  </p>
+                {/if}
+              {/if}
+            </section>
+            {#if backgroundOffered(capabilities)}
             <section>
               <h3>window</h3>
               {#if capabilities.tray}
@@ -929,6 +996,7 @@ function describeUpdate(status: UpdateStatus): string {
                 </p>
               {/if}
             </section>
+            {/if}
 
             {#if capabilities.launchAtLogin}
               <section>

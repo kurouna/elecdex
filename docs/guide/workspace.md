@@ -412,4 +412,8 @@ them as your keyboard prints them, as they are bound now.
 - In fullscreen on Windows and Linux, moving the pointer into the top-right corner brings down
   minimize, leave-fullscreen and close buttons; close puts elecdex in the notification area when it
   is set to keep running there, and otherwise quits after asking.
-- App flags: `--windowed` (not fullscreen), `--no-intro` (skip the boot sequence).
+- App flags: `--windowed` (not fullscreen), `--no-intro` (skip the boot sequence), `--monitor=N`
+  (*unreleased*: open on the Nth display from the left, for this launch; settings.json's
+  `window.display` chooses for every launch, [Themes and settings](themes-settings.md)).
+- The window opens on the primary display unless one is chosen, and is never moved to another
+  display while it runs: to move it, leave fullscreen (F11) and drag it there.

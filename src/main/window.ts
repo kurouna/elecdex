@@ -2,7 +2,9 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { WindowState } from '@shared/api'
+import { isWayland } from '@shared/background'
 import { CH } from '@shared/channels'
+import { chooseDisplay, windowPlan } from '@shared/display'
 import { BrowserWindow, screen, shell } from 'electron'
 import { serveApp } from './app-protocol.js'
 import { appPage } from './app-scheme.js'
@@ -42,8 +44,11 @@ export const windowStateOf = (win: BrowserWindow | null): WindowState => {
 }
 
 export interface CreateWindowOptions {
-  /** Index into `screen.getAllDisplays()`. Falls back to the primary display. */
-  monitor?: number | undefined
+  /**
+   * The display asked for, counted from the left from 1 (shared/display.ts): `--monitor=N` for
+   * this launch, then settings.json's `window.display`; the primary display when neither is there.
+   */
+  wanted: { cli: number | null; setting: number | null }
   fullscreen: boolean
   devtools: boolean
   /** False to keep the window hidden once loaded: started at sign-in in the background. */
@@ -51,19 +56,17 @@ export interface CreateWindowOptions {
 }
 
 export function createMainWindow(opts: CreateWindowOptions): BrowserWindow {
-  const displays = screen.getAllDisplays()
-  const display =
-    (opts.monitor !== undefined ? displays[opts.monitor] : undefined) ?? screen.getPrimaryDisplay()
-
-  const { x, y, width, height } = display.bounds
+  const primary = screen.getPrimaryDisplay()
+  // Under Wayland the compositor places every window, wherever it was asked to go.
+  const display = isWayland(process.env)
+    ? primary
+    : chooseDisplay(screen.getAllDisplays(), primary, opts.wanted)
+  const plan = windowPlan(display, primary, opts.fullscreen, process.platform)
   const icon = windowIcon()
 
   const win = new BrowserWindow({
     title: 'elecdex',
-    x,
-    y,
-    width,
-    height,
+    ...plan.create,
     show: false,
     backgroundColor: '#000000',
     ...(icon ? { icon } : {}),
@@ -78,7 +81,7 @@ export function createMainWindow(opts: CreateWindowOptions): BrowserWindow {
       : {
           titleBarOverlay: { color: '#05080d', symbolColor: '#8fe3ea', height: TITLE_BAR_HEIGHT },
         }),
-    fullscreen: opts.fullscreen,
+    fullscreen: plan.fullscreen,
     webPreferences: {
       preload: PRELOAD,
       // The whole point of the rewrite: the renderer is a plain web page.
@@ -96,6 +99,13 @@ export function createMainWindow(opts: CreateWindowOptions): BrowserWindow {
       autoplayPolicy: 'no-user-gesture-required',
     },
   })
+
+  // Made small inside another display, it is on that display now: sized there, at its own
+  // scale, then made fullscreen there - before it is ever shown.
+  if (plan.settle !== null) {
+    win.setBounds(plan.settle.bounds)
+    if (plan.settle.fullscreen) win.setFullScreen(true)
+  }
 
   if (opts.show) win.once('ready-to-show', () => win.show())
 

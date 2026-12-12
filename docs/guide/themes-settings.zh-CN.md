@@ -125,7 +125,7 @@ elecdex 是面向 Windows、macOS 和 Linux 的科幻风格终端模拟器兼系
 | 分区 | 内容 |
 | --- | --- |
 | general | appearance（主题、themes folder、动效）、clock（表盘）、sound、terminal（起始文件夹、字号、粘贴多行前询问、响铃）、reading type（ai chat、elec system、translate、rss article）、network（echo host，*unreleased*）、git（打开文件的方式）、chip-8（显示核心、蜂鸣器音量）、elec-16（蜂鸣器音量、新窗格的皮肤）、layouts（切换布局前询问）、launcher（列出已安装的应用）、web panes（按主题颜色给页面着色、退出所有网站的登录） |
-| window | 窗口之外的图标、最小化和关闭到图标、全局显示/隐藏快捷键、登录时启动和在后台启动。只在机器能提供某些功能时显示（[键盘与布局](keyboard.zh-CN.md#在后台运行)） |
+| window | elecdex 打开在哪个显示器上（*unreleased*）。窗口之外的图标、最小化和关闭到图标、全局显示/隐藏快捷键、登录时启动和在后台启动，各项只在机器能提供时显示（[键盘与布局](keyboard.zh-CN.md#在后台运行)） |
 | keyboard | 所有快捷键，可重新绑定（[键盘与布局](keyboard.zh-CN.md#重新绑定快捷键)） |
 | alerts | 地震和海啸：数据源、警报、阈值、系统通知、提示音 |
 | ai | AI 提供方、系统提示词、摘要，以及 ELEC system 的席位 |
@@ -179,6 +179,7 @@ elecdex 是面向 Windows、macOS 和 Linux 的科幻风格终端模拟器兼系
 | `window.closeToTray` | `false` | 关闭窗口时隐藏到那里，elecdex 继续运行 |
 | `window.globalShortcut` | `false` | 显示/隐藏快捷键在任何应用中都有效 |
 | `window.startInBackground` | `false` | 登录时启动的 elecdex 以隐藏状态开始 |
+| `window.display` | `null` | *unreleased。* elecdex 打开的显示器，从左往右从 1 开始数（左边缘相同时从上往下）；`null` 为主显示器。设置对话框按编号、名称和像素列出显示器。只在启动时读取：修改在下次启动 elecdex 时生效，`--monitor=N` 只对一次启动生效。未连接的显示器会改在主显示器上打开，设置保留，待它接回后再生效。1 到 16 以外的值或非整数按 `null` 读取。在 Wayland 下无效，那里由桌面放置每个窗口 |
 | `layout.confirmSwitch` | `true` | 有 shell 打开时，应用已保存布局前询问 |
 | `web.tint` | `false` | 用主题的强调色绘制网页 |
 | `updates.check` | `true` | 每天向 GitHub 查询一次是否有更新的版本 |

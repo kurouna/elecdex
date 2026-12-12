@@ -153,7 +153,8 @@ xattr -dr com.apple.quarantine /Applications/elecdex.app
   渲染进程无法接触你的文件。
 
 elecdex 以全屏启动。**F11** 退出全屏，**Ctrl+Shift+Q** 在确认 yes 后退出程序；`--windowed` 以窗口模式启动，
-`--no-intro` 跳过启动动画。
+`--no-intro` 跳过启动动画。有多个显示器时，`--monitor=N` 在从左数第 N 个上打开，settings › window
+可选择每次启动用的显示器（*unreleased*）。
 
 ### 从源码运行
 

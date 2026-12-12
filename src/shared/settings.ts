@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { isAgentSource } from './agents.js'
 import { AI_LIMITS, AiProviderSchema } from './ai.js'
+import { MAX_DISPLAY_NUMBER } from './display.js'
 import { DEFAULT_ECHO_HOST, isEchoHost } from './echo-host.js'
 import { defaultElecSettings, ElecSettingsSchema } from './elec.js'
 import { ELEC16_SKINS } from './elec16-units.js'
@@ -94,6 +95,8 @@ const READING_DEFAULT = {
 export const DEFAULT_CLOCK_FACE = 'longitude'
 
 const NETWORK_DEFAULT = { pingHost: DEFAULT_ECHO_HOST }
+
+const displayNumber = z.number().int().min(1).max(MAX_DISPLAY_NUMBER)
 
 export const SettingsSchema = z.object({
   version: z.literal(SETTINGS_VERSION).default(SETTINGS_VERSION),
@@ -193,6 +196,12 @@ export const SettingsSchema = z.object({
       globalShortcut: z.boolean().default(false),
       /** Launched at sign-in, elecdex starts hidden in the notification area. */
       startInBackground: z.boolean().default(false),
+      /**
+       * The display elecdex opens on (issue #48), counted from the left from 1
+       * (shared/display.ts), or null for the primary display. Read at launch only;
+       * `--monitor=N` wins for one launch. Not usable reads as null, alone.
+       */
+      display: displayNumber.nullable().catch(null).default(null),
     })
     .default({
       trayIcon: false,
@@ -200,6 +209,7 @@ export const SettingsSchema = z.object({
       closeToTray: false,
       globalShortcut: false,
       startInBackground: false,
+      display: null,
     }),
   /** The workspace layout, and the saved arrangements (shared/layouts.ts). */
   layout: z
@@ -524,12 +534,20 @@ const patchedHostUsable = (network: unknown): boolean =>
   !('pingHost' in network) ||
   isEchoHost((network as { pingHost: unknown }).pingHost)
 
+const patchedDisplayUsable = (window: unknown): boolean =>
+  typeof window !== 'object' ||
+  window === null ||
+  !('display' in window) ||
+  (window as { display: unknown }).display === null ||
+  displayNumber.safeParse((window as { display: unknown }).display).success
+
 /** Applies a patch and validates the result; null if the result is invalid. */
 export function applySettingsPatch(current: Settings, patch: unknown): Settings | null {
   if (typeof patch !== 'object' || patch === null) return null
   const p = patch as Record<string, unknown>
   // What was just typed is refused, not read as the default the file would fall back to.
   if (!patchedHostUsable(p.network)) return null
+  if (!patchedDisplayUsable(p.window)) return null
   const merged = {
     ...current,
     ...(p.theme !== undefined ? { theme: p.theme } : {}),

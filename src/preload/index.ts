@@ -28,6 +28,7 @@ import type { BackgroundState } from '@shared/background'
 import { CH, type PtyPortMessage, type PtyPortRequest } from '@shared/channels'
 import type { Chip8ImportResult, Chip8Program, Chip8SlotInfo } from '@shared/chip8-library'
 import type { ClipBoard, ClipRestoreResult } from '@shared/clipboard'
+import type { DisplayList } from '@shared/display'
 import type { DockerBoard, DockerControlResult } from '@shared/docker'
 import type { ElecEvent, ElecSubmitResult, SessionSummary } from '@shared/elec'
 import type { CardAnswer } from '@shared/elec16/card'
@@ -607,6 +608,7 @@ const api: ElecdexApi = {
     platform: process.platform,
     info: () => ipcRenderer.invoke(CH.system.info) as Promise<AppInfo>,
     machine: () => ipcRenderer.invoke(CH.system.machine) as Promise<MachineFacts>,
+    displays: () => ipcRenderer.invoke(CH.system.displays) as Promise<DisplayList>,
     openExternal: (url) => ipcRenderer.invoke(CH.system.openExternal, url) as Promise<void>,
     toggleDevTools: () => ipcRenderer.send(CH.system.toggleDevTools),
     setFullscreen: (on) => ipcRenderer.send(CH.system.setFullscreen, on),

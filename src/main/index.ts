@@ -1,4 +1,5 @@
 import { backgroundCapabilities, HIDDEN_SWITCH, isWayland } from '@shared/background'
+import { monitorFromArgv } from '@shared/display'
 import { ELECDEX_APP_ID } from '@shared/now-playing'
 import { app, dialog, Menu, session } from 'electron'
 import { appMenuTemplate } from './app-menu.js'
@@ -188,7 +189,11 @@ app.whenReady().then(() => {
   background = registerBackground(settings)
   // The hold goes on with the window put away: the tray's tooltip says so.
   utilityIpc.onLine((line) => background?.setNote(line))
+  // Where the window opens (issue #48): read once, at launch. A later change to the setting
+  // takes effect at the next launch; a window is never moved while it runs (shared/display.ts).
+  const wanted = { cli: monitorFromArgv(process.argv), setting: settings.current().window.display }
   const win = createMainWindow({
+    wanted,
     fullscreen: !wantsWindowed,
     devtools: !app.isPackaged,
     show: !startHidden,
@@ -205,6 +210,7 @@ app.whenReady().then(() => {
       return
     }
     const next = createMainWindow({
+      wanted: { cli: wanted.cli, setting: settings.current().window.display },
       fullscreen: !wantsWindowed,
       devtools: !app.isPackaged,
       show: true,

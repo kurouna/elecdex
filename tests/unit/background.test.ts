@@ -42,6 +42,7 @@ const OFF: WindowOptions = {
   closeToTray: false,
   globalShortcut: false,
   startInBackground: false,
+  display: null,
 }
 const on = (change: Partial<WindowOptions>): WindowOptions => ({ ...OFF, ...change })
 

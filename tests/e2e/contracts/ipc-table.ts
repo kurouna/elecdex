@@ -73,6 +73,7 @@ const REPO_NONE = '0123456789abcdef'
 export const NO_ARGUMENT = [
   'system.info',
   'system.machine',
+  'system.displays',
   'system.toggleDevTools',
   'system.toggleFullscreen',
   'system.quit',

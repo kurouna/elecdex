@@ -125,7 +125,7 @@ elecdex は Windows・macOS・Linux 向けの SF 風ターミナルエミュレ�
 | セクション | 内容 |
 | --- | --- |
 | general | appearance（テーマ、themes folder、モーション）、clock（文字盤）、sound、terminal（開始フォルダー、文字の大きさ、複数行の貼り付けの確認、ベル）、reading type（ai chat、elec system、translate、rss article）、network（echo host、*unreleased*）、git（ファイルを開くコマンド）、chip-8（コアの表示、ブザーの音量）、elec-16（ブザーの音量、新しいペインのスキン）、layouts（レイアウト切り替えの確認）、launcher（インストール済みアプリの一覧）、web panes（ページにテーマの色を付ける、すべてのサイトからサインアウト） |
-| window | ウィンドウの外のアイコン、そこへの最小化と格納、システム全体の表示 / 非表示ショートカット、サインイン時の起動とバックグラウンドでの開始。マシンが何かを提供できるときだけ表示されます（[キーボードとレイアウト](keyboard.ja.md#バックグラウンド実行)） |
+| window | elecdex を開くディスプレイ（*unreleased*）。ウィンドウの外のアイコン、そこへの最小化と格納、システム全体の表示 / 非表示ショートカット、サインイン時の起動とバックグラウンドでの開始。後者はそれぞれマシンが提供できるときだけ表示されます（[キーボードとレイアウト](keyboard.ja.md#バックグラウンド実行)） |
 | keyboard | すべてのショートカット。割り当てを変えられます（[キーボードとレイアウト](keyboard.ja.md#ショートカットの割り当て変更)） |
 | alerts | 地震と津波: ソース、速報、しきい値、システム通知、警告音 |
 | ai | AI プロバイダー、システムプロンプト、要約、ELEC system の席 |
@@ -179,6 +179,7 @@ elecdex は Windows・macOS・Linux 向けの SF 風ターミナルエミュレ�
 | `window.closeToTray` | `false` | 閉じると通知領域にしまい、elecdex は動き続ける |
 | `window.globalShortcut` | `false` | 表示 / 非表示ショートカットをどのアプリからでも効かせる |
 | `window.startInBackground` | `false` | サインイン時の起動で、隠れた状態で始める |
+| `window.display` | `null` | *unreleased。* elecdex を開くディスプレイ。左から 1 始まりで数えます（左端がそろうときは上から）。`null` は主ディスプレイです。設定ダイアログは、ディスプレイを番号・名前・解像度で一覧にします。起動時にだけ読むので、変更は次に elecdex を起動したときに反映されます。`--monitor=N` で 1 回の起動だけ選べます。つながっていないディスプレイなら主ディスプレイで開き、設定は戻ったときのために残ります。1〜16 の整数以外は `null` として読みます。Wayland ではデスクトップがウィンドウを置くので効きません |
 | `layout.confirmSwitch` | `true` | シェルが開いている間に保存したレイアウトを適用する前に確認する |
 | `web.tint` | `false` | Web ページをテーマのアクセント色で描く |
 | `updates.check` | `true` | 1 日 1 回、GitHub に新しいリリースを問い合わせる |

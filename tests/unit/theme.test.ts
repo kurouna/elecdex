@@ -191,6 +191,7 @@ describe('settings', () => {
         closeToTray: false,
         globalShortcut: false,
         startInBackground: false,
+        display: null,
       },
       updates: { check: true },
       network: { pingHost: '1.1.1.1' },
@@ -304,6 +305,7 @@ describe('settings', () => {
       closeToTray: true,
       globalShortcut: false,
       startInBackground: false,
+      display: null,
     })
     expect(applySettingsPatch(defaultSettings(), { window: { globalShortcut: 'yes' } })).toBeNull()
   })

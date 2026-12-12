@@ -1,4 +1,3 @@
-import type { BackgroundCapabilities } from '@shared/background'
 import { describe, expect, it } from 'vitest'
 import { settingsSections } from '../../src/renderer/settings-sections.js'
 
@@ -7,19 +6,11 @@ import { settingsSections } from '../../src/renderer/settings-sections.js'
  * SettingsDialog.svelte had before the list moved out of it.
  */
 
-const NONE: BackgroundCapabilities = {
-  tray: false,
-  closeToTray: false,
-  minimizeToTray: false,
-  staysWithoutWindow: false,
-  globalShortcut: false,
-  launchAtLogin: false,
-  launchHidden: false,
-}
-
 describe('settingsSections', () => {
+  // The window section is there on every machine, with or without anything to run in the
+  // background: the display elecdex opens on is chosen there (issue #48).
   it('lists the sections in the dialog’s order', () => {
-    expect(settingsSections({ ...NONE, tray: true, closeToTray: true }).map((s) => s.id)).toEqual([
+    expect(settingsSections().map((s) => s.id)).toEqual([
       'general',
       'window',
       'keyboard',
@@ -30,23 +21,8 @@ describe('settingsSections', () => {
     ])
   })
 
-  it('has the window section only where there is something to offer in it', () => {
-    expect(settingsSections(NONE).map((s) => s.id)).not.toContain('window')
-    for (const offered of [
-      'closeToTray',
-      'minimizeToTray',
-      'globalShortcut',
-      'launchAtLogin',
-    ] as const) {
-      expect(
-        settingsSections({ ...NONE, [offered]: true }).map((s) => s.id),
-        offered,
-      ).toContain('window')
-    }
-  })
-
   it('labels each section by its id', () => {
-    for (const section of settingsSections({ ...NONE, globalShortcut: true })) {
+    for (const section of settingsSections()) {
       expect(section.label).toBe(section.id)
     }
   })

@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, test } from '@playwright/test'
+import { type ElectronApplication, expect, test } from '@playwright/test'
 import type { Settings } from '../../../src/shared/settings.js'
 import {
   clickThen,
@@ -238,5 +238,70 @@ test('the window section offers what this machine can actually do', async () => 
     expect(shortcut ? shortcutNote : 0, 'a disabled shortcut says why').toBe(shortcut ? 1 : 0)
   } finally {
     await close()
+  }
+})
+
+/**
+ * Where the window is and which display that is, counted from the left from 1 as the setting
+ * counts them (shared/display.ts): the display holding most of it.
+ */
+const placement = (app: ElectronApplication) =>
+  app.evaluate(({ BrowserWindow, screen }) => {
+    const win = BrowserWindow.getAllWindows()[0]
+    if (win === undefined) throw new Error('no window')
+    const bounds = win.getBounds()
+    const on = screen.getDisplayMatching(bounds)
+    const ordered = [...screen.getAllDisplays()].sort(
+      (a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y,
+    )
+    return {
+      bounds,
+      number: ordered.findIndex((d) => d.id === on.id) + 1,
+      primary: on.id === screen.getPrimaryDisplay().id,
+    }
+  })
+
+// Issue #48. The runners have one display, so this holds the choice where there is nothing to
+// choose: a display that is not there opens on the primary one, and a choice waits for the next
+// launch. With two displays here, it opens on the leftmost after the restart.
+test('the display to open on: one not connected opens on the primary display, and a choice waits for the next launch', async () => {
+  const launched = await launch(undefined, {
+    layout: SINGLE_CLOCK,
+    settings: { window: { display: 7 } },
+    args: ['--monitor=9'],
+  })
+  let current = launched
+  try {
+    const { page, app, userData } = launched
+    const before = await placement(app)
+    expect(before.primary, '--monitor=9 and display 7 are not there').toBe(true)
+
+    const list = await page.evaluate(() => window.elecdex.system.displays())
+    expect(list.displays.length).toBeGreaterThan(0)
+    expect(list.displays.map((d) => d.number)).toEqual(list.displays.map((_, i) => i + 1))
+    expect(list.displays.filter((d) => d.primary)).toHaveLength(1)
+
+    await openSettings(page, 'window')
+    if (!list.placeable) {
+      await expect(page.getByTestId('settings-display-note')).toContainText('Wayland')
+      return
+    }
+    const choice = page.getByTestId('settings-display')
+    await expect(choice).toHaveValue('7')
+    await expect(page.getByTestId('settings-display-note')).toContainText('not connected')
+
+    await choice.selectOption('1')
+    await expect.poll(() => savedSettings(userData).window?.display).toBe(1)
+    await expect(page.getByTestId('settings-display-note')).toContainText(
+      'next time elecdex starts',
+    )
+    // Not moved while it runs.
+    expect((await placement(app)).bounds).toEqual(before.bounds)
+
+    // --monitor=9 is still given, and still not there: the setting decides.
+    current = await launched.relaunch()
+    expect((await placement(current.app)).number).toBe(1)
+  } finally {
+    await current.close()
   }
 })

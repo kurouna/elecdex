@@ -1,9 +1,10 @@
 import os from 'node:os'
 import type { AppInfo, HostFacts } from '@shared/api'
-import { HIDDEN_SWITCH } from '@shared/background'
+import { HIDDEN_SWITCH, isWayland } from '@shared/background'
 import { CH } from '@shared/channels'
+import { type DisplayList, displayChoices } from '@shared/display'
 import { titleBarColors } from '@shared/title-bar'
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, screen } from 'electron'
 import { appWindows } from '../app-windows.js'
 import { APP_VERSION } from '../build-info.js'
 import { machineFacts } from '../machine-facts.js'
@@ -77,6 +78,10 @@ export function registerSystemIpc(): void {
         }
       },
       [CH.system.machine]: () => machineFacts(),
+      [CH.system.displays]: (): DisplayList => ({
+        displays: displayChoices(screen.getAllDisplays(), screen.getPrimaryDisplay().id),
+        placeable: !isWayland(process.env),
+      }),
       [CH.system.openExternal]: async (_event, rawUrl: unknown) => {
         const url = asString(rawUrl)
         if (url === null) return

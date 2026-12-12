@@ -180,7 +180,8 @@ xattr -dr com.apple.quarantine /Applications/elecdex.app
   start it with `--no-sandbox`: the sandbox is what keeps the renderer away from your files.
 
 elecdex starts fullscreen. **F11** leaves fullscreen and **Ctrl+Shift+Q** quits after a yes; `--windowed`
-starts in a window and `--no-intro` skips the boot sequence.
+starts in a window and `--no-intro` skips the boot sequence. On several displays, `--monitor=N` opens on the
+Nth from the left, and settings › window chooses one for every launch (*unreleased*).
 
 ### Build from source
 

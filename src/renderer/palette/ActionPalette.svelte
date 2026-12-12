@@ -21,7 +21,6 @@ import { revealSelected } from '../lib/list-selection.ts'
 import { plugins } from '../plugins/plugins.svelte.ts'
 import { settingsSections } from '../settings-sections.ts'
 import { appearance } from '../stores/appearance.svelte.ts'
-import { background } from '../stores/background.svelte.ts'
 import { layout } from '../stores/layout.svelte.ts'
 import { sfx } from '../stores/sound.svelte.ts'
 import { ui } from '../stores/ui.svelte.ts'
@@ -87,7 +86,7 @@ const items = $derived.by((): PaletteItem[] => {
       (w) => layout.paneWith(w.id),
       (w) => plugins.usable(w.id.slice('plugin:'.length)),
     ),
-    ...settingsItems(settingsSections(background.capabilities)),
+    ...settingsItems(settingsSections()),
   ]
 })
 

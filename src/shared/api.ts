@@ -31,6 +31,7 @@ import type {
   Chip8Tuning,
 } from './chip8-library.js'
 import type { ClipBoard, ClipRestoreResult } from './clipboard.js'
+import type { DisplayList } from './display.js'
 import type { DockerAction, DockerBoard, DockerControlResult } from './docker.js'
 import type { ElecEvent, ElecSubmitResult, SessionSummary } from './elec.js'
 import type { CardAnswer, CardRequest } from './elec16/card.js'
@@ -187,6 +188,8 @@ export interface SystemApi {
   readonly platform: NodeJS.Platform
   info(): Promise<AppInfo>
   machine(): Promise<MachineFacts>
+  /** The displays elecdex can open on, counted from the left, asked afresh each time. */
+  displays(): Promise<DisplayList>
   /** Opens a http(s) URL in the user's default browser. Rejects anything else. */
   openExternal(url: string): Promise<void>
   toggleDevTools(): void

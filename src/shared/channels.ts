@@ -9,6 +9,8 @@ export const CH = {
     info: 'system:info',
     /** Facts about the machine for the boot log (MachineFacts); slower than info. */
     machine: 'system:machine',
+    /** The displays, counted from the left, for the settings dialog's choice (shared/display.ts). */
+    displays: 'system:displays',
     openExternal: 'system:open-external',
     toggleDevTools: 'system:toggle-devtools',
     setFullscreen: 'system:set-fullscreen',
