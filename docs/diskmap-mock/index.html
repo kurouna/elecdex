@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DISK MAP mock</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Saira+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*
+ * A mock of the DISK MAP pane, standalone: no elecdex code, a made-up C: drive
+ * (docs/diskmap.md). Sizes are "on disk" by default; APPARENT shows the logical
+ * size, where the OneDrive folder's online-only files swell to 29 GB.
+ * Colours follow tokens.css (primitive -> semantic) so the themes can be switched.
+ */
+:root {
+  --accent-h: 183; --accent-s: 22%; --accent-l: 74%;
+  --surface-1: #05080d; --surface-2: #0b1118; --grid: #262828;
+  --hue-danger: 0; --hue-warn: 45; --hue-ok: 130; --hue-info: 212;
+  --status-l: 60%;
+  --accent: hsl(var(--accent-h) var(--accent-s) var(--accent-l));
+  --accent-strong: hsl(var(--accent-h) var(--accent-s) calc(var(--accent-l) + 12%));
+  --accent-dim: hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 0.45);
+  --accent-faint: hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 0.12);
+  --text: var(--accent);
+  --text-muted: hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 0.55);
+  --panel-rule: hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 0.3);
+  --panel-border: hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 0.5);
+  --danger: hsl(var(--hue-danger) 80% var(--status-l));
+  --warn: hsl(var(--hue-warn) 85% var(--status-l));
+  --ok: hsl(var(--hue-ok) 60% calc(var(--status-l) - 8%));
+  --font-display: "Chakra Petch", system-ui, sans-serif;
+  --font-ui: "Saira Condensed", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, ui-monospace, monospace;
+  --step--2: 0.625rem; --step--1: 0.75rem; --step-0: 0.875rem; --step-1: 1.125rem; --step-2: 1.5rem; --step-3: 2rem;
+  --tracking-wide: 0.12em;
+}
+:root[data-theme="green"] { --accent-h: 120; --accent-s: 100%; --accent-l: 45%; --surface-1: #000; --surface-2: #031003; --grid: #0d1f0d; }
+:root[data-theme="black"] { --accent-h: 0; --accent-s: 0%; --accent-l: 86%; --surface-1: #000; --surface-2: #0d0d0d; --grid: #141414; }
+:root[data-theme="business"] {
+  --accent-h: 214; --accent-s: 55%; --accent-l: 34%; --surface-1: #f4f6f9; --surface-2: #ffffff; --grid: #e2e6ec;
+  --status-l: 42%; color-scheme: light;
+}
+html { font-size: clamp(14px, 1.48vh, 22px); }
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; color: var(--text); font-family: var(--font-ui);
+  background-color: var(--surface-1);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 2.2rem 2.2rem;
+  padding: 1rem;
+}
+button { font: inherit; color: inherit; }
+
+/* ---------- mock controls (not part of the pane) ---------- */
+.mockbar { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; align-items: center;
+  font-size: var(--step--1); letter-spacing: var(--tracking-wide); text-transform: uppercase; margin-bottom: 0.8rem; color: var(--text-muted); }
+.mockbar .grp { display: flex; gap: 0.25rem; align-items: center; }
+.mockbar .grp > span { margin-right: 0.3rem; }
+.mockbar button { background: transparent; border: 1px solid var(--panel-rule); padding: 0.1rem 0.5rem; cursor: pointer;
+  font-family: var(--font-ui); font-size: var(--step--1); letter-spacing: var(--tracking-wide); }
+.mockbar button[aria-pressed="true"] { background: var(--accent); color: var(--surface-1); border-color: var(--accent); }
+.note { font-size: var(--step--1); color: var(--text-muted); margin: 0.8rem 0 0; max-width: 72rem; line-height: 1.6; }
+
+/* ---------- the pane ---------- */
+.pane { position: relative; display: flex; flex-direction: column; min-width: 0;
+  height: 34rem; width: 68rem; max-width: 100%; border-top: 1px solid var(--panel-rule); }
+.pane.narrow { width: 26rem; height: 40rem; }
+.pane.small { width: 16rem; height: 11rem; }
+.pane::before, .pane::after { content: ""; position: absolute; top: -1px; width: 1px; height: 0.4rem; background: var(--panel-rule); }
+.pane::before { left: 0; } .pane::after { right: 0; }
+.hud { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: 0.15rem 0.4rem 0.2rem; white-space: nowrap; min-width: 0; }
+.hud .title { font-family: var(--font-display); font-size: var(--step-1); letter-spacing: 0.04em; }
+.hud .sub { font-size: var(--step--2); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; }
+
+.label { font-size: var(--step--2); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--text-muted); }
+.num { font-family: var(--font-display); font-variant-numeric: tabular-nums; line-height: 1; }
+.mono { font-family: var(--font-mono); font-size: var(--step--1); }
+.btn { background: transparent; border: 1px solid var(--panel-rule); padding: 0.02rem 0.45rem; cursor: pointer;
+  font-family: var(--font-ui); font-size: var(--step--2); letter-spacing: var(--tracking-wide); text-transform: uppercase; white-space: nowrap; }
+.btn:hover { border-color: var(--accent); }
+.btn[aria-pressed="true"] { background: var(--accent); color: var(--surface-1); border-color: var(--accent); }
+.btn.primary { border-color: var(--accent); }
+
+/* toolbar: roots, crumbs, modes */
+.bar { display: flex; align-items: center; gap: 0.35rem; padding: 0.1rem 0.4rem 0.3rem; min-width: 0; flex-wrap: wrap; }
+.bar .spacer { flex: 1; }
+.crumbs { display: flex; gap: 0.15rem; align-items: center; min-width: 0; overflow: hidden; font-family: var(--font-mono); font-size: var(--step--1); }
+.crumbs button { background: none; border: 0; padding: 0 0.1rem; cursor: pointer; color: var(--text-muted); white-space: nowrap; }
+.crumbs button:last-child { color: var(--text); }
+.crumbs button:hover { color: var(--accent-strong); }
+.crumbs i { color: var(--text-muted); font-style: normal; opacity: 0.6; }
+.seg { display: inline-flex; }
+.seg .btn + .btn { border-left: 0; }
+.small .bar { display: none; }
+.narrow .bar .modes { display: none; }
+
+.body { flex: 1; min-height: 0; display: grid; gap: 0.5rem 0.9rem; padding: 0 0.4rem 0.4rem;
+  grid-template-columns: 1fr 17rem; grid-template-rows: 1fr auto; }
+.narrow .body { grid-template-columns: 1fr; grid-template-rows: 1fr auto auto; }
+.small .body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; gap: 0.25rem; }
+
+/* the map */
+.mapbox { position: relative; min-height: 6rem; }
+.mapbox canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; }
+.small .mapbox { display: none; }
+.tip { position: absolute; pointer-events: none; font-family: var(--font-mono); font-size: var(--step--2); line-height: 1.45;
+  background: var(--surface-2); border: 1px solid var(--panel-border); padding: 0.2rem 0.4rem; white-space: nowrap; display: none; z-index: 2; }
+.tip b { font-weight: 500; color: var(--accent-strong); }
+.overlay { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; pointer-events: none;
+  font-size: var(--step--1); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--text-muted); line-height: 1.7; }
+.overlay[hidden] { display: none; }
+.overlay b { color: var(--text); font-weight: 500; }
+.overlay .btn { pointer-events: auto; margin-top: 0.5rem; font-size: var(--step--1); padding: 0.15rem 0.8rem; }
+
+/* the side: selection, top files, types, grew, hints */
+.side { display: flex; flex-direction: column; gap: 0.55rem; min-width: 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--panel-rule) transparent; padding-right: 0.2rem; }
+.narrow .side { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 0.8rem; }
+.small .side { display: none; }
+.card { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+.card .head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.4rem; }
+.sel .name { font-family: var(--font-mono); font-size: var(--step-0); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent-strong); }
+.sel .big { font-size: var(--step-2); }
+.sel .row { display: flex; justify-content: space-between; gap: 0.5rem; font-family: var(--font-mono); font-size: var(--step--2); }
+.sel .row span:first-child { color: var(--text-muted); }
+.sel .acts { display: flex; gap: 0.3rem; margin-top: 0.2rem; flex-wrap: wrap; }
+.narrow .sel { grid-column: 1 / -1; }
+.list { display: flex; flex-direction: column; gap: 0.08rem; font-family: var(--font-mono); font-size: var(--step--2); }
+.list .it { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; align-items: baseline; position: relative; padding: 0.02rem 0.2rem; cursor: pointer; }
+.list .it:hover { background: var(--accent-faint); }
+.list .it .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list .it .v { font-variant-numeric: tabular-nums; }
+.list .it .v.up { color: var(--warn); }
+.list .it .bar-bg { position: absolute; left: 0; bottom: 0; height: 1px; background: var(--accent-dim); }
+.typebar { display: flex; height: 0.45rem; gap: 1px; margin: 0.15rem 0 0.1rem; }
+.typebar i { display: block; height: 100%; }
+.swatch { display: inline-block; width: 0.55rem; height: 0.55rem; margin-right: 0.35rem; vertical-align: -0.02rem; }
+.hint .tag { font-size: var(--step--2); letter-spacing: 0.06em; color: var(--text-muted); }
+
+/* the volume strip and scan line */
+.foot { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 0.2rem; border-top: 1px solid var(--panel-rule); padding-top: 0.35rem; }
+.vol { display: flex; height: 0.55rem; gap: 1px; }
+.vol i { display: block; height: 100%; }
+.volkey { display: flex; gap: 1rem; flex-wrap: wrap; font-size: var(--step--2); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.volkey b { color: var(--text); font-weight: 500; font-family: var(--font-mono); letter-spacing: 0; }
+.scanline { display: none; align-items: center; gap: 0.6rem; font-family: var(--font-mono); font-size: var(--step--2); }
+.scanline .path { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); direction: rtl; text-align: left; }
+.scanning .scanline { display: flex; }
+.prog { height: 2px; background: var(--accent-faint); position: relative; overflow: hidden; }
+.prog i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); }
+.scanning .prog i { transition: width 0.4s linear; }
+
+/* small: the list alone */
+.smalllist { display: none; }
+.small .smalllist { display: flex; flex-direction: column; gap: 0.1rem; min-height: 0; overflow: hidden; }
+.smallhead { display: none; }
+.small .smallhead { display: flex; justify-content: space-between; align-items: baseline; }
+.small .foot { grid-column: auto; }
+.small .volkey { display: none; }
+</style>
+</head>
+<body>
+<div class="mockbar">
+  <div class="grp" data-k="theme"><span>theme</span>
+    <button data-v="default" aria-pressed="true">tron</button><button data-v="green">green</button><button data-v="black">black</button><button data-v="business">business</button></div>
+  <div class="grp" data-k="size"><span>size</span>
+    <button data-v="wide" aria-pressed="true">wide</button><button data-v="narrow">narrow</button><button data-v="small">small</button></div>
+  <div class="grp" data-k="state"><span>state</span>
+    <button data-v="done" aria-pressed="true">scanned</button><button data-v="scanning">scanning</button><button data-v="none">never scanned</button><button data-v="cached">from last time</button></div>
+</div>
+
+<div class="pane" id="pane" lang="en">
+  <div class="hud"><span class="title">DISK MAP</span><span class="sub" id="sub"></span></div>
+  <div class="bar">
+    <span class="seg" id="roots"><button class="btn" aria-pressed="true">C:</button><button class="btn">D:</button><button class="btn" title="Pick a folder">FOLDER…</button></span>
+    <span class="crumbs" id="crumbs"></span>
+    <span class="spacer"></span>
+    <span class="modes">
+      <span class="label">COLOR</span>
+      <span class="seg" id="color"><button class="btn" data-v="type" aria-pressed="true">TYPE</button><button class="btn" data-v="age">AGE</button><button class="btn" data-v="grew">GROWTH</button></span>
+      <span class="seg" id="sizeMode"><button class="btn" data-v="disk" aria-pressed="true" title="What the files take on the volume: frees this much if removed">ON DISK</button><button class="btn" data-v="apparent" title="The files' own length; online-only cloud files count in full">APPARENT</button></span>
+    </span>
+    <button class="btn primary" id="scanBtn">RESCAN</button>
+  </div>
+  <div class="body">
+    <div class="smallhead"><span class="label" id="smallTitle">C:\ · 205 GB SCANNED</span><span class="label" id="smallAge"></span></div>
+    <div class="mapbox" id="mapbox"><canvas id="map"></canvas><div class="tip" id="tip"></div><div class="overlay" id="overlay" hidden></div></div>
+    <div class="smalllist list" id="smalllist"></div>
+    <div class="side" id="side">
+      <div class="card sel" id="sel"></div>
+      <div class="card"><div class="head"><span class="label">LARGEST FILES</span><span class="label" id="topScope"></span></div><div class="list" id="top"></div></div>
+      <div class="card"><div class="head"><span class="label">BY TYPE</span></div><div class="typebar" id="typebar"></div><div class="list" id="types"></div></div>
+      <div class="card"><div class="head"><span class="label">GREW SINCE</span><span class="label" id="grewSince"></span></div><div class="list" id="grew"></div></div>
+      <div class="card hint"><div class="head"><span class="label">USUALLY SAFE TO CLEAR</span></div><div class="list" id="hints"></div></div>
+    </div>
+    <div class="foot">
+      <div class="scanline"><span>SCANNING</span><span id="scanCount"></span><span class="path" id="scanPath"></span><button class="btn">PAUSE</button><button class="btn">STOP</button></div>
+      <div class="prog"><i id="progFill"></i></div>
+      <div class="vol" id="vol"></div>
+      <div class="volkey" id="volkey"></div>
+    </div>
+  </div>
+</div>
+
+<p class="note">
+クリックで選択、ダブルクリック（または Enter）で中へ、右クリック・Backspace・パンくずで上へ。色は TYPE（拡張子の分類）/ AGE（最後の更新）/ GROWTH（前回の走査からの増減）。
+ON DISK は消せば空く量（OneDrive のオンライン専用ファイルはほぼ 0）、APPARENT はファイルの長さ。下の帯はボリューム全体: 走査した分、
+走査で見えない分（pagefile・hiberfil・システムの領域、権限の無いフォルダー）、空き。データは作り物。
+</p>
+
+<script>
+/* ---------- made-up C: (sizes in bytes; disk = on disk, app = apparent) ---------- */
+const GB = 1e9, MB = 1e6, DAY = 86400e3, NOW = Date.UTC(2026, 11, 13, 5, 2)
+let seed = 7
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+const T = { video: 'video', image: 'image', audio: 'audio', archive: 'archive', code: 'code', app: 'app', doc: 'doc', sys: 'system', vm: 'disk image', other: 'other' }
+const TYPE_HUE = { video: 300, image: 330, audio: 270, archive: 30, code: 130, app: 200, doc: 55, system: 220, 'disk image': 0, other: null }
+const EXT_TYPE = { mp4: T.video, mkv: T.video, mov: T.video, jpg: T.image, png: T.image, raw: T.image, wav: T.audio, flac: T.audio, mp3: T.audio,
+  zip: T.archive, '7z': T.archive, iso: T.archive, msi: T.archive, js: T.code, ts: T.code, map: T.code, node: T.code, pack: T.code, py: T.code,
+  exe: T.app, dll: T.app, pak: T.app, asar: T.app, pdf: T.doc, docx: T.doc, xlsx: T.doc, sys: T.sys, cab: T.sys, etl: T.sys, db: T.other,
+  vhdx: T.vm, log: T.other, bin: T.other, dat: T.other, blob: T.other }
+
+// f(name, size, ageDays, grewBytes?, appSize?) ; d(name, children, flags)
+const f = (name, size, age = 120, grew = 0, app) => ({ name, size, disk: size, app: app ?? size, mtime: NOW - age * DAY, grew })
+const d = (name, kids, flags = {}) => ({ name, kids, ...flags })
+const many = (stem, ext, n, total, age, spread = 0.6) => {
+  const out = []; let left = total
+  for (let i = 0; i < n; i++) { const s = i === n - 1 ? left : Math.max(total / n * (1 - spread + 2 * spread * rnd()), 1e5); left -= s; out.push(f(`${stem}${String(i + 1).padStart(2, '0')}.${ext}`, s, age * (0.5 + rnd()))) }
+  return out
+}
+const files = (label, total, age, grew = 0) => ({ name: label, size: total, disk: total, app: total, mtime: NOW - age * DAY, grew, group: true })
+
+const tree = d('C:\\', [
+  d('Users', [
+    d('demo', [
+      d('AppData', [
+        d('Local', [
+          d('Docker', [d('wsl', [d('disk', [f('docker_data.vhdx', 38.2 * GB, 0, 6.4 * GB)])])], { hint: 'Docker WSL disk · prune images first' }),
+          d('Packages', [d('MicrosoftWindows.Client', [files('1,912 files', 2.1 * GB, 40)]), d('Microsoft.Teams', [files('cache', 3.4 * GB, 2, 0.9 * GB)])]),
+          d('Temp', [...many('setup_', 'msi', 4, 3.1 * GB, 60), files('8,410 small files', 1.6 * GB, 20, 0.4 * GB)], { hint: 'Temp' }),
+          d('npm-cache', [d('_cacache', [files('41,200 files', 4.8 * GB, 30, 0.7 * GB)])], { hint: 'npm cache' }),
+          d('Google', [d('Chrome', [d('User Data', [files('cache', 2.9 * GB, 1, 0.3 * GB)])])]),
+          d('Programs', [d('Microsoft VS Code', [files('app', 0.6 * GB, 15)]), d('Python', [files('3,800 files', 1.2 * GB, 200)])]),
+          d('CrashDumps', [...many('app', 'dmp', 3, 1.4 * GB, 90)], { hint: 'crash dumps' }),
+        ]),
+        d('Roaming', [d('Code', [files('history', 1.1 * GB, 3)]), d('Slack', [files('cache', 0.9 * GB, 4)])]),
+      ]),
+      d('Videos', [...many('capture_', 'mp4', 9, 31 * GB, 150)]),
+      d('Downloads', [f('ubuntu-26.04-desktop.iso', 6.2 * GB, 210), f('installer_bundle.zip', 2.4 * GB, 400), ...many('scan_', 'pdf', 6, 0.5 * GB, 300), files('1,140 files', 3.1 * GB, 180)], { hint: 'Downloads, untouched for 6 months' }),
+      d('Pictures', [d('RAW 2026', many('IMG_', 'raw', 12, 11.4 * GB, 100)), d('Screenshots', [files('2,310 files', 2.0 * GB, 10, 0.2 * GB)])]),
+      d('OneDrive', [d('Documents', [files('online-only', 0.08 * GB, 300, 0, 18.4 * GB)]), d('Photos', [files('online-only', 0.15 * GB, 300, 0, 11.2 * GB)])], { cloud: true }),
+      d('source', [
+        d('app-web', [d('node_modules', [files('52,000 files', 1.9 * GB, 25)], { hint: 'node_modules' }), d('.git', [files('pack', 0.8 * GB, 5)]), files('src', 0.2 * GB, 1)]),
+        d('ml-lab', [d('.venv', [files('28,000 files', 4.6 * GB, 80)], { hint: '.venv' }), d('data', many('train_', 'bin', 5, 7.5 * GB, 2)), files('checkpoints', 9.8 * GB, 3, 9.8 * GB)]),
+        d('game-proto', [d('Library', [files('cache', 5.2 * GB, 12, 1.1 * GB)], { hint: 'Unity Library (rebuilt)' }), files('Assets', 3.3 * GB, 12)]),
+      ]),
+      d('Music', many('album_', 'flac', 6, 6.8 * GB, 700)),
+      d('Documents', [files('3,904 files', 2.2 * GB, 60), f('backup.7z', 4.1 * GB, 500)]),
+    ]),
+    d('Public', [files('small', 0.1 * GB, 400)]),
+  ]),
+  d('Windows', [
+    d('WinSxS', [files('82,000 files', 9.4 * GB, 30)], { note: 'hard links counted once' }),
+    d('System32', [files('20,500 files', 6.1 * GB, 30)]),
+    d('SoftwareDistribution', [d('Download', [files('updates', 3.6 * GB, 9, 3.6 * GB)])], { hint: 'Windows Update downloads · Disk Cleanup' }),
+    d('Installer', [files('msi cache', 4.2 * GB, 200)]),
+    d('Temp', [files('cab', 1.1 * GB, 15)], { hint: 'Windows Temp' }),
+    files('other', 4.4 * GB, 60),
+  ]),
+  d('Program Files', [d('Adobe', [files('app', 6.4 * GB, 40)]), d('JetBrains', [files('app', 3.9 * GB, 30)]), d('Docker', [files('app', 2.6 * GB, 20)]), files('62 more', 4.8 * GB, 60)]),
+  d('Program Files (x86)', [d('Steam', [d('steamapps', [d('common', [d('Galaxy Racer', [...many('data_', 'pak', 4, 21.3 * GB, 70)]), d('Tiny Tactics', [files('game', 3.4 * GB, 300)])])])]), files('more', 2.2 * GB, 200)]),
+  d('ProgramData', [d('Microsoft', [files('Windows Defender', 1.9 * GB, 2), files('Search', 1.3 * GB, 1)]), d('Package Cache', [files('installers', 2.7 * GB, 90)], { hint: 'installer cache · keep unless you know' }), files('other', 1.0 * GB, 50)]),
+  d('$Recycle.Bin', [files('412 items', 3.9 * GB, 14)], { hint: 'Recycle Bin' }),
+  f('swapfile.sys', 0.27 * GB, 2),
+])
+
+function rollup(n, path) {
+  n.path = path
+  if (!n.kids) { n.type = n.group ? 'other' : (EXT_TYPE[n.name.split('.').pop()] ?? 'other'); n.files = n.group ? (parseInt(n.name.replace(/,/g, '')) || 400) : 1; return n }
+  n.disk = n.app = n.grew = n.files = 0; n.dirs = 0; n.mtime = 0
+  for (const k of n.kids) {
+    rollup(k, path.endsWith('\\') ? path + k.name : path + '\\' + k.name); k.parent = n
+    n.disk += k.disk; n.app += k.app; n.grew += k.grew; n.files += k.files; n.dirs += (k.kids ? 1 + k.dirs : 0); n.mtime = Math.max(n.mtime, k.mtime)
+  }
+  return n
+}
+rollup(tree, 'C:\\')
+// What the scan cannot see (pagefile, hiberfil, System Volume Information, denied folders) and the free space.
+const VOLUME = { used: tree.disk + 35 * GB, total: tree.disk + 35 * GB + 14 * GB }
+// The type of a group leaf: the commonest real file type nearby.
+for (const g of walk(tree)) if (g.group) g.type = guessType(g)
+function guessType(g) {
+  const p = g.path.toLowerCase()
+  if (/node_modules|\.venv|npm-cache|\.git|source|python|code/.test(p)) return 'code'
+  if (/windows|winsxs|system32|defender|search|installer|softwaredistribution/.test(p)) return 'system'
+  if (/program files|steam|packages|vs code|slack|teams|adobe|jetbrains|docker/.test(p)) return 'app'
+  if (/pictures|screenshots|photos/.test(p)) return 'image'
+  if (/documents|downloads/.test(p)) return 'doc'
+  return 'other'
+}
+function* walk(n) { yield n; if (n.kids) for (const k of n.kids) yield* walk(k) }
+
+/* ---------- state ---------- */
+const S = { size: 'wide', state: 'done', color: 'type', mode: 'disk', root: tree, sel: null, hover: null, progress: 1 }
+const $ = (id) => document.getElementById(id)
+const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+const sz = (n) => S.mode === 'disk' ? n.disk : n.app
+function fmt(b) {
+  const a = Math.abs(b)
+  if (a >= 100 * GB) return (b / GB).toFixed(0) + ' GB'
+  if (a >= GB) return (b / GB).toFixed(1) + ' GB'
+  if (a >= MB) return (b / MB).toFixed(0) + ' MB'
+  return (b / 1e3).toFixed(0) + ' KB'
+}
+const signed = (b) => (b >= 0 ? '+' : '−') + fmt(Math.abs(b))
+function ago(t) { const dd = (NOW - t) / DAY; return dd < 1 ? 'TODAY' : dd < 2 ? 'YESTERDAY' : dd < 60 ? Math.round(dd) + ' DAYS' : dd < 730 ? Math.round(dd / 30) + ' MONTHS' : Math.round(dd / 365) + ' YEARS' }
+
+/* ---------- colours ---------- */
+function hsla(h, s, l, a) { return `hsl(${h} ${s}% ${l}% / ${a})` }
+function accent(a, dl = 0) { return hsla(cssVar('--accent-h'), parseFloat(cssVar('--accent-s')), parseFloat(cssVar('--accent-l')) + dl, a) }
+const light = () => document.documentElement.dataset.theme === 'business'
+const mono = () => ['green', 'black'].includes(document.documentElement.dataset.theme)
+function fillOf(n, depth, opened) {
+  if (S.color === 'type') {
+    const t = n.kids ? null : n.type, h = TYPE_HUE[t]
+    if (mono() || h == null) return accent(n.kids ? 0.05 : 0.22 - depth * 0.02)
+    return hsla(h, light() ? 45 : 35, light() ? 55 : 58, light() ? 0.42 : 0.34)
+  }
+  if (S.color === 'age') {
+    const days = (NOW - n.mtime) / DAY, k = Math.min(1, Math.log10(1 + days) / Math.log10(1 + 730))
+    return accent(0.42 - 0.36 * k)  // new is bright, two years old is faint
+  }
+  // growth: only what grew is lit, in the warn hue
+  const g = n.grew / Math.max(sz(n), 1)
+  // An opened folder is only a frame: its growth is lit in the cells inside it.
+  if (n.grew <= 0 || opened) return accent(0.04)
+  return hsla(cssVar('--hue-warn'), 85, light() ? 50 : 55, Math.min(0.75, 0.15 + g * 1.4))
+}
+
+/* ---------- squarified treemap ---------- */
+function squarify(items, x, y, w, h, out) {
+  items = items.filter((it) => it.v > 0)
+  const total = items.reduce((s, it) => s + it.v, 0)
+  if (!total || w < 1 || h < 1) return
+  const scale = (w * h) / total
+  let rest = items.map((it) => ({ ...it, a: it.v * scale }))
+  while (rest.length) {
+    const short = Math.min(w, h)
+    let row = [rest[0]], best = worst(row, short), i = 1
+    while (i < rest.length) { const next = [...row, rest[i]], wv = worst(next, short); if (wv > best) break; row = next; best = wv; i++ }
+    const area = row.reduce((s, r) => s + r.a, 0), thick = area / short
+    let off = 0
+    for (const r of row) {
+      const len = r.a / thick
+      if (w >= h) out.push({ n: r.n, x, y: y + off, w: thick, h: len }); else out.push({ n: r.n, x: x + off, y, w: len, h: thick })
+      off += len
+    }
+    if (w >= h) { x += thick; w -= thick } else { y += thick; h -= thick }
+    rest = rest.slice(row.length)
+  }
+}
+function worst(row, short) {
+  const s = row.reduce((t, r) => t + r.a, 0), mx = Math.max(...row.map((r) => r.a)), mn = Math.min(...row.map((r) => r.a))
+  return Math.max((short * short * mx) / (s * s), (s * s) / (short * short * mn))
+}
+
+let rects = []
+function layout(n, x, y, w, h, depth, out, rem) {
+  const kids = [...n.kids].sort((a, b) => sz(b) - sz(a))
+  // Lumps the slivers into one "+N small" cell so the map stays readable and cheap.
+  const total = sz(n), keep = [], small = []
+  for (const k of kids) ((sz(k) / total) * w * h < 14 * 14 && keep.length > 3 ? small : keep).push(k)
+  const items = keep.map((k) => ({ n: k, v: sz(k) }))
+  if (small.length) items.push({ n: { name: `+${small.length} small`, small: true, disk: small.reduce((s, k) => s + k.disk, 0), app: small.reduce((s, k) => s + k.app, 0), grew: 0, mtime: NOW - 99 * DAY, parent: n, files: small.reduce((s, k) => s + k.files, 0) }, v: small.reduce((s, k) => s + sz(k), 0) })
+  const placed = []
+  squarify(items, x, y, w, h, placed)
+  for (const r of placed) {
+    r.depth = depth; out.push(r)
+    const head = 1.15 * rem, pad = 2
+    if (r.n.kids && depth < 7 && r.w > 4 * rem && r.h > 2.6 * rem) layout(r.n, r.x + pad, r.y + head, r.w - 2 * pad, r.h - head - pad, depth + 1, out, rem)
+  }
+}
+
+function drawMap() {
+  const cv = $('map'), box = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1
+  if (!box.width || !box.height) return
+  cv.width = Math.round(box.width * dpr); cv.height = Math.round(box.height * dpr)
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, box.width, box.height)
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+  rects = []
+  if (S.state === 'none') return
+  layout(S.root, 0, 0, box.width, box.height, 0, rects, rem)
+  const done = S.state === 'scanning' ? scannedSet() : null
+  const mono = cssVar('--font-mono').split(',')[0]
+  const opened = new Set(rects.map((r) => r.n.parent))
+  for (const r of rects) {
+    const pending = done && !done.has(topOf(r.n))
+    g.fillStyle = pending ? accent(0.03) : fillOf(r.n, r.depth, opened.has(r.n))
+    g.fillRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1)
+    g.strokeStyle = r.n.kids ? accent(0.55 - r.depth * 0.1) : accent(0.25)
+    g.lineWidth = 1
+    if (pending) g.setLineDash([2, 3])
+    g.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1); g.setLineDash([])
+    if (r.n.cloud) { g.save(); g.beginPath(); g.rect(r.x, r.y, r.w, r.h); g.clip(); g.strokeStyle = accent(0.12); for (let i = -r.h; i < r.w; i += 6) { g.beginPath(); g.moveTo(r.x + i, r.y + r.h); g.lineTo(r.x + i + r.h, r.y); g.stroke() } g.restore() }
+    // labels: a folder's name in its header strip, a file's name and size when it fits
+    const fs = Math.max(9, rem * 0.62)
+    g.font = `${fs}px ${mono}`; g.textBaseline = 'top'
+    if (r.w > 3.2 * rem && r.h > 1.1 * rem) {
+      const label = r.n.name + (r.h > 2.2 * rem || r.n.kids ? '' : '  ' + fmt(sz(r.n)))
+      g.fillStyle = pending ? accent(0.35) : r.n.kids ? accent(0.95, 8) : accent(0.85)
+      g.fillText(clip(g, label, r.w - 8), r.x + 4, r.y + 3)
+      if (!r.n.kids && r.h > 2.2 * rem) { g.fillStyle = accent(0.6); g.fillText(clip(g, fmt(sz(r.n)), r.w - 8), r.x + 4, r.y + 3 + fs * 1.3) }
+      if (r.n.kids && r.w > 9 * rem) { const t = fmt(sz(r.n)); g.fillStyle = accent(0.6); g.textAlign = 'right'; g.fillText(t, r.x + r.w - 4, r.y + 3); g.textAlign = 'left' }
+    }
+  }
+  // selection: HUD corner brackets; hover: a bright outline
+  for (const [n, strong] of [[S.hover, false], [S.sel, true]]) {
+    const r = n && rects.find((q) => q.n === n); if (!r) continue
+    g.strokeStyle = cssVar('--accent-strong'); g.lineWidth = strong ? 2 : 1
+    if (!strong) { g.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2); continue }
+    const c = Math.min(10, r.w / 3, r.h / 3), x0 = r.x + 1, y0 = r.y + 1, x1 = r.x + r.w - 1, y1 = r.y + r.h - 1
+    g.beginPath()
+    for (const [px, py, dx, dy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) { g.moveTo(px + dx * c, py); g.lineTo(px, py); g.lineTo(px, py + dy * c) }
+    g.stroke()
+  }
+}
+function clip(g, s, w) { if (g.measureText(s).width <= w) return s; while (s.length > 1 && g.measureText(s + '…').width > w) s = s.slice(0, -1); return s.length > 1 ? s + '…' : '' }
+function topOf(n) { let p = n; while (p.parent && p.parent !== S.root) p = p.parent; return p }
+function scannedSet() {
+  const kids = [...S.root.kids].sort((a, b) => sz(b) - sz(a)), set = new Set(); let acc = 0
+  const total = kids.reduce((s, k) => s + sz(k), 0)
+  for (const k of kids) { if (acc / total > S.progress) break; set.add(k); acc += sz(k) }
+  return set
+}
+
+/* ---------- side cards ---------- */
+function crumbs() {
+  const chain = []; for (let p = S.root; p; p = p.parent) chain.unshift(p)
+  $('crumbs').innerHTML = chain.map((n, i) => `${i ? '<i>›</i>' : ''}<button data-i="${i}">${n.name}</button>`).join('')
+  $('crumbs').querySelectorAll('button').forEach((b) => b.onclick = () => { S.root = chain[+b.dataset.i]; S.sel = null; render() })
+}
+function selCard() {
+  const n = S.sel ?? S.root, par = n.parent ?? n
+  const share = n === S.root ? sz(n) / VOLUME.used : sz(n) / sz(n.parent ?? n)
+  const rows = [
+    ['OF ' + (n === S.root ? 'VOLUME USED' : (par.name || 'PARENT')).toUpperCase(), (share * 100).toFixed(1) + '%'],
+    [S.mode === 'disk' ? 'APPARENT' : 'ON DISK', fmt(S.mode === 'disk' ? n.app : n.disk)],
+    n.kids || n.small ? ['FILES · FOLDERS', `${n.files.toLocaleString('en')} · ${(n.dirs ?? 0).toLocaleString('en')}`] : ['TYPE', n.type.toUpperCase()],
+    ['LAST CHANGED', ago(n.mtime)],
+    ['SINCE 12/06', n.grew ? signed(n.grew) : '±0'],
+  ]
+  const extra = n.cloud ? '<div class="row"><span>CLOUD</span><span>ONLINE-ONLY FILES COUNT 0 ON DISK</span></div>'
+    : n.note ? `<div class="row"><span>NOTE</span><span>${n.note.toUpperCase()}</span></div>` : ''
+  $('sel').innerHTML = `
+    <div class="head"><span class="label">${S.sel ? 'SELECTED' : 'THIS FOLDER'}</span><span class="label">${n.kids ? 'FOLDER' : n.small ? 'GROUP' : 'FILE'}</span></div>
+    <div class="name" title="${n.path ?? ''}">${n.name}</div>
+    <div class="num big">${fmt(sz(n))}</div>
+    ${rows.map(([k, v]) => `<div class="row"><span>${k}</span><span${k.startsWith('SINCE') && n.grew > 0 ? ' style="color:var(--warn)"' : ''}>${v}</span></div>`).join('')}${extra}
+    <div class="acts">${n.kids ? '<button class="btn">OPEN ▸</button>' : ''}<button class="btn">SHOW IN EXPLORER</button><button class="btn">COPY PATH</button>${n.kids ? '<button class="btn">RESCAN HERE</button>' : ''}</div>`
+  const open = $('sel').querySelector('.btn'); if (n.kids && open) open.onclick = () => enter(n)
+}
+function listInto(el, items, max) {
+  el.innerHTML = items.map((it) => `<div class="it" title="${it.title ?? ''}"><span class="n">${it.label}</span><span class="v ${it.cls ?? ''}">${it.value}</span><i class="bar-bg" style="width:${(it.share * 100).toFixed(1)}%"></i></div>`).join('')
+  el.querySelectorAll('.it').forEach((row, i) => row.onclick = () => items[i].node && reveal(items[i].node))
+}
+function sideCards() {
+  const all = [...walk(S.root)]
+  const leaves = all.filter((n) => !n.kids && !n.group).sort((a, b) => sz(b) - sz(a))
+  const big = sz(leaves[0] ?? S.root)
+  const nTop = S.size === 'narrow' ? 4 : 5
+  listInto($('top'), leaves.slice(0, nTop).map((n) => ({ label: n.name, value: fmt(sz(n)), share: sz(n) / big, node: n, title: n.path })))
+  $('topScope').textContent = S.root === tree ? 'C:' : 'IN ' + S.root.name.toUpperCase()
+
+  const byType = {}; for (const n of all) if (!n.kids) byType[n.type] = (byType[n.type] ?? 0) + sz(n)
+  const types = Object.entries(byType).sort((a, b) => b[1] - a[1]), tot = types.reduce((s, t) => s + t[1], 0)
+  const col = (t) => mono() || TYPE_HUE[t] == null ? accent(0.5) : hsla(TYPE_HUE[t], light() ? 45 : 35, light() ? 50 : 58, 0.85)
+  $('typebar').innerHTML = types.map(([t, v]) => `<i style="width:${(v / tot * 100).toFixed(2)}%;background:${col(t)}" title="${t}"></i>`).join('')
+  $('types').innerHTML = types.slice(0, S.size === 'narrow' ? 3 : 4).map(([t, v]) => `<div class="it"><span class="n"><i class="swatch" style="background:${col(t)}"></i>${t.toUpperCase()}</span><span class="v">${fmt(v)} · ${(v / tot * 100).toFixed(0)}%</span></div>`).join('')
+
+  // Growth: the deepest folders that grew, not every ancestor of them.
+  const grew = all.filter((n) => n.kids && n.grew >= 0.3 * GB && !n.kids.some((k) => k.kids && k.grew >= 0.3 * GB)).sort((a, b) => b.grew - a.grew)
+  const gmax = grew[0]?.grew ?? 1
+  $('grewSince').textContent = '12/06 · ' + signed(S.root.grew)
+  listInto($('grew'), grew.slice(0, S.size === 'narrow' ? 3 : 5).map((n) => ({ label: rel(n), value: signed(n.grew), cls: 'up', share: n.grew / gmax, node: n, title: n.path })))
+
+  const hints = all.filter((n) => n.hint).sort((a, b) => sz(b) - sz(a))
+  const hmax = sz(hints[0] ?? S.root)
+  listInto($('hints'), hints.slice(0, S.size === 'narrow' ? 3 : 5).map((n) => ({ label: `${n.hint}`, value: fmt(sz(n)), share: sz(n) / hmax, node: n, title: n.path })))
+}
+function rel(n) { const parts = []; for (let p = n; p && p !== S.root; p = p.parent) parts.unshift(p.name); return parts.slice(-2).join('\\') || n.name }
+
+function foot() {
+  const kids = [...tree.kids].sort((a, b) => sz(b) - sz(a)), scanned = tree.disk
+  const unseen = VOLUME.used - scanned, free = VOLUME.total - VOLUME.used
+  if (S.state === 'none') {
+    // Before any scan only the volume's own numbers are known (one statfs).
+    $('vol').innerHTML = `<i style="width:${(VOLUME.used / VOLUME.total * 100).toFixed(2)}%;background:${accent(0.4)}"></i><i style="flex:1;outline:1px solid ${accent(0.3)};outline-offset:-1px"></i>`
+    $('volkey').innerHTML = `<span>USED <b>${fmt(VOLUME.used)}</b></span><span>FREE <b>${fmt(free)}</b> OF ${fmt(VOLUME.total)}</span>`
+    return
+  }
+  const segs = [...kids.slice(0, 5).map((k) => [k.name, k.disk, accent(0.55)]), ['other', kids.slice(5).reduce((s, k) => s + k.disk, 0), accent(0.3)], ['unseen', unseen, accent(0.12)], ['free', free, 'transparent']]
+  $('vol').innerHTML = segs.map(([n, v, c], i) => `<i title="${n} ${fmt(v)}" style="width:${(v / VOLUME.total * 100).toFixed(2)}%;background:${c};${n === 'free' ? 'outline:1px solid ' + accent(0.3) + ';outline-offset:-1px' : ''}"></i>`).join('')
+  $('volkey').innerHTML = `<span>SCANNED <b>${fmt(scanned)}</b></span><span title="pagefile, hiberfil, System Volume Information, folders without access">NOT SEEN BY THE SCAN <b>${fmt(unseen)}</b></span><span>FREE <b>${fmt(free)}</b> OF ${fmt(VOLUME.total)}</span><span>591 FOLDERS DENIED</span>`
+}
+
+function smallList() {
+  const kids = [...S.root.kids].sort((a, b) => sz(b) - sz(a)), top = sz(kids[0])
+  listInto($('smalllist'), kids.slice(0, 5).map((n) => ({ label: n.name, value: fmt(sz(n)), share: sz(n) / top, node: n })))
+  $('smallTitle').textContent = `${S.root.path} · ${fmt(sz(S.root))}`
+  $('smallAge').textContent = S.state === 'scanning' ? `SCANNING ${Math.round(S.progress * 100)}%` : 'FREE ' + fmt(VOLUME.total - VOLUME.used)
+}
+
+/* ---------- render ---------- */
+function render() {
+  const p = $('pane'); p.className = 'pane ' + S.size + (S.state === 'scanning' ? ' scanning' : '')
+  const free = fmt(VOLUME.total - VOLUME.used)
+  $('sub').textContent = {
+    done: `C:\\ · ${free} FREE · SCANNED TODAY 14:02 · 72 S`,
+    cached: `C:\\ · ${free} FREE · LAST SCAN 12/06 · 7 DAYS AGO`,
+    scanning: `C:\\ · SCANNING ${Math.round(S.progress * 100)}%`,
+    none: `C:\\ · ${free} FREE OF ${fmt(VOLUME.total)}`,
+  }[S.state]
+  $('scanBtn').textContent = S.state === 'none' ? 'SCAN' : S.state === 'scanning' ? 'SCANNING…' : 'RESCAN'
+  const ov = $('overlay')
+  ov.hidden = S.state !== 'none'
+  ov.innerHTML = `<div><b>NOT SCANNED YET</b><br>C:\\ · ${fmt(VOLUME.used)} USED · ABOUT A MINUTE, ONE CPU CORE<br><button class="btn" id="go">SCAN C:\\</button></div>`
+  const go = $('go'); if (go) go.onclick = startScan
+  $('side').style.visibility = S.state === 'none' ? 'hidden' : ''
+  $('progFill').style.width = (S.state === 'scanning' ? S.progress * 100 : 0) + '%'
+  $('scanCount').textContent = `${Math.round(864250 * S.progress).toLocaleString('en')} FILES · ${fmt(tree.disk * S.progress)}`
+  $('scanPath').textContent = 'C:\\Users\\demo\\AppData\\Local\\npm-cache\\_cacache\\content-v2\\sha512\\4f'
+  crumbs(); selCard(); sideCards(); foot(); smallList(); drawMap()
+}
+
+/* ---------- interaction ---------- */
+function hit(e) { const b = $('map').getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; let best = null; for (const r of rects) if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) best = r; return best }
+function enter(n) { if (n.kids) { S.root = n; S.sel = null; render() } }
+function reveal(n) { let p = n.parent; while (p && p !== S.root && ![...walk(S.root)].includes(p)) p = p.parent; if (![...walk(S.root)].includes(n)) S.root = n.parent ?? tree; S.sel = n; render() }
+$('map').addEventListener('mousemove', (e) => {
+  const r = hit(e), tip = $('tip')
+  if (!r) { tip.style.display = 'none'; if (S.hover) { S.hover = null; drawMap() } return }
+  if (S.hover !== r.n) { S.hover = r.n; drawMap() }
+  const n = r.n, b = $('mapbox').getBoundingClientRect()
+  tip.innerHTML = `<b>${n.name}</b><br>${fmt(sz(n))} · ${(sz(n) / sz(n.parent ?? S.root) * 100).toFixed(1)}% OF ${(n.parent?.name ?? '').toUpperCase()}<br>${n.kids ? n.files.toLocaleString('en') + ' FILES · ' : ''}CHANGED ${ago(n.mtime)}${n.grew ? ' · <span style="color:var(--warn)">' + signed(n.grew) + '</span>' : ''}`
+  tip.style.display = 'block'
+  const x = e.clientX - b.left + 14, y = e.clientY - b.top + 14
+  tip.style.left = Math.min(x, b.width - tip.offsetWidth - 4) + 'px'; tip.style.top = Math.min(y, b.height - tip.offsetHeight - 4) + 'px'
+})
+$('map').addEventListener('mouseleave', () => { $('tip').style.display = 'none'; S.hover = null; drawMap() })
+$('map').addEventListener('click', (e) => { const r = hit(e); S.sel = r ? r.n : null; selCard(); drawMap() })
+$('map').addEventListener('dblclick', (e) => { const r = hit(e); if (!r) return; let n = r.n; while (n.parent && n.parent !== S.root && !n.kids) n = n.parent; if (n.kids) enter(n) })
+$('map').addEventListener('contextmenu', (e) => { e.preventDefault(); if (S.root.parent) { S.sel = S.root; S.root = S.root.parent; render() } })
+addEventListener('keydown', (e) => {
+  if (e.key === 'Backspace' && S.root.parent) { S.sel = S.root; S.root = S.root.parent; render() }
+  if (e.key === 'Enter' && S.sel?.kids) enter(S.sel)
+})
+for (const [id, key] of [['color', 'color'], ['sizeMode', 'mode']]) $(id).addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return
+  $(id).querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); S[key] = b.dataset.v; render()
+})
+let timer = null
+function startScan() {
+  clearInterval(timer); S.state = 'scanning'; S.progress = 0.02; S.root = tree; S.sel = null; setMock('state', 'scanning'); render()
+  timer = setInterval(() => { S.progress = Math.min(1, S.progress + 0.07); if (S.progress >= 1) { clearInterval(timer); S.state = 'done'; setMock('state', 'done') } render() }, 500)
+}
+$('scanBtn').onclick = () => S.state !== 'scanning' && startScan()
+function setMock(k, v) { document.querySelectorAll(`.mockbar .grp[data-k="${k}"] button`).forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === v)) }
+document.querySelectorAll('.mockbar .grp').forEach((grp) => grp.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return
+  const k = grp.dataset.k, v = b.dataset.v; setMock(k, v)
+  if (k === 'theme') { if (v === 'default') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = v }
+  if (k === 'size') S.size = v
+  if (k === 'state') { clearInterval(timer); S.state = v; S.progress = v === 'scanning' ? 0.45 : 1 }
+  render()
+}))
+new ResizeObserver(() => drawMap()).observe($('mapbox'))
+document.fonts.ready.then(render)
+render()
+</script>
+</body>
+</html>
