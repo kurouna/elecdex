@@ -93,8 +93,9 @@ Single tests: `npx vitest run tests/unit/<file>.test.ts`,
 panes, extensions, contracts; docs/e2e-design.md). `--project=e2e` leaves out the `@perf` tests,
 which `npx playwright test` runs last.
 
-App flags: `--windowed` (not fullscreen), `--no-intro` (skip the boot sequence). Electron flags go
-after a second `--`: `npm run dev -- -- --windowed --no-intro`.
+App flags: `--windowed` (not fullscreen), `--no-intro` (skip the boot sequence), `--monitor=N`
+(open on the Nth display from the left, over settings.json's `window.display`, for this launch
+only). Electron flags go after a second `--`: `npm run dev -- -- --windowed --no-intro`.
 
 **Install scripts:** Electron 45 has no install script of its own and downloads its binary on
 first `require('electron')`, which electron-vite bypasses — so `postinstall` runs
