@@ -104,6 +104,12 @@ const fromView = (rootAt: readonly string[]): string[] => rootAt.slice(p.view.at
     {#if p.node.locked}
       <div class="row"><span>ACCESS</span><span>DENIED · NOT COUNTED</span></div>
     {/if}
+    {#if p.node.pending}
+      <div class="row"><span>NOT SCANNED YET</span><span>THE LAST SCAN’S SIZE</span></div>
+    {/if}
+    {#if p.node.links === 'within'}
+      <div class="row"><span>HARD LINKS</span><span>COUNTED WITHIN THIS FOLDER</span></div>
+    {/if}
     {#if p.node.k === 'd' || p.node.k === 'f'}
       <div class="acts">
         {#if p.node.k === 'd' && p.selected !== null}
@@ -123,7 +129,7 @@ const fromView = (rootAt: readonly string[]): string[] => rootAt.slice(p.view.at
           >
         {/if}
       </div>
-      {#if p.rescanBlocked !== null}<p class="why">{p.rescanBlocked}</p>{/if}
+      {#if p.node.k === 'd' && p.rescanBlocked !== null}<p class="why">{p.rescanBlocked}</p>{/if}
     {/if}
   </section>
 

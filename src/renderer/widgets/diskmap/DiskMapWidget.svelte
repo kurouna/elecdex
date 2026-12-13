@@ -22,8 +22,10 @@ import TreemapCanvas from './TreemapCanvas.svelte'
 import VolumeStrip from './VolumeStrip.svelte'
 import {
   type ColorMode,
+  colorShown,
   type Does,
   findNode,
+  growthReady,
   nodeLabel,
   readDiskMapPane,
   revealIn,
@@ -189,7 +191,8 @@ $effect(() => {
 
 /* ---- What it says ---- */
 
-const status = $derived(statusOf({ root, view, board, now }))
+const status = $derived(statusOf({ root, view, board, now, loading: roots === null }))
+const color = $derived(colorShown(choices.color, view))
 const shown = $derived(view?.node ?? null)
 const selectedNode = $derived(
   shown === null || selected === null ? null : findNode(shown, selected),
@@ -256,8 +259,9 @@ function useRoot(id: string): void {
 async function forget(): Promise<void> {
   if (root === null || root.kind !== 'folder') return
   await api.forget(root.id)
-  await loadRoots()
+  // Off the root before the list loses it, or NO ROOT would show for a moment.
   patch({ rootId: undefined, at: undefined })
+  await loadRoots()
 }
 
 function open(path: string[]): void {
@@ -350,7 +354,13 @@ const smallTop = $derived(Math.max(1, ...smallKids.map((k) => sizeOf(k, choices.
           <span class="label">COLOR</span>
           <span class="seg">
             {#each [['type', 'TYPE'], ['age', 'AGE'], ['growth', 'GROWTH']] as const as [v, l] (v)}
-              <button type="button" class="btn" aria-pressed={choices.color === v} onclick={() => setColor(v)}>{l}</button>
+              <button
+                type="button"
+                class="btn"
+                aria-pressed={color === v}
+                disabled={v === 'growth' && !growthReady(view)}
+                onclick={() => setColor(v)}>{l}</button
+              >
             {/each}
           </span>
           <span class="seg">
@@ -412,7 +422,7 @@ const smallTop = $derived(Math.max(1, ...smallKids.map((k) => sizeOf(k, choices.
       <div class="mapbox">
         <TreemapCanvas
           node={shown}
-          mode={choices.color}
+          mode={color}
           size={choices.size}
           {now}
           {selected}

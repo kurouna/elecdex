@@ -75,6 +75,8 @@ export interface Situation {
   view: DiskView | null
   board: DiskMapBoard | null
   now: number
+  /** The roots are still being read: no root yet is not a missing one. */
+  loading: boolean
 }
 
 export interface Status {
@@ -188,6 +190,14 @@ function subtitleOf(
   return parts.join(' · ')
 }
 
+const LOADING: Status = {
+  notice: { title: '…', button: null },
+  action: { label: 'SCAN', does: 'scan', disabled: true },
+  subtitle: '',
+  scanning: false,
+  stale: false,
+}
+
 const NO_ROOT: Status = {
   notice: {
     title: 'NO ROOT',
@@ -210,7 +220,10 @@ function actionOf(
 ): Action {
   if (mine) return { label: 'SCANNING…', does: 'scan', disabled: true }
   if (notice?.button?.does === 'pick') return { label: 'PICK ROOT', does: 'pick', disabled: false }
-  const label = s.view === null ? 'SCAN' : outcome?.kind === 'failed' ? 'RETRY' : 'RESCAN'
+  // A failed scan is RETRY with or without a last tree, as the notice says.
+  let label = 'RESCAN'
+  if (outcome?.kind === 'failed') label = 'RETRY'
+  else if (s.view === null) label = 'SCAN'
   if (other)
     return {
       label,
@@ -223,7 +236,7 @@ function actionOf(
 
 export function statusOf(s: Situation): Status {
   const root = s.root
-  if (root === null) return NO_ROOT
+  if (root === null) return s.loading ? LOADING : NO_ROOT
   const active = s.board?.active ?? null
   const mine = active?.rootId === root.id ? active : null
   const other = active !== null && mine === null ? active : null
@@ -321,4 +334,17 @@ export function revealIn(
 ): { at: string[]; selected: string[] } {
   if (path.length > 0 && findNode(root, path) !== null) return { at: [...at], selected: [...path] }
   return { at: [...at, ...path.slice(0, -1)], selected: path.slice(-1) }
+}
+
+/**
+ * GROWTH can be told only against a last whole scan, and not while a scan fills the map
+ * (§3.5): before then the button cannot be pressed.
+ */
+export function growthReady(view: DiskView | null): boolean {
+  return view !== null && view.previousAt !== null && !view.live
+}
+
+/** The colours drawn: a GROWTH kept in the pane's state is TYPE while it cannot be told. */
+export function colorShown(choice: ColorMode, view: DiskView | null): ColorMode {
+  return choice === 'growth' && !growthReady(view) ? 'type' : choice
 }

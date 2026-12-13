@@ -111,6 +111,15 @@ test('the colour and size switches take, and stay with the pane', async ({ share
   const { page, close } = await shared({ layout: layout() })
   try {
     await scanned(page)
+    // One scan has nothing to grow from: GROWTH waits for the second.
+    await expect(page.getByRole('button', { name: 'GROWTH' })).toBeDisabled()
+    await action(page).click()
+    await expect
+      .poll(async () => (await watching(page, 'diskmap')).some((w) => w.startsWith('scan ')), {
+        timeout: 15_000,
+      })
+      .toBe(false)
+    await expect(page.getByRole('button', { name: 'GROWTH' })).toBeEnabled()
     await page.getByRole('button', { name: 'GROWTH' }).click()
     await expect(page.getByRole('button', { name: 'GROWTH' })).toHaveAttribute(
       'aria-pressed',
@@ -193,6 +202,8 @@ test('a worker that dies is SCAN FAILED with RETRY', async ({ shared }) => {
     await page.getByTestId('diskmap-notice-button').click()
     await expect(notice(page)).toContainText('SCAN FAILED', { timeout: 15_000 })
     await expect(page.getByTestId('diskmap-notice-button')).toHaveText('RETRY')
+    // The header says the same as the notice, though no scan was ever kept.
+    await expect(action(page)).toHaveText('RETRY')
     expect(await watching(page, 'diskmap')).toEqual([expect.stringMatching(/^seen /)])
   } finally {
     await close()

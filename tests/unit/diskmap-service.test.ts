@@ -72,6 +72,7 @@ function rig() {
   const cache = new MemoryCache()
   const boards: [string, DiskMapBoard][] = []
   const timers: { fn: () => void; at: number }[] = []
+  const volumes: number[] = []
   let clock = 1_000
   const service = new DiskMapService<string>({
     root: (id) => ROOTS[id] ?? null,
@@ -81,7 +82,10 @@ function rig() {
       workers.push(w)
       return w
     },
-    volume: async () => ({ total: 300 * GB, free: 50 * GB }),
+    volume: async () => {
+      volumes.push(clock)
+      return { total: 300 * GB, free: 50 * GB }
+    },
     now: () => clock,
     send: (page, board) => boards.push([page, structuredClone(board)]),
     setTimer: (fn, ms) => {
@@ -106,7 +110,16 @@ function rig() {
   const settle = async () => {
     for (let i = 0; i < 20; i += 1) await Promise.resolve()
   }
-  return { service, workers, cache, boards, advance, settle, tick: (ms: number) => (clock += ms) }
+  return {
+    service,
+    workers,
+    cache,
+    boards,
+    volumes,
+    advance,
+    settle,
+    tick: (ms: number) => (clock += ms),
+  }
 }
 
 const cTree = (lab = 1 * GB): DirNode =>
@@ -399,6 +412,30 @@ describe('DiskMapService', () => {
     await settle()
     expect(service.board().revision).toBeGreaterThan(ended)
     expect(ended).toBeGreaterThan(before)
+  })
+
+  it('reads the volume again after RESCAN HERE too, and not after a scan that kept nothing', async () => {
+    const { service, workers, cache, volumes, settle } = rig()
+    cache.saveWhole('c', { scannedAt: 6, ms: 1, tree: cTree(), volume: null })
+    service.scan('c', ['Users'])
+    await settle()
+    const started = volumes.length
+    workers[0]?.say({
+      t: 'done',
+      rootId: 'c',
+      at: ['Users'],
+      tree: dir('Users', []),
+      whole: false,
+      ms: 1,
+    })
+    await settle()
+    expect(volumes.length).toBe(started + 1)
+    service.scan('c', ['Users'])
+    await settle()
+    const again = volumes.length
+    workers[1]?.say({ t: 'ended', rootId: 'c', at: ['Users'], reason: 'stopped' })
+    await settle()
+    expect(volumes.length).toBe(again)
   })
 
   it('tells every page a root was forgotten, even one it never scanned this time', () => {

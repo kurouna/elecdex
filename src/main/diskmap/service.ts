@@ -340,7 +340,8 @@ export class DiskMapService<P> {
     }
     this.#finish(rootId, kind, at !== null)
     this.#afterScan(rootId)
-    if (at === null) void this.#readVolumeAgain(rootId)
+    // After RESCAN HERE too: what was cleared shows in FREE and NOT SEEN BY THE SCAN.
+    if (kind === 'done') void this.#readVolumeAgain(rootId)
   }
 
   /** The volume as the scan left it (§3.3): free space and NOT SEEN BY THE SCAN after a cleanup. */

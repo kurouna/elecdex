@@ -153,6 +153,7 @@ function tipLines(c: Cell): string[] {
   if (n.grew !== null && n.grew !== 0) lines.push(`GREW ${signedBytes(n.grew)}`)
   if (n.pending) lines.push('NOT SCANNED YET · THE LAST SCAN’S SIZE')
   if (n.locked) lines.push('ACCESS DENIED')
+  if (n.links === 'within') lines.push('HARD LINKS COUNTED WITHIN THIS FOLDER')
   if (isCloud(n)) lines.push(`ONLINE-ONLY · ${formatBytes(n.app)} APPARENT`)
   return lines
 }

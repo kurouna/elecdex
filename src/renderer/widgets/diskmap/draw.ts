@@ -66,11 +66,14 @@ function label(g: CanvasRenderingContext2D, c: Cell, d: DrawInput, fs: number): 
   const size = formatBytes(sizeOf(c.node, d.size))
   const tall = c.h > 2.2 * rem
   const name = nodeLabel(c.node)
+  // A folder wide enough has its size on the right: the name is cut short of it, never over it.
+  const sized = folder && c.w > 9 * rem
+  const room = sized ? c.w - 8 - g.measureText(size).width - 6 : c.w - 8
   g.fillStyle = nameColor(c, p)
-  g.fillText(fitText(g, folder || tall ? name : `${name}  ${size}`, c.w - 8), c.x + 4, c.y + 3)
+  g.fillText(fitText(g, folder || tall ? name : `${name}  ${size}`, room), c.x + 4, c.y + 3)
   g.fillStyle = accent(p, 0.6)
   if (!folder && tall) g.fillText(fitText(g, size, c.w - 8), c.x + 4, c.y + 3 + fs * 1.3)
-  if (folder && c.w > 9 * rem) {
+  if (sized) {
     g.textAlign = 'right'
     g.fillText(size, c.x + c.w - 4, c.y + 3)
     g.textAlign = 'left'

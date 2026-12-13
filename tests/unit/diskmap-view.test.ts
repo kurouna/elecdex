@@ -1,7 +1,9 @@
 import type { ActiveScan, DiskMapBoard, DiskRoot, DiskView, ViewNode } from '@shared/diskmap/model'
 import { describe, expect, it } from 'vitest'
 import {
+  colorShown,
   findNode,
+  growthReady,
   isCloud,
   percentOf,
   readDiskMapPane,
@@ -95,6 +97,7 @@ const at = (s: Partial<Situation>): Situation => ({
   view: null,
   board: board(),
   now: NOW,
+  loading: false,
   ...s,
 })
 
@@ -202,6 +205,17 @@ describe('statusOf', () => {
       title: 'SCAN FAILED',
       button: { label: 'RETRY', does: 'scan' },
     })
+    // The header (and the small shape's) says the same as the notice.
+    expect(s.action).toMatchObject({ label: 'RETRY', does: 'scan', disabled: false })
+  })
+
+  it('while the roots are still being read: no word of a missing root, nothing to press', () => {
+    const s = statusOf(at({ root: null, loading: true }))
+    expect(s.notice?.title).toBe('…')
+    expect(s.notice?.button).toBeNull()
+    expect(s.notice?.line ?? '').not.toContain('NOT KNOWN')
+    expect(s.action.disabled).toBe(true)
+    expect(statusOf(at({ root: null })).notice?.title).toBe('NO ROOT')
   })
 
   it('the root cannot be read, or is gone: the reason, and pick another', () => {
@@ -290,5 +304,21 @@ describe('smallSubtitle', () => {
     const b = board({ active: active() })
     expect(smallSubtitle(statusOf(at({ board: b })), C, null, b)).toBe('SCANNING 44%')
     expect(smallSubtitle(statusOf(at({})), C, null, board())).toBe('NOT SCANNED YET')
+  })
+})
+
+describe('GROWTH', () => {
+  it('cannot be chosen before a second whole scan, nor while a scan fills the map', () => {
+    expect(growthReady(null)).toBe(false)
+    expect(growthReady(view())).toBe(false)
+    expect(growthReady(view({ previousAt: NOW - DAY }))).toBe(true)
+    expect(growthReady(view({ previousAt: NOW - DAY, live: true }))).toBe(false)
+  })
+
+  it('is drawn as TYPE when it cannot be told, though the pane keeps the choice', () => {
+    expect(colorShown('growth', view())).toBe('type')
+    expect(colorShown('growth', view({ previousAt: NOW - DAY, live: true }))).toBe('type')
+    expect(colorShown('growth', view({ previousAt: NOW - DAY }))).toBe('growth')
+    expect(colorShown('age', view())).toBe('age')
   })
 })
