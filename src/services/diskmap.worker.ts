@@ -26,13 +26,16 @@ try {
 
 const stub = diskMapStubFrom(process.env.ELECDEX_DISKMAP_STUB)
 
+/** Scans of the whole C: so far: `grow` adds a checkpoint from the second on. */
+let scansOfC = 0
+
 function stubFs(rootPath: string): ScanFs {
   const drive = rootPath.slice(0, 2).toUpperCase()
   const tree =
     stub === 'denied' && drive === 'C:'
       ? memDir({}, { denied: true })
       : drive === 'C:' && /^C:[\\/]*$/.test(rootPath)
-        ? stubDriveC()
+        ? stubDriveC(stub === 'grow' && ++scansOfC > 1)
         : drive === 'D:' && /^D:[\\/]*$/.test(rootPath)
           ? stubDriveD()
           : stubFolder()

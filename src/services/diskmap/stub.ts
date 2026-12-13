@@ -7,13 +7,14 @@ import { type MemDir, type MemNode, memDir, memFile, memLink } from './memory-fs
  *   `slow`       the same, each folder taking its time: a scan to watch, pause and stop
  *   `denied`     C: cannot be read
  *   `crash`      the worker dies in the middle of a scan
+ *   `grow`       C: as `demo`, with a new 3.5 GB checkpoint from its second scan on: GROWTH
  */
 
-export type DiskMapStub = 'demo' | 'slow' | 'denied' | 'crash'
+export type DiskMapStub = 'demo' | 'slow' | 'denied' | 'crash' | 'grow'
 
 export function diskMapStubFrom(value: string | undefined): DiskMapStub | null {
   if (value === undefined || value === '' || value === '0') return null
-  if (value === 'slow' || value === 'denied' || value === 'crash') return value
+  if (value === 'slow' || value === 'denied' || value === 'crash' || value === 'grow') return value
   return 'demo'
 }
 
@@ -49,7 +50,8 @@ function smalls(n: number, total: number, days: number, ext = 'bin'): Record<str
   return out
 }
 
-export function stubDriveC(): MemDir {
+/** The stand-in's C:; `grown`, a checkpoint more than the last scan saw (`grow`). */
+export function stubDriveC(grown = false): MemDir {
   return memDir({
     Users: memDir({
       demo: memDir({
@@ -107,7 +109,10 @@ export function stubDriveC(): MemDir {
           }),
           'ml-lab': memDir({
             '.venv': memDir(smalls(60, 4.6 * GB, 80, 'py')),
-            checkpoints: memDir(many('ckpt_', 'bin', 4, 9.8 * GB, 3)),
+            checkpoints: memDir({
+              ...many('ckpt_', 'bin', 4, 9.8 * GB, 3),
+              ...(grown ? { 'ckpt_new.bin': f(3.5 * GB, 0) } : {}),
+            }),
           }),
           rust: memDir({ 'Cargo.toml': f(2000, 5), target: memDir(smalls(30, 2.2 * GB, 5, 'o')) }),
         }),

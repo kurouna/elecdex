@@ -46,6 +46,6 @@ the files above is read or edited.
   theme (terminal pull 0.8 and up) colours TYPE and AGE in the accent's shades only (GROWTH
   keeps its warning hue: it means "grew", not a kind). Every state shows its notice
   and its button at every shape (wide, narrow, small).
-- Tests scan the made-up drives of `ELECDEX_DISKMAP_STUB` (`1`, `slow`, `denied`, `crash`;
+- Tests scan the made-up drives of `ELECDEX_DISKMAP_STUB` (`1`, `slow`, `denied`, `crash`, `grow`;
   services/diskmap/stub.ts), never this machine's disks; the scan's own unit tests use a temp
   folder or `memoryFs`.

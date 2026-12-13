@@ -6,7 +6,7 @@ import { single } from '../support/layouts.js'
 import { pickerAnswers } from '../support/os.js'
 import { test } from '../support/shared.js'
 import { clipboardText } from '../support/stub-hooks.js'
-import { beside, removeDir, tabbed, watching } from '../support.js'
+import { beside, closePane, reloadWorkspace, removeDir, tabbed, watching } from '../support.js'
 
 /**
  * The DISK MAP pane against the made-up drives of `ELECDEX_DISKMAP_STUB` (docs/diskmap.md §11):
@@ -22,6 +22,9 @@ const action = (page: Page) => page.getByTestId('diskmap-action')
 const subtitle = (page: Page) => page.getByTestId('pane-subtitle')
 const cells = async (page: Page): Promise<number> =>
   Number(await page.getByTestId('diskmap-map').getAttribute('data-cells'))
+
+const scanning = async (page: Page): Promise<boolean> =>
+  (await watching(page, 'diskmap')).some((w) => w.startsWith('scan '))
 
 async function scanned(page: Page): Promise<void> {
   await expect(notice(page)).toContainText('NOT SCANNED YET')
@@ -75,9 +78,109 @@ test('a row of the side opens its folder; Backspace goes up; COPY PATH goes thro
   }
 })
 
+test('the map: double-click opens, right-click goes up, Enter opens the selection, a rest tells more', async ({
+  shared,
+}) => {
+  const { page, close } = await shared({ layout: layout() })
+  try {
+    await scanned(page)
+    const canvas = page.locator('[data-testid=diskmap-map] canvas')
+    const box = await canvas.boundingBox()
+    if (box === null) throw new Error('no map')
+    const crumbs = page.getByTestId('diskmap-crumbs').locator('button')
+    // Users is the largest top folder, drawn from the top left; its header is the first line.
+    const usersHeader = { x: box.x + 30, y: box.y + 7 }
+    // A rest on a cell opens its card: what the cell has no room to say.
+    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.4)
+    await expect(page.getByTestId('diskmap-tip')).toContainText('OF ITS FOLDER')
+    await page.mouse.dblclick(usersHeader.x, usersHeader.y)
+    await expect(crumbs).toHaveCount(2)
+    await expect(crumbs.last()).toHaveText('Users')
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' })
+    await expect(crumbs).toHaveCount(1)
+    // Gone up, the folder it came from is selected: Enter opens it again.
+    await expect(page.getByTestId('diskmap-selected')).toContainText('Users')
+    await page.mouse.click(box.x + box.width * 0.75, box.y + 7)
+    await expect(page.getByTestId('diskmap-selected')).toContainText('SELECTED')
+    await expect(page.getByTestId('diskmap-selected')).not.toContainText('Users')
+    await page.mouse.click(usersHeader.x, usersHeader.y)
+    await expect(page.getByTestId('diskmap-selected')).toContainText('Users')
+    await page.keyboard.press('Enter')
+    await expect(crumbs).toHaveCount(2)
+    await crumbs.first().click()
+    await expect(crumbs).toHaveCount(1)
+    await expect(page.getByTestId('diskmap-selected')).toContainText('THIS FOLDER')
+  } finally {
+    await close()
+  }
+})
+
+test('GROWTH: a second scan lights and lists what grew since the first', async ({ shared }) => {
+  const { page, close } = await shared({ layout: layout(), env: { ELECDEX_DISKMAP_STUB: 'grow' } })
+  try {
+    await scanned(page)
+    await expect(page.getByTestId('diskmap-grew')).toHaveCount(0)
+    await action(page).click()
+    await expect.poll(() => scanning(page), { timeout: 15_000 }).toBe(false)
+    const grew = page.getByTestId('diskmap-grew')
+    await expect(grew).toContainText('checkpoints')
+    await expect(grew).toContainText('3.5 GB')
+    await page.getByRole('button', { name: 'GROWTH' }).click()
+    await expect(page.getByRole('button', { name: 'GROWTH' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    // A row of GREW SINCE opens the folder that grew and selects it.
+    await grew.getByText('checkpoints').click()
+    await expect(page.getByTestId('diskmap-selected')).toContainText('checkpoints')
+    await expect(page.getByTestId('diskmap-selected')).toContainText('SINCE')
+  } finally {
+    await close()
+  }
+})
+
+test('two panes: one scan across the app, shared by panes of the same root', async ({ shared }) => {
+  const { page, close } = await shared({
+    layout: beside('diskmap', { id: 'a', other: 'diskmap' }),
+    env: { ELECDEX_DISKMAP_STUB: 'slow' },
+  })
+  const a = page.locator('[data-testid=pane][data-pane-id=a]')
+  const b = page.locator('[data-testid=pane][data-pane-id=diskmap]')
+  try {
+    await b.getByTestId('diskmap-root').filter({ hasText: 'D:' }).click()
+    await expect(b.getByTestId('pane-subtitle')).toContainText('D:')
+    await a.getByTestId('diskmap-notice-button').click()
+    await expect(a.getByTestId('diskmap-scanline')).toBeVisible()
+    // Another root waits: it offers no press while the scan runs, and says why.
+    await expect(b.getByTestId('diskmap-notice')).toContainText('C: SCANNING IN ANOTHER PANE')
+    await expect(b.getByTestId('diskmap-notice-button')).toHaveCount(0)
+    await expect(b.getByTestId('diskmap-action')).toBeDisabled()
+    // The same root follows the one scan under way, and can stop it.
+    await b.getByTestId('diskmap-root').filter({ hasText: 'C:' }).click()
+    await expect(b.getByTestId('diskmap-scanline')).toBeVisible()
+    await b.getByTestId('diskmap-scanline').getByRole('button', { name: 'STOP' }).click()
+    await expect(a.getByTestId('diskmap-scanline')).toBeHidden()
+    await expect(b.getByTestId('diskmap-scanline')).toBeHidden()
+    expect(await scanning(page)).toBe(false)
+  } finally {
+    await close()
+  }
+})
+
+test('closing the only pane of the root stops its scan', async ({ shared }) => {
+  const { page, close } = await shared({ layout: layout(), env: { ELECDEX_DISKMAP_STUB: 'slow' } })
+  try {
+    await page.getByTestId('diskmap-notice-button').click()
+    await expect.poll(() => scanning(page)).toBe(true)
+    await closePane(page.locator('[data-testid=pane][data-pane-id=d]'))
+    await expect.poll(() => watching(page, 'diskmap'), { timeout: 10_000 }).toEqual([])
+  } finally {
+    await close()
+  }
+})
+
 test('RESCAN HERE scans the folder alone, and at the root the whole root', async ({ shared }) => {
   const { page, close } = await shared({ layout: layout() })
-  const scanning = async () => (await watching(page, 'diskmap')).some((w) => w.startsWith('scan '))
   try {
     await scanned(page)
     const crumbs = page.getByTestId('diskmap-crumbs')
@@ -88,7 +191,7 @@ test('RESCAN HERE scans the folder alone, and at the root the whole root', async
     const here = page.getByTestId('diskmap-rescan-here')
     const depth = await crumbs.locator('button').count()
     await here.click()
-    await expect.poll(scanning, { timeout: 15_000 }).toBe(false)
+    await expect.poll(() => scanning(page), { timeout: 15_000 }).toBe(false)
     // The pane stays where it was, with no word of a folder gone, and the map is drawn again.
     await expect(crumbs.locator('button')).toHaveCount(depth)
     await expect(page.getByTestId('diskmap-selected')).toContainText('SELECTED')
@@ -98,7 +201,7 @@ test('RESCAN HERE scans the folder alone, and at the root the whole root', async
     await crumbs.locator('button').first().click()
     await expect(page.getByTestId('diskmap-selected')).toContainText('THIS FOLDER')
     await here.click()
-    await expect.poll(scanning, { timeout: 15_000 }).toBe(false)
+    await expect.poll(() => scanning(page), { timeout: 15_000 }).toBe(false)
     await expect(subtitle(page)).toContainText('SCANNED TODAY')
     await expect(notice(page)).toHaveCount(0)
     await expect.poll(() => cells(page)).toBeGreaterThan(5)
@@ -132,6 +235,19 @@ test('the colour and size switches take, and stay with the pane', async ({ share
     )
     // APPARENT counts the online-only files the disk does not hold: the other size is ON DISK.
     await expect(page.getByTestId('diskmap-selected')).toContainText('ON DISK')
+    // Reloaded, the pane keeps its choices and draws the kept scan, scanning nothing.
+    await reloadWorkspace(page)
+    await expect(page.getByRole('button', { name: 'APPARENT' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await expect(page.getByRole('button', { name: 'GROWTH' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await expect.poll(() => cells(page)).toBeGreaterThan(5)
+    await expect(notice(page)).toHaveCount(0)
+    expect(await scanning(page)).toBe(false)
   } finally {
     await close()
   }
