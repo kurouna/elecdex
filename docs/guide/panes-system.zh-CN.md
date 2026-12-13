@@ -127,6 +127,20 @@ eDEX-UI 每秒轮询 `/proc/<pid>/cwd`、`lsof` 和 `ps`，在 Windows 上无法
 - 已不存在的文件夹或位于网络共享中的文件夹会回退到主目录。
 - 文件夹的检查不会阻塞主进程。若 1.5 秒内没有回应（例如无法访问的驱动器），shell 就从回退文件夹启动。保存了 `cwd` 的窗格在使用起始文件夹之前也要经过同样的检查。
 
+### 管理员命令（Windows）
+
+elecdex 从不提升权限，也没有管理员 shell 窗格：Windows 无法在非提升应用的窗格中启动提升的进程，而 elecdex 不保留用于桥接的提升辅助程序（[issue #49](https://github.com/kurouna/elecdex/issues/49)）。请改为在窗格内提升：
+
+| 工具 | 适用 | 准备 | 在窗格中 |
+| --- | --- | --- | --- |
+| Windows 的 `sudo` | Windows 11 24H2 及更高版本，默认关闭 | 在 *设置 → 系统 → 高级*（较早的版本：*开发者选项*）中启用 sudo 并选择 *内联* 模式；或在提升的提示符中运行 `sudo config --enable normal` | `sudo pwsh`，或 `sudo <命令>` |
+| [gsudo](https://github.com/gerardog/gsudo) | Windows 10 及更高版本；第三方软件 | `winget install gerardog.gsudo` | `gsudo pwsh`，或 `gsudo <命令>` |
+
+- 每次都会出现 Windows 的 UAC 确认。
+- 提升的 shell 与窗格共用同一个控制台，因此以你的账户运行的非提升程序可以向它发送输入或读取其输出。除非你接受这一点，Microsoft 建议使用 sudo 的默认“在新窗口中”模式。
+- 提升的 shell 没有 shell 集成：它运行期间，标题和 [Filesystem](#filesystem) 窗格保持外层 shell 的文件夹。
+- 关闭窗格也会结束提升的 shell。
+
 ### 搜索、链接、粘贴和响铃
 
 - **Ctrl+Shift+F** 在窗格上方打开搜索栏：匹配项用主题色标出并计数，Enter 和 Shift+Enter 在其间跳转，Escape 关闭；**Aa**、**ab** 和 **.*** 分别切换区分大小写、全字匹配和正则表达式。搜索跳到的匹配项不会被复制。

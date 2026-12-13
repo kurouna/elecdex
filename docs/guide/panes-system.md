@@ -127,6 +127,20 @@ A new shell pane (from the picker, a new tab, a split or a preset) starts in the
 - A folder that no longer exists, or one on a network share, falls back to home.
 - The folder is checked without blocking the main process. If the check does not answer within 1.5 seconds (an unreachable drive), the shell starts in the fallback folder. A pane with a saved `cwd` goes through the same check before the start folder is used.
 
+### Administrator commands (Windows)
+
+elecdex never elevates, and has no administrator shell pane: Windows cannot start an elevated process inside a pane of a non-elevated app, and elecdex keeps no elevated helper to bridge it ([issue #49](https://github.com/kurouna/elecdex/issues/49)). Elevate inside a pane instead:
+
+| Tool | Where | Set up | In a pane |
+| --- | --- | --- | --- |
+| Windows' `sudo` | Windows 11 24H2 or later, off by default | *Settings → System → Advanced* (earlier builds: *For developers*): turn on *Enable sudo* and choose the *Inline* mode; or `sudo config --enable normal` from an elevated prompt | `sudo pwsh`, or `sudo <command>` |
+| [gsudo](https://github.com/gerardog/gsudo) | Windows 10 and later; third-party | `winget install gerardog.gsudo` | `gsudo pwsh`, or `gsudo <command>` |
+
+- Windows asks for UAC consent each time.
+- The elevated shell shares the pane's console, so an unelevated program running as you can send it input or read its output. Microsoft recommends sudo's default new-window mode unless you accept that.
+- The elevated shell has no shell integration: while it runs, the header and the [Filesystem](#filesystem) pane keep the outer shell's folder.
+- Closing the pane ends the elevated shell as well.
+
 ### Search, links, paste and the bell
 
 - **Ctrl+Shift+F** opens a search bar over the pane. Matches are marked in the theme's colour and counted; Enter and Shift+Enter step through them; Escape closes. **Aa**, **ab** and **.*** match by case, by whole word and as a regular expression. A match the search moves to is not copied.
