@@ -13,6 +13,7 @@ import ClipboardWidget from './clipboard/ClipboardWidget.svelte'
 import ClockWidget from './clock/ClockWidget.svelte'
 import ClusterWidget from './cluster/ClusterWidget.svelte'
 import ConnectionsWidget from './connections/ConnectionsWidget.svelte'
+import DiskMapWidget from './diskmap/DiskMapWidget.svelte'
 import DockerWidget from './docker/DockerWidget.svelte'
 import ElecWidget from './elec/ElecWidget.svelte'
 import Elec16Widget from './elec16/Elec16Widget.svelte'
@@ -383,6 +384,19 @@ registerBuiltin({
     'A log file followed as it grows, read only where it grew: levels, stack traces folded, repeats counted, patterns never seen before marked, error bursts lit, and EXPLAIN for a line through the AI settings.',
   component: LogWatchWidget,
   minSize: { w: 300, h: 180 },
+  multiple: true,
+  zoom: 'full',
+  popup: true,
+})
+
+// DISK MAP (docs/diskmap.md): main scans on a press, in a process of its own; the pane draws.
+registerBuiltin({
+  id: 'diskmap',
+  title: 'disk map',
+  description:
+    'What takes the space on a drive or folder: a treemap, the largest files, what grew since the last scan and what is usually safe to clear. Scans only when you press SCAN.',
+  component: DiskMapWidget,
+  minSize: { w: 200, h: 120 },
   multiple: true,
   zoom: 'full',
   popup: true,

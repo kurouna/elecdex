@@ -415,6 +415,32 @@ export const CH = {
     explained: 'logwatch:explained',
     watching: 'logwatch:watching',
   },
+  /**
+   * The DISK MAP pane (shared/diskmap/, docs/diskmap.md §8): roots by main's id, nodes by names
+   * from the root; a scan only on a press, one at a time across the app.
+   */
+  diskmap: {
+    roots: 'diskmap:roots',
+    /** Main opens a folder picker; the page never hands over a path. */
+    pickFolder: 'diskmap:pick-folder',
+    /** renderer -> main, fire and forget: a pane of the root is open, or closed. */
+    hold: 'diskmap:hold',
+    release: 'diskmap:release',
+    /** renderer -> main, fire and forget: follow the board while a pane of the root is seen. */
+    subscribe: 'diskmap:subscribe',
+    unsubscribe: 'diskmap:unsubscribe',
+    /** main -> renderer: a DiskMapBoard. */
+    board: 'diskmap:board',
+    scan: 'diskmap:scan',
+    pause: 'diskmap:pause',
+    resume: 'diskmap:resume',
+    stop: 'diskmap:stop',
+    view: 'diskmap:view',
+    reveal: 'diskmap:reveal',
+    copyPath: 'diskmap:copy-path',
+    forget: 'diskmap:forget',
+    watching: 'diskmap:watching',
+  },
   /** The AI chat pane (shared/ai.ts). A key goes to main and never comes back. */
   ai: {
     /** What the page may know of each provider's key (AiProviderStatus[]). */

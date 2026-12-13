@@ -34,6 +34,8 @@ export default defineConfig({
           'metrics.worker': r('src/services/metrics.worker.ts'),
           // Forked as an Electron utilityProcess when shells close (main/pty/console-list.ts).
           'console-list.worker': r('src/services/console-list.worker.ts'),
+          // Forked as an Electron utilityProcess for a DISK MAP scan (main/diskmap/worker.ts).
+          'diskmap.worker': r('src/services/diskmap.worker.ts'),
         },
       },
     },

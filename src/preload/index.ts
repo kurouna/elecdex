@@ -28,6 +28,7 @@ import type { BackgroundState } from '@shared/background'
 import { CH, type PtyPortMessage, type PtyPortRequest } from '@shared/channels'
 import type { Chip8ImportResult, Chip8Program, Chip8SlotInfo } from '@shared/chip8-library'
 import type { ClipBoard, ClipRestoreResult } from '@shared/clipboard'
+import type { DiskMapBoard, DiskRoot, DiskView, ScanStart } from '@shared/diskmap/model'
 import type { DisplayList } from '@shared/display'
 import type { DockerBoard, DockerControlResult } from '@shared/docker'
 import type { ElecEvent, ElecSubmitResult, SessionSummary } from '@shared/elec'
@@ -416,6 +417,59 @@ const subscribeGit = keyedSubscriptions<GitState>({
   event: CH.git.update,
   keyOf: (state) => state.repoId,
 })
+
+/** DISK MAP: one board for every root; a root is followed while any of its panes is seen. */
+const diskBoards = new Map<string, Set<(board: DiskMapBoard) => void>>()
+let lastDiskBoard: DiskMapBoard | null = null
+ipcRenderer.on(CH.diskmap.board, (_event, board: DiskMapBoard) => {
+  lastDiskBoard = board
+  for (const set of diskBoards.values()) for (const handler of set) handler(board)
+})
+
+function subscribeDiskMap(rootId: string, handler: (board: DiskMapBoard) => void): () => void {
+  let set = diskBoards.get(rootId)
+  if (!set) {
+    set = new Set()
+    diskBoards.set(rootId, set)
+    ipcRenderer.send(CH.diskmap.subscribe, rootId)
+  } else if (lastDiskBoard !== null) {
+    const board = lastDiskBoard
+    queueMicrotask(() => handler(board))
+  }
+  set.add(handler)
+  let active = true
+  return () => {
+    if (!active) return
+    active = false
+    const current = diskBoards.get(rootId)
+    if (!current) return
+    current.delete(handler)
+    if (current.size === 0) {
+      diskBoards.delete(rootId)
+      ipcRenderer.send(CH.diskmap.unsubscribe, rootId)
+    }
+  }
+}
+
+/** DISK MAP's holds: main hears the first pane of a root and the last, once per page. */
+const diskHolds = new Map<string, number>()
+function holdDiskRoot(rootId: string): () => void {
+  const count = diskHolds.get(rootId) ?? 0
+  diskHolds.set(rootId, count + 1)
+  if (count === 0) ipcRenderer.send(CH.diskmap.hold, rootId)
+  let held = true
+  return () => {
+    if (!held) return
+    held = false
+    const left = (diskHolds.get(rootId) ?? 1) - 1
+    if (left > 0) {
+      diskHolds.set(rootId, left)
+      return
+    }
+    diskHolds.delete(rootId)
+    ipcRenderer.send(CH.diskmap.release, rootId)
+  }
+}
 
 /**
  * LOG WATCH: one subscription a file and encoding, as the page's feed for it (one a key) asks.
@@ -864,6 +918,26 @@ const api: ElecdexApi = {
     seal: (secret) => ipcRenderer.invoke(CH.utility.seal, secret) as Promise<string | null>,
     unseal: (sealed) => ipcRenderer.invoke(CH.utility.unseal, sealed) as Promise<string | null>,
     copy: (what) => ipcRenderer.invoke(CH.utility.copy, what) as Promise<boolean>,
+  },
+  diskmap: {
+    roots: () => ipcRenderer.invoke(CH.diskmap.roots) as Promise<DiskRoot[]>,
+    pickFolder: () =>
+      ipcRenderer.invoke(CH.diskmap.pickFolder) as Promise<DiskRoot | { problem: string } | null>,
+    hold: (rootId) => holdDiskRoot(rootId),
+    subscribe: (rootId, handler) => subscribeDiskMap(rootId, handler),
+    scan: (rootId, at) => ipcRenderer.invoke(CH.diskmap.scan, rootId, at) as Promise<ScanStart>,
+    pause: (rootId) => ipcRenderer.send(CH.diskmap.pause, rootId),
+    resume: (rootId) => ipcRenderer.send(CH.diskmap.resume, rootId),
+    stop: (rootId) => ipcRenderer.send(CH.diskmap.stop, rootId),
+    view: (rootId, at, depth) =>
+      ipcRenderer.invoke(CH.diskmap.view, rootId, at, depth) as Promise<
+        DiskView | 'not-found' | null
+      >,
+    reveal: (rootId, at) => ipcRenderer.invoke(CH.diskmap.reveal, rootId, at) as Promise<boolean>,
+    copyPath: (rootId, at) =>
+      ipcRenderer.invoke(CH.diskmap.copyPath, rootId, at) as Promise<boolean>,
+    forget: (rootId) => ipcRenderer.invoke(CH.diskmap.forget, rootId) as Promise<boolean>,
+    watching: () => ipcRenderer.invoke(CH.diskmap.watching) as Promise<string[]>,
   },
   logwatch: {
     subscribe: (request, handler) => subscribeLog(request, handler),

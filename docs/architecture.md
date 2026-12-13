@@ -1791,6 +1791,18 @@ Ctrl+Shift+P で開くダイアログ（palette/ActionPalette.svelte）。ショ
 
 設計と決定の記録は **[battery.md](battery.md)**、モックは [battery-mock/index.html](battery-mock/index.html)。
 
+### 5.30 DISK MAP ペイン（何が容量を占めているか）
+
+組み込みペイン `diskmap`（2026-12-13 に実装、未リリース。プリセットに入れない、`popup: true`、`zoom: 'full'`、`multiple`。GitHub issue #43）。ドライブかフォルダーを**押したときだけ**走査し、squarified treemap、大きいファイル、種類ごとの容量、前回からの増加、たいてい消してよい場所を出す。**ネットワークは使わない**、走査したドライブに何も書かない。
+
+- **走査**（`src/services/diskmap/`、`diskmap.worker.ts`）: 専用の utilityProcess を `PRIORITY_LOW` で、`fsp.opendir` と bigint の `lstat` で 1 フォルダーずつ。各エントリーの前で PAUSE・STOP を確かめ、進み具合は 250 ms に 1 回まで。ハードリンクは `(dev << 64n) | ino` で 1 度、シンボリックリンク・ジャンクション・別ボリュームには入らない。木はフォルダーと大きいファイル（10 MB 以上は全部、ほかはフォルダーごとに上位 8 つまで）で、残りは各フォルダーの rest
+- **main**（`src/main/diskmap/`）: `DiskMapService` が走査をアプリ全体で 1 つに保ち（`busy`）、ペインの `hold`（開いている間）と `subscribe`（見えている間）を数え、最後の hold が外れて 2 秒で worker を終える。木はキャッシュ（`diskmap/<id>.current.json`・`.previous.json`、5 万ノード、`replaceFile`）から答え、worker が木を持つ間や全体の走査中は worker に聞く。RESCAN HERE は部分の木を `spliceAt` で差し込み、`previous` は全体の走査でだけ回す。根は `RootCatalog`（`diskmap-roots.json`、16 桁の id）、ドライブはネットワークと `subst` の重複を除く
+- **IPC**（`src/main/ipc/diskmap.ts`、§4.1 の `registerTable`）: パスを取るメソッドは無い。根は id、ノードは根からの名前の並び（`isAtPath`）。reveal・copyPath は main が木でたどれたものだけパスにし、クリップボードも main が書く。`watching()` は `seen <id>`・`scan <id>`
+- **画面**（`widgets/diskmap/`）: 2D キャンバス 1 枚（`layoutMap` と `drawMap`）、描き直すのは view・大きさ・色・テーマ・ホバー・選択が変わったときだけでフレームループに乗らない。状態ごとの文言とボタンは純粋な `statusOf`（`view.ts`）で、wide・narrow・small のどれでも知らせと押すボタンが見える。ホバーは `HoverCard`
+- **テスト**: 単体 `tests/unit/diskmap-*.test.ts`（走査は一時フォルダーと `memoryFs`、ハードリンク・ジャンクション・STOP の 256 件以内、木の操作、キャッシュ、増加、ヒント、treemap、状態の表）、e2e `tests/e2e/panes/diskmap.spec.ts`（`ELECDEX_DISKMAP_STUB` の作り物のドライブ）、lifecycle と IPC の契約の表に行
+
+設計と決定の記録は **[diskmap.md](diskmap.md)**、モックは [diskmap-mock/index.html](diskmap-mock/index.html)。
+
 ## 6. ターミナル設計
 
 ### 6.1 構成

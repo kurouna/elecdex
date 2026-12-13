@@ -143,7 +143,7 @@ export function parseProcMounts(text: string): MountEntry[] {
 }
 
 /** Resolves null if `fn` has not settled in time: a disconnected network drive can hang. */
-async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+export async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
   let timer: NodeJS.Timeout | undefined
   try {
     return await Promise.race([

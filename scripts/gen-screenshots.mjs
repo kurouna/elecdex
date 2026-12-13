@@ -788,6 +788,8 @@ async function shoot(
       // A made-up GPU: never this machine's adapter or its load.
       ELECDEX_GPU_STUB: 'demo',
       ELECDEX_BATTERY_STUB: 'demo',
+      // Made-up drives scanned in memory (DISK MAP): never this machine's disks or folder names.
+      ELECDEX_DISKMAP_STUB: 'demo',
       // A stand-in power-save blocker: a shot never keeps this machine awake.
       ELECDEX_AWAKE_STUB: '1',
       ...agents.env,
@@ -1324,6 +1326,16 @@ if (only.length === 0 || only.includes('panes') || only.some((n) => n.startsWith
   await shootPane('gpu', 'small')
   await shootPane('battery', 'medium', { extra: offCards })
   await shootPane('disk', 'little')
+  // DISK MAP scans only on a press: the shot presses SCAN on the stand-in's C: and waits for it.
+  await shootPane('diskmap', 'wide', {
+    extra: async (page) => {
+      const pane = page.locator('[data-testid=pane][data-widget=diskmap]').first()
+      await pane.getByTestId('diskmap-notice-button').click()
+      await pane.getByTestId('diskmap-largest').waitFor({ timeout: 30_000 })
+      await page.mouse.move(W / 2, 4)
+      await page.waitForTimeout(800)
+    },
+  })
   await shootPane('cluster', 'wide', {
     extra: async (page) => {
       await page.mouse.move(W / 2, 4)

@@ -140,6 +140,8 @@ export const NO_ARGUMENT = [
   'git.watching',
   'logwatch.recent',
   'logwatch.watching',
+  'diskmap.roots',
+  'diskmap.watching',
   'orbits.watching',
   'agents.watching',
   'ai.providers',
@@ -225,6 +227,10 @@ export const IPC_REASONS: IpcReason[] = [
     method: 'logwatch.pick',
     reason:
       "its one flag only chooses the picker's title; main opens its own picker whatever it is (logwatch.spec drives it)",
+  },
+  {
+    method: 'diskmap.pickFolder',
+    reason: 'takes nothing: main opens its own folder picker (diskmap.spec drives it)',
   },
   {
     method: 'translate.pickOwn',
@@ -1326,6 +1332,90 @@ export const IPC_ROWS: IpcRow[] = [
     method: 'logwatch.cancelExplain',
     bad: [['nope'], [123]],
     refused: { ignored: true },
+  },
+
+  /* ---- DISK MAP: roots are main's ids, nodes names from the root; never a path ---- */
+  {
+    method: 'diskmap.hold',
+    bad: [['x'], [UP], [WIN_PATH], [123]],
+    refused: { ignored: true },
+    probe: { call: 'diskmap.watching' },
+  },
+  {
+    method: 'diskmap.subscribe',
+    bad: [['x'], [UP], [WIN_PATH], [123]],
+    refused: { ignored: true },
+    probe: { call: 'diskmap.watching' },
+    subscribes: true,
+  },
+  {
+    method: 'diskmap.scan',
+    bad: [
+      ['x', null],
+      [WIN_PATH, null],
+      [REPO_NONE, [UP]],
+      [REPO_NONE, ['..']],
+      [REPO_NONE, WIN_PATH],
+      [123, null],
+    ],
+    refused: { resolves: { problem: 'invalid' } },
+    probe: { call: 'diskmap.watching' },
+  },
+  {
+    method: 'diskmap.pause',
+    bad: [['x'], [UP], [123]],
+    refused: { ignored: true },
+    probe: { call: 'diskmap.watching' },
+  },
+  {
+    method: 'diskmap.resume',
+    bad: [['x'], [UP], [123]],
+    refused: { ignored: true },
+    probe: { call: 'diskmap.watching' },
+  },
+  {
+    method: 'diskmap.stop',
+    bad: [['x'], [UP], [123]],
+    refused: { ignored: true },
+    probe: { call: 'diskmap.watching' },
+  },
+  {
+    method: 'diskmap.view',
+    bad: [
+      ['x', [], 1],
+      [WIN_PATH, [], 1],
+      [REPO_NONE, [UP], 1],
+      [REPO_NONE, ['a\\b'], 1],
+      [REPO_NONE, [], 0],
+      [REPO_NONE, [], 99],
+      [REPO_NONE, [], 'all'],
+    ],
+    refused: { resolves: null },
+  },
+  {
+    method: 'diskmap.reveal',
+    bad: [
+      [REPO_NONE, ['Users']],
+      [REPO_NONE, [UP]],
+      [WIN_PATH, []],
+      ['x', WIN_PATH],
+    ],
+    refused: { resolves: false },
+  },
+  {
+    method: 'diskmap.copyPath',
+    bad: [
+      [REPO_NONE, ['Users']],
+      [REPO_NONE, [UP]],
+      [WIN_PATH, []],
+      ['x', WIN_PATH],
+    ],
+    refused: { resolves: false },
+  },
+  {
+    method: 'diskmap.forget',
+    bad: [['x'], [REPO_NONE], [UP], [WIN_PATH], [123]],
+    refused: { resolves: false },
   },
 
   /* ---- AI AGENT, AI chat, ELEC ---- */

@@ -2,7 +2,7 @@ English | [日本語](panes-system.ja.md) | [简体中文](panes-system.zh-CN.md
 
 # System panes — elecdex
 
-elecdex is a science-fiction terminal emulator and system monitor for Windows, macOS and Linux, a rewrite of eDEX-UI on Electron. This page covers the panes about the machine itself: the shell (Terminal), the clock, the system strip, CPU, memory, GPU, battery, disk, top processes, the Cluster dashboard, the launcher and the file browser. For each pane it says what is read, on which platform, how often, and what is never read. elecdex is developed and used on Windows; macOS and Linux are built and run by the automated tests on GitHub Actions only and are not sufficiently verified by hand, so the platform notes for them describe the code, not long use.
+elecdex is a science-fiction terminal emulator and system monitor for Windows, macOS and Linux, a rewrite of eDEX-UI on Electron. This page covers the panes about the machine itself: the shell (Terminal), the clock, the system strip, CPU, memory, GPU, battery, disk, the disk map (what takes the space), top processes, the Cluster dashboard, the launcher and the file browser. For each pane it says what is read, on which platform, how often, and what is never read. elecdex is developed and used on Windows; macOS and Linux are built and run by the automated tests on GitHub Actions only and are not sufficiently verified by hand, so the platform notes for them describe the code, not long use.
 
 On this page:
 
@@ -16,6 +16,7 @@ On this page:
 - [GPU](#gpu)
 - [Battery](#battery)
 - [Disk](#disk)
+- [Disk map](#disk-map)
 - [Top processes](#top-processes)
 - [Cluster](#cluster)
 - [Launcher](#launcher)
@@ -301,6 +302,32 @@ The clock has **faces**: one look for every clock pane, chosen in the settings d
 - On Windows only fixed and removable drives are listed; network drives are left out, because an unreachable share can block for seconds.
 - On Linux and macOS, `tmpfs`, `squashfs`, `/snap`, `/run`, `/boot/efi` and the macOS system volumes are left out, and volumes of one APFS container are shown once.
 - Brought forward (**Ctrl+Shift+Z**), it comes forward as a panel in the middle rather than over the whole window.
+
+## Disk map
+
+*unreleased*
+
+| | |
+| --- | --- |
+| Where | Not in any preset; picker: *disk map*. Any number can be open, each on its own drive or folder |
+| Reads | The names, sizes and dates of the files under the chosen drive or folder - never their contents - only when you press SCAN, RESCAN or RESCAN HERE |
+| Updates | Never by itself. A scan runs in a process of its own at low priority, one at a time across the app, and goes on while any pane of its root is open, seen or not |
+| Platforms | Windows: local drives (network drives and `subst` duplicates are left out). Linux: local mounts (`nfs`, `cifs`, `sshfs` and other network file systems are left out). macOS: every volume `df` lists, network shares under `/Volumes` too |
+| Privacy | No network. Nothing on the scanned drive is written, moved or deleted. The page never receives a path: SHOW IN EXPLORER and COPY PATH are done by main |
+
+<p align="center">
+  <img src="../screenshots/pane-diskmap.jpg" alt="The Disk map pane on its own: a treemap of a made-up C: drive with folders nested inside folders and files coloured by type, and beside it the folder's size and share of the volume, the largest files, a bar by type and the folders usually safe to clear; a strip of the whole volume runs along the bottom">
+  <br><sub>Disk map</sub>
+</p>
+
+- Before the first scan the pane says how long it will take (about a minute for 200 GB) and that it uses one CPU core, and waits for SCAN. Nothing is read before.
+- The map is a squarified treemap: each folder a box with its name and size, nested as deep as there is room; what is too small to see is one `+N SMALL` box. Click to select, double-click or Enter to go in, right-click or Backspace to go up; the path above the map goes back to any folder.
+- COLOR: TYPE colours files by kind (video, image, archive, code, disk image...), AGE by how recently they changed, GROWTH lights what grew since the last full scan. ON DISK counts what a file takes on the volume (what deleting it frees); APPARENT counts its length, so online-only OneDrive files count in full and are hatched.
+- The side shows the selected folder or file (its share of its folder, both sizes, files and folders, last change, growth) with SHOW IN EXPLORER, COPY PATH and RESCAN HERE, then the largest files, the space by type, what grew since the last scan and USUALLY SAFE TO CLEAR - `node_modules`, package caches, temp folders, the recycle bin, crash dumps, Windows Update leftovers, browser caches. These are only pointers: the pane deletes nothing.
+- The strip along the bottom is the whole volume: the largest top folders, what the scan could not see (system files, folders without access), and the free space. While scanning it shows the count, the folder being read, PAUSE and STOP; STOP keeps nothing of the scan.
+- The last scan is kept in the profile (`diskmap/` in the user data folder, at most 50,000 folders and files a root) and shown again at once on the next start; past a week RESCAN is lit. RESCAN HERE scans one folder and puts it into the last scan.
+- A file with several hard links is counted once; symbolic links and junctions are not followed, and another volume mounted inside is not entered.
+- Small, the pane shows only the five largest folders and files as bars, and the button the state asks for (SCAN, RESCAN, RETRY or picking another root).
 
 ## Top processes
 

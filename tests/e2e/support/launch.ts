@@ -271,6 +271,8 @@ export const STUB_ENV: Record<string, string> = {
   // are never read, and CI's runners, which have no battery, draw the BATTERY pane
   // (src/services/metrics/battery-report/stub.ts).
   ELECDEX_BATTERY_STUB: '1',
+  // DISK MAP scans made-up drives in memory, never this machine's disks (docs/diskmap.md §11).
+  ELECDEX_DISKMAP_STUB: '1',
   // The internet echo of the network panes goes to this machine, not to 1.1.1.1
   // (src/services/metrics/ping-host.ts).
   ELECDEX_PING_HOST: '127.0.0.1',

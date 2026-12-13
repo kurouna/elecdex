@@ -31,6 +31,7 @@ export interface Footprint {
   cloud: string[]
   logwatch: string[]
   translate: string[]
+  diskmap: string[]
   /** The earthquake list is being kept current (`quakes.observe`'s `active`). */
   quakes: boolean
   /** The hidden capture window of the spectrum is open. */
@@ -239,6 +240,16 @@ export const PANES: PaneRow[] = [
     widget: 'logwatch',
     seen: { modules: ['logwatch'] },
     work: (app, page, world) => pick(app, page, world.log, 'logwatch-select'),
+    popup: true,
+    zoom: 'full',
+  },
+  // Seen, it follows its root's scan board (`seen <id>`). A scan goes on while any pane of its
+  // root is open, seen or not (diskmap.spec); nothing scans in the contracts' app unless pressed.
+  {
+    widget: 'diskmap',
+    seen: { modules: ['diskmap'] },
+    goesOn:
+      'a scan pressed for (main runs it until the last pane of its root closes; diskmap.spec)',
     popup: true,
     zoom: 'full',
   },

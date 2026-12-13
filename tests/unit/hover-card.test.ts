@@ -224,6 +224,7 @@ describe('every detail card', () => {
       'ProgramCard.svelte',
       'SkyWidget.svelte',
       'SnippetCard.svelte',
+      'TreemapCanvas.svelte',
     ])
   })
 })

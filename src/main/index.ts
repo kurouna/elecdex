@@ -13,6 +13,7 @@ import { registerAudioIpc } from './ipc/audio.js'
 import { registerChip8Ipc } from './ipc/chip8.js'
 import { registerClipboardIpc } from './ipc/clipboard.js'
 import { registerCloudIpc } from './ipc/cloud.js'
+import { registerDiskMapIpc } from './ipc/diskmap.js'
 import { registerDockerIpc } from './ipc/docker.js'
 import { type Elec16AiLinks, registerElec16Ipc } from './ipc/elec16.js'
 import { registerFeedsIpc } from './ipc/feeds.js'
@@ -115,6 +116,7 @@ let audioIpc: { dispose: () => void } | null = null
 let pluginsIpc: { dispose: () => void } | null = null
 let webIpc: { dispose: () => void } | null = null
 let logWatchIpc: { dispose: () => void } | null = null
+let diskMapIpc: { dispose: () => void } | null = null
 let translateIpc: { dispose: () => void; quit: () => void } | null = null
 let background: Background | null = null
 
@@ -177,6 +179,7 @@ app.whenReady().then(() => {
   aiIpc = ai
   aiLinks = ai.links
   logWatchIpc = registerLogWatchIpc(settings, ai.links)
+  diskMapIpc = registerDiskMapIpc(clipboardIpc.writer)
   translateIpc = registerTranslateIpc(settings, clipboardIpc.readText)
   updatesIpc = registerUpdatesIpc(settings)
   quakesIpc = registerQuakesIpc(settings)
@@ -298,6 +301,8 @@ app.on('will-quit', () => {
   webIpc = null
   logWatchIpc?.dispose()
   logWatchIpc = null
+  diskMapIpc?.dispose()
+  diskMapIpc = null
   translateIpc?.dispose()
   translateIpc = null
   background?.dispose()

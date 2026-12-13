@@ -31,6 +31,7 @@ import type {
   Chip8Tuning,
 } from './chip8-library.js'
 import type { ClipBoard, ClipRestoreResult } from './clipboard.js'
+import type { DiskMapBoard, DiskRoot, DiskView, ScanStart } from './diskmap/model.js'
 import type { DisplayList } from './display.js'
 import type { DockerAction, DockerBoard, DockerControlResult } from './docker.js'
 import type { ElecEvent, ElecSubmitResult, SessionSummary } from './elec.js'
@@ -933,6 +934,37 @@ export interface GitApi {
 }
 
 /**
+ * The DISK MAP pane (docs/diskmap.md §8): what takes the space on a drive or a folder. Roots are
+ * main's ids and nodes names from the root; no method takes a path. A scan runs only on a press,
+ * one at a time across the app, in a process of its own.
+ */
+export interface DiskMapApi {
+  /** The drives (less those on the network) and the folders picked before. */
+  roots(): Promise<DiskRoot[]>
+  /** Main opens a folder picker; null when it was closed. */
+  pickFolder(): Promise<DiskRoot | { problem: string } | null>
+  /** A pane of the root is open: a scan of it goes on until the last such pane closes. */
+  hold(rootId: string): () => void
+  /** The board at once, then on each change, while a pane of the root is seen. */
+  subscribe(rootId: string, handler: (board: DiskMapBoard) => void): () => void
+  /** The whole root, or RESCAN HERE's folder; `busy` names the root being scanned. */
+  scan(rootId: string, at: string[] | null): Promise<ScanStart>
+  pause(rootId: string): void
+  resume(rootId: string): void
+  stop(rootId: string): void
+  /** The folder at `at`, `depth` levels (1-6); null when never scanned. */
+  view(rootId: string, at: string[], depth: number): Promise<DiskView | 'not-found' | null>
+  /** Shows the node in the file manager; false when main's tree has no such node. */
+  reveal(rootId: string, at: string[]): Promise<boolean>
+  /** Main puts the node's path on the clipboard; the page never sees it. */
+  copyPath(rootId: string, at: string[]): Promise<boolean>
+  /** Clears the root's last scans, and a folder root itself. */
+  forget(rootId: string): Promise<boolean>
+  /** Diagnostics: `seen <id>` for roots followed, `scan <id>` for the scan under way. */
+  watching(): Promise<string[]>
+}
+
+/**
  * The LOG WATCH pane (docs/logwatch.md): log files known to the page by id, followed while a pane
  * shows them, read only where they grew. Nothing is written to them.
  */
@@ -1205,6 +1237,7 @@ export interface ElecdexApi {
   elec16: Elec16Api
   git: GitApi
   logwatch: LogWatchApi
+  diskmap: DiskMapApi
   orbits: OrbitsApi
   agents: AgentsApi
   ai: AiApi

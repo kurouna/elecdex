@@ -39,6 +39,7 @@ alone tends to break a promise the code quietly depends on. The design is in
 | ELEC-16: the pocket, PLAY-320, its games and kit, SCI | [elec16.md](.claude/rules/elec16.md) | §5.19; docs/elec16.md and the elec16-*.md documents |
 | CLUSTER | [cluster.md](.claude/rules/cluster.md) | §5.20; docs/cluster.md |
 | LOG WATCH | [logwatch.md](.claude/rules/logwatch.md) | §5.21; docs/logwatch.md |
+| DISK MAP | [diskmap.md](.claude/rules/diskmap.md) | §5.30; docs/diskmap.md, diskmap-mock |
 | Web panes | [web-panes.md](.claude/rules/web-panes.md) | §5.4 |
 | Plugins | [plugins.md](.claude/rules/plugins.md) | docs/plugins.md |
 | AI chat | [ai-chat.md](.claude/rules/ai-chat.md) | §5.7 |
@@ -110,11 +111,12 @@ src/main/        main process: window, ipc/ (handlers, table.ts), store/ (json f
                  one folder per service (weather/, markets/, feeds/, quakes/, orbits/, clipboard/,
                  media/, ai/, agents/, git/, chip8/, elec16/, launcher/, audio/, plugins/, web/,
                  background/, reminders/, updates/, awake/, docker/, logwatch/, secrets/,
-                 translate/, cloud-cli/ (the CLI panes' runner, scheduler, stand-ins, public
+                 translate/, diskmap/, cloud-cli/ (the CLI panes' runner, scheduler, stand-ins, public
                  status), aws/, github/),
                  metrics/ (the broker between the collector and pages),
                  boundary-timer.ts (readings on the wall clock's grid)
-src/services/    utilityProcess: the metrics collector (metrics.worker.ts, metrics/: sockets/, wifi/, ethernet/, gpu/)
+src/services/    utilityProcess: the metrics collector (metrics.worker.ts, metrics/: sockets/, wifi/, ethernet/, gpu/);
+                 the DISK MAP scan (diskmap.worker.ts, diskmap/)
 src/preload/     the single contextBridge API, window.elecdex
 src/shared/      types, zod schemas (schemas/), channel names and pure logic used by both sides;
                  calc/ (vendor/ is elecxzy's evaluator, the wrapper beside it is ours)

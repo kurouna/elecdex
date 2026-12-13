@@ -37,6 +37,8 @@ the files above is read or edited.
   - `ELECDEX_BATTERY_STUB=1`: a made-up laptop battery and its two weeks of record, never
     powercfg, sysfs or ioreg (`=demo`, `=linux`, `=failed`, `=stale` - a report, then a timeout
     every 3 s - `=charging`, `=none`);
+  - `ELECDEX_DISKMAP_STUB=1`: made-up drives scanned in memory, never this machine's disks
+    (`=slow`, `=denied`, `=crash`);
   - `ELECDEX_PING_HOST=127.0.0.1`: the network panes' internet echo stays on this machine (only a
     loopback address is taken, and then `network.pingHost` in settings.json only if it is loopback too);
   - TRANSLATE: closed ports for `ELECDEX_HF_BASE_URL` and `ELECDEX_LLAMA_RELEASES_URL` (no model

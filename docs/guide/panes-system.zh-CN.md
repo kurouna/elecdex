@@ -2,7 +2,7 @@
 
 # 系统窗格 — elecdex
 
-elecdex 是一款面向 Windows、macOS 和 Linux 的科幻风格终端模拟器兼系统监视器，是用 Electron 对 eDEX-UI 的重写。本页介绍关于这台机器本身的窗格：shell（终端）、时钟、系统、CPU、内存、GPU、电池、磁盘、占用最高的进程、Cluster 仪表盘、启动器和文件浏览器。每个窗格都说明它在哪个平台上读取什么、多久读取一次，以及从不读取什么。elecdex 在 Windows 上开发和使用；macOS 和 Linux 只在 GitHub Actions 的自动测试中构建和运行过，未经充分的手动验证，因此关于这两个平台的说明描述的是代码，而不是长期使用的结果。
+elecdex 是一款面向 Windows、macOS 和 Linux 的科幻风格终端模拟器兼系统监视器，是用 Electron 对 eDEX-UI 的重写。本页介绍关于这台机器本身的窗格：shell（终端）、时钟、系统、CPU、内存、GPU、电池、磁盘、磁盘地图（是什么占用了空间）、占用最高的进程、Cluster 仪表盘、启动器和文件浏览器。每个窗格都说明它在哪个平台上读取什么、多久读取一次，以及从不读取什么。elecdex 在 Windows 上开发和使用；macOS 和 Linux 只在 GitHub Actions 的自动测试中构建和运行过，未经充分的手动验证，因此关于这两个平台的说明描述的是代码，而不是长期使用的结果。
 
 本页内容：
 
@@ -16,6 +16,7 @@ elecdex 是一款面向 Windows、macOS 和 Linux 的科幻风格终端模拟器
 - [GPU](#gpu)
 - [Battery](#battery)
 - [Disk](#disk)
+- [Disk map](#disk-map)
 - [Top processes](#top-processes)
 - [Cluster](#cluster)
 - [Launcher](#launcher)
@@ -301,6 +302,32 @@ eDEX-UI 每秒轮询 `/proc/<pid>/cwd`、`lsof` 和 `ps`，在 Windows 上无法
 - Windows 上只列出固定驱动器和可移动驱动器，不列网络驱动器，因为无法访问的共享可能阻塞数秒。
 - 在 Linux 和 macOS 上，排除 `tmpfs`、`squashfs`、`/snap`、`/run`、`/boot/efi` 以及 macOS 的系统卷，同一 APFS 容器中的卷只显示一次。
 - 放大（**Ctrl+Shift+Z**）时，它以居中的面板出现，而不是铺满整个窗口。
+
+## Disk map
+
+*unreleased*
+
+| | |
+| --- | --- |
+| 位置 | 不在任何预设中；选择器名称 *disk map*。可以打开任意多个，各自查看不同的驱动器或文件夹 |
+| 读取 | 所选驱动器或文件夹下文件的名称、大小和日期（从不读取内容），仅在按下 SCAN、RESCAN 或 RESCAN HERE 时 |
+| 更新 | 从不自行更新。扫描在一个低优先级的独立进程中进行，整个应用同一时间只有一个；只要该根的窗格还有一个打开着，即使看不见也会继续 |
+| 平台 | Windows：本地驱动器（网络驱动器和 `subst` 的重复项除外）。Linux：本地挂载（`nfs`、`cifs`、`sshfs` 等网络文件系统除外）。macOS：`df` 列出的所有卷（包括 `/Volumes` 下的网络共享） |
+| 隐私 | 不使用网络。不会写入、移动或删除被扫描驱动器上的任何东西。页面从不接收路径：SHOW IN EXPLORER 和 COPY PATH 由 main 完成 |
+
+<p align="center">
+  <img src="../screenshots/pane-diskmap.jpg" alt="单独的 Disk map 窗格：一个虚构 C: 驱动器的树状图，文件夹层层嵌套，文件按类型着色；旁边是文件夹的大小及其占卷的比例、最大的文件、按类型的色带和通常可以清理的文件夹；底部是整个卷的条带">
+  <br><sub>Disk map</sub>
+</p>
+
+- 第一次扫描之前，窗格会说明大约需要多久（200 GB 约一分钟）以及会占用一个 CPU 核心，然后等待 SCAN。在此之前什么也不读取。
+- 地图是 squarified treemap：每个文件夹是一个带名称和大小的框，在空间允许的范围内嵌套绘制；小到看不见的合并为一个 `+N SMALL` 框。单击选择，双击或 Enter 进入，右键或 Backspace 返回上一级；地图上方的路径可以回到任意文件夹。
+- COLOR：TYPE 按种类（视频、图片、压缩包、代码、磁盘映像等）为文件着色，AGE 按最近修改的新旧着色，GROWTH 只点亮自上次完整扫描以来增长的部分。ON DISK 统计文件在卷上实际占用的空间（删除后能释放的量），APPARENT 统计文件长度，因此 OneDrive 的仅在线文件会全额计入并以斜线显示。
+- 侧栏显示所选的文件夹或文件（占其文件夹的比例、两种大小、文件和文件夹数、最后修改、增长）以及 SHOW IN EXPLORER、COPY PATH 和 RESCAN HERE；其下是最大的文件、按类型的空间、自上次扫描以来增长的部分，以及 USUALLY SAFE TO CLEAR（`node_modules`、包缓存、临时文件夹、回收站、崩溃转储、Windows Update 残留、浏览器缓存）。这些只是提示：窗格不会删除任何东西。
+- 底部的条带是整个卷：最大的顶层文件夹、扫描看不到的部分（系统文件、无权访问的文件夹）以及可用空间。扫描时显示计数、正在读取的文件夹、PAUSE 和 STOP；STOP 后不保留这次扫描的任何结果。
+- 上次扫描的结果保存在配置中（用户数据文件夹下的 `diskmap/`，每个根最多 5 万个文件夹和文件），下次打开时立即显示；超过一周时 RESCAN 会被突出显示。RESCAN HERE 只扫描一个文件夹，并把结果放进上次的扫描中。
+- 有多个硬链接的文件只计算一次；不跟随符号链接和联接点，也不进入挂载在其中的其他卷。
+- 窗格很小时，只以条形显示最大的五个文件夹和文件，以及当前状态需要按的按钮（SCAN、RESCAN、RETRY 或重新选择根）。
 
 ## Top processes
 
