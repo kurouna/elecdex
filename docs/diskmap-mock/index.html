@@ -104,6 +104,14 @@ button { font: inherit; color: inherit; }
 .mapbox { position: relative; min-height: 6rem; }
 .mapbox canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; }
 .small .mapbox { display: none; }
+/* A state that replaces the map (not scanned, root unreadable) keeps its notice and button at every size. */
+.small.blocked .mapbox { display: block; min-height: 4rem; }
+.small.blocked .smalllist, .small.blocked #smallBtn { display: none; }
+.blocked .side { visibility: hidden; }
+.small .overlay { font-size: var(--step--2); line-height: 1.5; }
+.small .overlay .btn { margin-top: 0.25rem; font-size: var(--step--2); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.sub .warn { color: var(--warn); }
 .tip { position: absolute; pointer-events: none; font-family: var(--font-mono); font-size: var(--step--2); line-height: 1.45;
   background: var(--surface-2); border: 1px solid var(--panel-border); padding: 0.2rem 0.4rem; white-space: nowrap; display: none; z-index: 2; }
 .tip b { font-weight: 500; color: var(--accent-strong); }
@@ -154,7 +162,8 @@ button { font: inherit; color: inherit; }
 .smalllist { display: none; }
 .small .smalllist { display: flex; flex-direction: column; gap: 0.1rem; min-height: 0; overflow: hidden; }
 .smallhead { display: none; }
-.small .smallhead { display: flex; justify-content: space-between; align-items: baseline; }
+.small .smallhead { display: flex; justify-content: space-between; align-items: baseline; gap: 0.4rem; }
+.smallhead .label:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .small .foot { grid-column: auto; }
 .small .volkey { display: none; }
 </style>
@@ -166,7 +175,7 @@ button { font: inherit; color: inherit; }
   <div class="grp" data-k="size"><span>size</span>
     <button data-v="wide" aria-pressed="true">wide</button><button data-v="narrow">narrow</button><button data-v="small">small</button></div>
   <div class="grp" data-k="state"><span>state</span>
-    <button data-v="done" aria-pressed="true">scanned</button><button data-v="scanning">scanning</button><button data-v="none">never scanned</button><button data-v="cached">from last time</button></div>
+    <button data-v="done" aria-pressed="true">scanned</button><button data-v="scanning">scanning</button><button data-v="none">never scanned</button><button data-v="cached">from last time</button><button data-v="failed">scan failed</button><button data-v="denied">root denied</button><button data-v="busy">busy elsewhere</button></div>
 </div>
 
 <div class="pane" id="pane" lang="en">
@@ -183,7 +192,7 @@ button { font: inherit; color: inherit; }
     <button class="btn primary" id="scanBtn">RESCAN</button>
   </div>
   <div class="body">
-    <div class="smallhead"><span class="label" id="smallTitle">C:\ · 205 GB SCANNED</span><span class="label" id="smallAge"></span></div>
+    <div class="smallhead"><span class="label" id="smallTitle">C:\ · 205 GB SCANNED</span><span class="label" id="smallAge"></span><button class="btn" id="smallBtn"></button></div>
     <div class="mapbox" id="mapbox"><canvas id="map"></canvas><div class="tip" id="tip"></div><div class="overlay" id="overlay" hidden></div></div>
     <div class="smalllist list" id="smalllist"></div>
     <div class="side" id="side">
@@ -388,7 +397,7 @@ function drawMap() {
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, box.width, box.height)
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
   rects = []
-  if (S.state === 'none') return
+  if (S.state === 'none' || S.state === 'denied') return
   layout(S.root, 0, 0, box.width, box.height, 0, rects, rem)
   const done = S.state === 'scanning' ? scannedSet() : null
   const mono = cssVar('--font-mono').split(',')[0]
@@ -456,7 +465,7 @@ function selCard() {
     <div class="name" title="${n.path ?? ''}">${n.name}</div>
     <div class="num big">${fmt(sz(n))}</div>
     ${rows.map(([k, v]) => `<div class="row"><span>${k}</span><span${k.startsWith('SINCE') && n.grew > 0 ? ' style="color:var(--warn)"' : ''}>${v}</span></div>`).join('')}${extra}
-    <div class="acts">${n.kids ? '<button class="btn">OPEN ▸</button>' : ''}<button class="btn">SHOW IN EXPLORER</button><button class="btn">COPY PATH</button>${n.kids ? '<button class="btn">RESCAN HERE</button>' : ''}</div>`
+    <div class="acts">${n.kids ? '<button class="btn">OPEN ▸</button>' : ''}<button class="btn">SHOW IN EXPLORER</button><button class="btn">COPY PATH</button>${n.kids ? `<button class="btn" ${S.state === 'scanning' || S.state === 'busy' ? `disabled title="${S.state === 'busy' ? 'D:\\ is being scanned in another pane' : 'A scan is running'}"` : ''}>RESCAN HERE</button>` : ''}</div>`
   const open = $('sel').querySelector('.btn'); if (n.kids && open) open.onclick = () => enter(n)
 }
 function listInto(el, items, max) {
@@ -478,7 +487,9 @@ function sideCards() {
   $('types').innerHTML = types.slice(0, S.size === 'narrow' ? 3 : 4).map(([t, v]) => `<div class="it"><span class="n"><i class="swatch" style="background:${col(t)}"></i>${t.toUpperCase()}</span><span class="v">${fmt(v)} · ${(v / tot * 100).toFixed(0)}%</span></div>`).join('')
 
   // Growth: the deepest folders that grew, not every ancestor of them.
-  const grew = all.filter((n) => n.kids && n.grew >= 0.3 * GB && !n.kids.some((k) => k.kids && k.grew >= 0.3 * GB)).sort((a, b) => b.grew - a.grew)
+  // The threshold follows the scanned root: 300 MB on a drive, 30 MB on a 3 GB folder, never under 1 MB.
+  const th = Math.min(300 * MB, Math.max(1 * MB, tree.disk * 0.01))
+  const grew = all.filter((n) => n.kids && n.grew >= th && !n.kids.some((k) => k.kids && k.grew >= th)).sort((a, b) => b.grew - a.grew)
   const gmax = grew[0]?.grew ?? 1
   $('grewSince').textContent = '12/06 · ' + signed(S.root.grew)
   listInto($('grew'), grew.slice(0, S.size === 'narrow' ? 3 : 5).map((n) => ({ label: rel(n), value: signed(n.grew), cls: 'up', share: n.grew / gmax, node: n, title: n.path })))
@@ -492,7 +503,7 @@ function rel(n) { const parts = []; for (let p = n; p && p !== S.root; p = p.par
 function foot() {
   const kids = [...tree.kids].sort((a, b) => sz(b) - sz(a)), scanned = tree.disk
   const unseen = VOLUME.used - scanned, free = VOLUME.total - VOLUME.used
-  if (S.state === 'none') {
+  if (S.state === 'none' || S.state === 'denied') {
     // Before any scan only the volume's own numbers are known (one statfs).
     $('vol').innerHTML = `<i style="width:${(VOLUME.used / VOLUME.total * 100).toFixed(2)}%;background:${accent(0.4)}"></i><i style="flex:1;outline:1px solid ${accent(0.3)};outline-offset:-1px"></i>`
     $('volkey').innerHTML = `<span>USED <b>${fmt(VOLUME.used)}</b></span><span>FREE <b>${fmt(free)}</b> OF ${fmt(VOLUME.total)}</span>`
@@ -507,25 +518,36 @@ function smallList() {
   const kids = [...S.root.kids].sort((a, b) => sz(b) - sz(a)), top = sz(kids[0])
   listInto($('smalllist'), kids.slice(0, 5).map((n) => ({ label: n.name, value: fmt(sz(n)), share: sz(n) / top, node: n })))
   $('smallTitle').textContent = `${S.root.path} · ${fmt(sz(S.root))}`
-  $('smallAge').textContent = S.state === 'scanning' ? `SCANNING ${Math.round(S.progress * 100)}%` : 'FREE ' + fmt(VOLUME.total - VOLUME.used)
+  $('smallAge').textContent = { scanning: `SCANNING ${Math.round(S.progress * 100)}%`, failed: 'SCAN FAILED', busy: 'D: BUSY' }[S.state] ?? 'FREE ' + fmt(VOLUME.total - VOLUME.used)
 }
 
 /* ---------- render ---------- */
 function render() {
-  const p = $('pane'); p.className = 'pane ' + S.size + (S.state === 'scanning' ? ' scanning' : '')
+  const blocked = S.state === 'none' || S.state === 'denied'
+  const p = $('pane'); p.className = 'pane ' + S.size + (S.state === 'scanning' ? ' scanning' : '') + (blocked ? ' blocked' : '')
   const free = fmt(VOLUME.total - VOLUME.used)
-  $('sub').textContent = {
+  $('sub').innerHTML = {
     done: `C:\\ · ${free} FREE · SCANNED TODAY 14:02 · 72 S`,
     cached: `C:\\ · ${free} FREE · LAST SCAN 12/06 · 7 DAYS AGO`,
     scanning: `C:\\ · SCANNING ${Math.round(S.progress * 100)}%`,
     none: `C:\\ · ${free} FREE OF ${fmt(VOLUME.total)}`,
+    failed: `C:\\ · <span class="warn">SCAN FAILED</span> · SHOWING 12/06`,
+    denied: `C:\\ · ACCESS DENIED`,
+    busy: `C:\\ · LAST SCAN 12/06 · D:\\ SCANNING IN ANOTHER PANE`,
   }[S.state]
-  $('scanBtn').textContent = S.state === 'none' ? 'SCAN' : S.state === 'scanning' ? 'SCANNING…' : 'RESCAN'
+  // One scan at a time across the app: another root's scan disables SCAN here, and says why.
+  const action = { none: 'SCAN', scanning: 'SCANNING…', failed: 'RETRY', denied: 'PICK ROOT', busy: 'RESCAN' }[S.state] ?? 'RESCAN'
+  for (const b of [$('scanBtn'), $('smallBtn')]) {
+    b.textContent = action
+    b.disabled = S.state === 'scanning' || S.state === 'busy'
+    b.title = S.state === 'busy' ? 'D:\\ is being scanned in another pane: one scan at a time' : ''
+  }
   const ov = $('overlay')
-  ov.hidden = S.state !== 'none'
-  ov.innerHTML = `<div><b>NOT SCANNED YET</b><br>C:\\ · ${fmt(VOLUME.used)} USED · ABOUT A MINUTE, ONE CPU CORE<br><button class="btn" id="go">SCAN C:\\</button></div>`
-  const go = $('go'); if (go) go.onclick = startScan
-  $('side').style.visibility = S.state === 'none' ? 'hidden' : ''
+  ov.hidden = !blocked
+  ov.innerHTML = S.state === 'denied'
+    ? `<div><b>ACCESS DENIED</b><br>C:\\ CANNOT BE READ<br><button class="btn" id="go">PICK ANOTHER ROOT</button></div>`
+    : `<div><b>NOT SCANNED YET</b><br>C:\\ · ${fmt(VOLUME.used)} USED · ABOUT A MINUTE, ONE CPU CORE<br><button class="btn" id="go">SCAN C:\\</button></div>`
+  const go = $('go'); if (go && S.state === 'none') go.onclick = startScan
   $('progFill').style.width = (S.state === 'scanning' ? S.progress * 100 : 0) + '%'
   $('scanCount').textContent = `${Math.round(864250 * S.progress).toLocaleString('en')} FILES · ${fmt(tree.disk * S.progress)}`
   $('scanPath').textContent = 'C:\\Users\\demo\\AppData\\Local\\npm-cache\\_cacache\\content-v2\\sha512\\4f'
@@ -563,7 +585,7 @@ function startScan() {
   clearInterval(timer); S.state = 'scanning'; S.progress = 0.02; S.root = tree; S.sel = null; setMock('state', 'scanning'); render()
   timer = setInterval(() => { S.progress = Math.min(1, S.progress + 0.07); if (S.progress >= 1) { clearInterval(timer); S.state = 'done'; setMock('state', 'done') } render() }, 500)
 }
-$('scanBtn').onclick = () => S.state !== 'scanning' && startScan()
+for (const b of [$('scanBtn'), $('smallBtn')]) b.onclick = () => ['done', 'cached', 'failed', 'none'].includes(S.state) && startScan()
 function setMock(k, v) { document.querySelectorAll(`.mockbar .grp[data-k="${k}"] button`).forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === v)) }
 document.querySelectorAll('.mockbar .grp').forEach((grp) => grp.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return
