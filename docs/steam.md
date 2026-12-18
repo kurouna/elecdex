@@ -1,6 +1,6 @@
 # STEAM ペイン 設計
 
-> 設計案 第 10 版（2026-12-19）。まだ実装していない。利用者の設計メモを取り込み、Fable 5.2 と Opus 5.5 の
+> 設計案 第 11 版（2026-12-19）。まだ実装していない。利用者の設計メモを取り込み、Fable 5.2 と Opus 5.5 の
 > レビューを反映した（§18）。利用者の決定は §0 と §14。未決は無い。
 > 見た目のたたき台はモック [steam-mock/index.html](steam-mock/index.html)（ブラウザで開くだけで動く。
 > ゲームはすべて架空で、画像もモックの中で描いている。ほかのモックと同じく表示用のフォントだけ Google Fonts から読む）。
@@ -99,13 +99,14 @@ src/main/steam/
                  service.ts が使う）
   programs.ts    resolveProgram(name, fallbacks, { env, stat }): PATH → 固定の絶対パスの順で実体を探す（純粋。
                  launch.ts と診断の runs の行が同じものを使う）
+  redact.ts      診断のパスのホームを ~、ユーザー名を <user> に置き換える（純粋。main が SteamDiagnostics を作るときに使う）
   stub.ts        テスト: ELECDEX_STEAM_STUB の偽の根で動く PlatformDeps と、起動を記録するだけの実行
 src/main/ipc/steam.ts       registerTable の表と PageSubscribers。Electron（shell.openExternal、child_process）を渡すのはここ
 src/shared/steam/
   types.ts       ページとの型（SteamGame、SteamList、SteamDiagnostics）
   schemas.ts     zod: IPC の入力、settings の steam 節
   sort.ts        並べ替えと絞り込み（純粋）
-  diagnostics.ts 診断をテキストにする（純粋。ページの COPY が使う）
+  diagnostics.ts 診断をテキストにする（純粋。整形だけ。ページの COPY が使う）
 src/renderer/widgets/steam/
   SteamWidget.svelte  ペイン
   art.ts              lazyArt にゲームの画像の取り方を渡す。forgetMissing(rev)（1 つのボードに 1 回だけ「画像なし」を忘れる）
@@ -156,6 +157,8 @@ interface SteamPlatform {
   variantOf(realRoot: string, from: Variant): Exclude<Variant, 'manual'>
   /** librarycache のほかに画像を探してよい場所（Linux の hicolor。§6.1）。windows・mac は [] */
   artDirs(realRoot: string, variant: Exclude<Variant, 'manual'>, deps: PlatformDeps): string[]
+  /** パスの大文字小文字を区別しないか（windows・mac は true、linux は false）。redact.ts と根の比較が使う */
+  readonly pathsIgnoreCase: boolean
   /** appid（検証済みの数）と版から起動のしかたを決める。純粋（fs も根も見ない） */
   launch(appid: number, variant: Exclude<Variant, 'manual'>): LaunchPlan
 }
@@ -368,6 +371,11 @@ Windows はまれで、診断が重複を示す）。
 **購読の形は DOCKER ペインと同じ**（src/main/ipc/docker.ts、DockerWidget.svelte）。一覧を問い合わせる
 `list` と、変わったことだけを知らせる `changed` の 2 往復はやめ、main が**ボード**（`SteamBoard` =
 `{ rev, state: 'scanning' | 'ok' | 'missing', games }`。`rev` は送るたびに 1 つ進む通し番号。§6.3）を配る。
+**DOCKER と違う点**: DOCKER は購読の要求に手元のボードを**そのまま**送る（src/main/ipc/docker.ts の
+`subscribe`: `watcher.board()`）が、STEAM は手元のボードを送るときも `{ ...board, rev: ++rev }` と**番号を進める**。
+同じ `rev` で送ると、裏のタブの間に Steam が取ってきた画像が、表に戻しても出ない（ページの `forgetMissing` が
+何もせず、走査し直しても一覧の値が同じなら新しいボードも送られないため）。同じページの 2 枚目のペインは、
+preload の `keyedSubscriptions` が持つ同じボードを受けるので、これでも忘れるのは 1 回
 
 - **ページ**: `const visible = $derived(seen(inTab))` と
   `$effect(() => (visible ? window.elecdex.steam.subscribe(receive) : undefined))`。**見えていないペインは
@@ -565,6 +573,8 @@ librarycache の配置は**非公開の仕様**で、版によって違う。両
     `rev`。送るたびに 1 つ進める）、ページの `widgets/steam/art.ts` の `forgetMissing(rev)` が、前回と同じ
     `rev` なら何もしない。各ペインはボードを受けたらこれを呼ぶだけ（購読が 0 から 1 になったときも、main は
     手元のボードをすぐ送るので、これで足りる）
+  - `rev` は「ボードの版」ではなく「**送るたびに進む番号**」。購読の要求に応えて手元のボードを送るときも進める
+    （§5.4 の DOCKER と違う点）。そうしないと、表に戻したとき `forgetMissing` が何もしない
   - ボードは一覧に出る値が変わったときにしか送られないので、ダウンロード中に「画像なし」を 2 秒ごとに求め直す
     ことにはならない
   - 画像が差し替わった（Steam が別の画像を取ってきた）ものは、ページを読み直すまで古い画像のまま。
@@ -664,9 +674,13 @@ art   layout: per-appid folders (2 in hash subfolders) · 32 icons · 6 none
 - 監視しているフォルダーの並び（`~` に置き換えたもの）も載せる（`watching()` は `['board']` だけなので）
 - **ホームは `~` に置き換える**。さらに、OS のユーザー名と同じパスの区切りはどこにあっても `<user>` に置き換える
   （`/media/<user>/…`、`/run/media/<user>/…`、`D:\Users\<user>\…`。Windows では大文字小文字を区別しない）。
+  **置き換えは main が `SteamDiagnostics` を作るときに行う**（`src/main/steam/redact.ts`。ホーム・ユーザー名・
+  大文字小文字を区別するかを引数で受ける純粋な関数。区別するかは `SteamPlatform.pathsIgnoreCase` が答え、
+  `redact.ts` は OS を見ない）。ページに生のユーザー名やホームのパスは渡らない
   アカウント id・ゲームの名前は入れない（そのまま公開の issue に貼られる）。それ以外のパス（`/mnt/games/…`）は
   そのまま出るので、画面に「パスが含まれる」と添える
-- テキストにする関数は `shared/steam/diagnostics.ts`（純粋）。main の `watching()` とは別のもの（あちらは
+- テキストにする関数は `shared/steam/diagnostics.ts`（純粋。**整形だけ**で、置き換えはしない。ページは
+  ユーザー名も OS も知らない）。main の `watching()` とは別のもの（あちらは
   e2e の後片付けの確認用）
 
 ### 8.2 出す場所
@@ -1006,7 +1020,8 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
     2 つの Steam のどちらを選んでも id が変わらないこと
   - JPEG の頭から寸法を読む関数（壊れた・切れたファイル）
   - `DirWatches` のまとめる時間の選択肢（既定は 200 ms のまま）
-  - `sort.ts`、`diagnostics.ts`（`~` と `<user>` への置き換え、ゲーム名が入らないこと）
+  - `sort.ts`、`diagnostics.ts`（整形、ゲーム名が入らないこと）、`redact.ts`（`~` と `<user>` への置き換え、
+    大文字小文字を区別しないとき・するとき）
   - ソースの検査: `process.platform` は `platform/index.ts` だけ
   - 設定: `steam.root` がページからの patch で変わらない（変えられるのは main のフォルダー選択だけ）、`steam.look` は patch で変わる、`steam.look` の不正な値は既定の icon に戻る
   - 更新確認: `compareVersions('0.1.14', '0.1.14-beta.1') > 0`
@@ -1027,6 +1042,8 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
   - ショートカットでの呼び出し（ポップアップ、起動で閉じる、打った後でも 1 回の Escape で閉じる）
   - 1 ページに 2 枚（ペイン 2 枚、ペインとポップアップ）: 1 枚閉じても購読が続く
   - 裏のタブにマウントしたペインは購読しない
+  - 画像なしのゲームがあるペインを裏のタブに回し、その間に画像のファイルを足して表に戻すと、画像が出る
+    （購読し直しで `rev` が進むこと）
   - ライフサイクル契約の行（見えている間だけ `watching()` が `['board']`、見えなくなったら `[]`。既定のスタブ
     「Steam なし」のままで成り立つ）
   - IPC 契約の行（断る例を含む。`launch` は購読していないページからは断る。`steam.pickRoot`・`steam.clearRoot`
@@ -1191,3 +1208,10 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
 | `forget` の前に出した要求の古い `null` が後から届き、画像が出ない | §6.3: 世代の番号で古い答えを捨てる |
 | ペイン 2 枚でペインごとに `forget` すると 2 回求める | §6.3: ボードの `rev`、`forgetMissing(rev)` は 1 つのボードに 1 回 |
 | `lazyArt` が覚えるタイルの要素をいつ外すか | §6.3: アタッチメントの始まりと終わりで登録と解除 |
+
+### 18.8 利用者の 5 回目のレビュー（2026-12-19、第 10 版に対して）
+
+| 指摘 | 確かめたこと | 取り込んだところ |
+|---|---|---|
+| 購読し直したとき手元のボードを同じ `rev` で送ると、裏のタブの間に取ってきた画像が出ない | 事実（DOCKER の `subscribe` は `watcher.board()` をそのまま送る） | §5.4 に DOCKER と違う点、§6.3、§15 の e2e |
+| 診断の `<user>` への置き換えを共有の関数でするとページが名前と OS を知る | 妥当 | §8.1: main の `redact.ts`、`pathsIgnoreCase` |
