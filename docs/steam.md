@@ -1,6 +1,6 @@
 # STEAM ペイン 設計
 
-> 設計案 第 9 版（2026-12-19）。まだ実装していない。利用者の設計メモを取り込み、Fable 5.2 と Opus 5.5 の
+> 設計案 第 10 版（2026-12-19）。まだ実装していない。利用者の設計メモを取り込み、Fable 5.2 と Opus 5.5 の
 > レビューを反映した（§18）。利用者の決定は §0 と §14。未決は無い。
 > 見た目のたたき台はモック [steam-mock/index.html](steam-mock/index.html)（ブラウザで開くだけで動く。
 > ゲームはすべて架空で、画像もモックの中で描いている。ほかのモックと同じく表示用のフォントだけ Google Fonts から読む）。
@@ -92,7 +92,7 @@ src/main/steam/
   locate.ts      候補を当たって Install（根と版）の一覧と診断を作る（fs を引数で受ける）
   service.ts     上を組み合わせる。カタログ、画像のメモリキャッシュ、監視（既存の DirWatches）、ボードの配信
   watch.ts       DirWatches に渡す watch: fs.watch を persistent: false で開き、error で閉じて onError、通知を
-                 isListFile(name)（純粋。acf と libraryfolders.vdf、Windows は大文字小文字を区別しない）で絞る
+                 isListFile(name)（純粋。acf と libraryfolders.vdf、どの OS でも大文字小文字を区別しない）で絞る
   launch.ts      LaunchPlan の実行（PATH → 固定のパス、spawn の成否の判定、steam:// を受けるアプリの確認）。
                  spawn・openExternal・getApplicationNameForProtocol は引数で受ける
   scan-queue.ts  走査の直列化（同時に 1 つ、走査中の要求は終わってから 1 回、世代の番号で古い結果を捨てる。純粋。
@@ -108,7 +108,7 @@ src/shared/steam/
   diagnostics.ts 診断をテキストにする（純粋。ページの COPY が使う）
 src/renderer/widgets/steam/
   SteamWidget.svelte  ペイン
-  art.ts              lazyArt にゲームの画像の取り方を渡すだけ
+  art.ts              lazyArt にゲームの画像の取り方を渡す。forgetMissing(rev)（1 つのボードに 1 回だけ「画像なし」を忘れる）
   GameCard.svelte     詳細カード（HoverCard を使う。hover-card.test.ts の一覧に載せる）
   DiagnosticsView.svelte  診断の表示（Escape で閉じる。data-owns-escape を持つ）。ペインの中で格子と入れ替わる
                           ただの表示で、ダイアログではない（`transition:crtPower` を使わない。dialogs の契約は該当なし）
@@ -367,7 +367,7 @@ Windows はまれで、診断が重複を示す）。
 
 **購読の形は DOCKER ペインと同じ**（src/main/ipc/docker.ts、DockerWidget.svelte）。一覧を問い合わせる
 `list` と、変わったことだけを知らせる `changed` の 2 往復はやめ、main が**ボード**（`SteamBoard` =
-`{ state: 'scanning' | 'ok' | 'missing', games }`）を配る。
+`{ rev, state: 'scanning' | 'ok' | 'missing', games }`。`rev` は送るたびに 1 つ進む通し番号。§6.3）を配る。
 
 - **ページ**: `const visible = $derived(seen(inTab))` と
   `$effect(() => (visible ? window.elecdex.steam.subscribe(receive) : undefined))`。**見えていないペインは
@@ -429,7 +429,8 @@ Windows はまれで、診断が重複を示す）。
   `shadercache/`・`workshop/`・`compatdata/` などの出入り（ダウンロード中やゲーム中に多い）は捨てる。ファイル名の
   来ない通知（`filename` が null の OS・ファイルシステム）は、念のため変化として扱う。Steam が一時ファイルに
   書いてから名前を変える場合、通知は一時ファイルの名前と最終の名前の 2 つで来るが、最終の名前が合えば通る。
-  Windows では大文字小文字を区別せずに比べる（`AppManifest_…` も通す）
+  **どの OS でも大文字小文字を区別せずに比べる**（`AppManifest_…` も通す）。`watch.ts` は `platform/` の外なので
+  OS を見ない（§3.2）。Steam の acf の名前はもともと小文字なので、Linux で区別しなくても困らない
 - **再帰しない**: `common/` の下（ゲーム本体）は見ない。`fs.watch` は `recursive` なしで開く
 - **見つからないライブラリは見ない**: 無いフォルダーを渡すと、`DirWatches.open` は失敗を黙って捨て
   （dir-watches.ts の `open`）、`sync()` のたびに開こうとし直すだけになる（2 秒ごとの開き直し `REOPEN_MS` は、
@@ -548,12 +549,24 @@ librarycache の配置は**非公開の仕様**で、版によって違う。両
   （`null`）は覚え続けない**: ページ全体で共有するキャッシュが `null` を持ったままだと、main が忘れても
   ページはもう求めない（タイルは `unobserve` 済み、ペインを開き直しても `has(id)` が真）。そこで:
   - `lazyArt` は `forget(filter)` を持つ（ランチャーの `forgetLauncherIcons` を一般化したもの。ランチャーは
-    `forget(() => true)` で今と同じ）。消した項目は、求め中の印も消す
-  - `forget` は、監視中・監視をやめたものを問わず、そのページで描かれている該当のタイルを
-    `IntersectionObserver` に**もう一度 `observe`** する（`observe` は最初の交差の通知をすぐ出すので、
-    見えているタイルはその場で求め直す）。そのため `lazyArt` は描かれているタイルの要素と id を覚える
-  - STEAM のペインは**ボードを受けるたびに** `forget((v) => v === null)` を呼ぶ（購読が 0 から 1 になったとき
-    も、main は手元のボードをすぐ送るので、これで足りる）
+    `forget(() => true)` で今と同じ）
+  - **求め中の答えと競合しない**: `lazyArt` は世代の番号を持ち、`forget` のたびに 1 つ進める。要求は出した
+    ときの世代を持ち、答えが届いたとき世代が変わっていれば**捨てる**（キャッシュに入れない）。`forget` は
+    求め中の印も消すので、新しい世代の要求が出直す。これで「`forget` の前に出した要求の古い `null` が後から
+    届いてキャッシュに入り、タイルは `unobserve` 済みで画像が出ない」が起きない
+  - `forget` は、描かれている該当のタイルを `IntersectionObserver` に**もう一度 `observe`** する（`observe` は
+    最初の交差の通知をすぐ出すので、見えているタイルはその場で求め直す）。そのため `lazyArt` は描かれている
+    タイルの要素と id を覚える
+  - **タイルの登録と解除**: `lazyArt` はタイルに付ける Svelte のアタッチメント（`{@attach art.tile(id)}`）を
+    返し、その始まりで要素と id を登録して `observe`、終わり（絞り込みで消えた、アンマウント）で登録を外して
+    `unobserve` する。切り離された要素を持ち続けたり、それに `observe` したりしない
+  - **1 つのボードに 1 回**: `lazyArt` はページで共有するので、STEAM のペインが 2 枚（ペインとポップアップ
+    など）あってもペインごとに `forget` を呼ばない。main はボードに通し番号 `rev` を付け（`SteamBoard` の
+    `rev`。送るたびに 1 つ進める）、ページの `widgets/steam/art.ts` の `forgetMissing(rev)` が、前回と同じ
+    `rev` なら何もしない。各ペインはボードを受けたらこれを呼ぶだけ（購読が 0 から 1 になったときも、main は
+    手元のボードをすぐ送るので、これで足りる）
+  - ボードは一覧に出る値が変わったときにしか送られないので、ダウンロード中に「画像なし」を 2 秒ごとに求め直す
+    ことにはならない
   - 画像が差し替わった（Steam が別の画像を取ってきた）ものは、ページを読み直すまで古い画像のまま。
     毎回 mtime を見るにはゲームごとに `stat` が要るので、初版ではこれを許す
 
@@ -820,7 +833,7 @@ registerBuiltin({
 | チャンネル | 向き | 中身 |
 |---|---|---|
 | `steam.subscribe` / `steam.unsubscribe` | send | 見えている間の購読（§5.4） |
-| `steam.update` | main → page | `SteamBoard` = `{ state: 'scanning' \| 'ok' \| 'missing', games: SteamGame[] }` |
+| `steam.update` | main → page | `SteamBoard` = `{ rev: number, state: 'scanning' \| 'ok' \| 'missing', games: SteamGame[] }` |
 | `steam.art` | invoke | id → data URL か null |
 | `steam.launch` | invoke | id → `LaunchResult`。購読しているページからだけ受ける（DOCKER の `control` と同じ） |
 | `steam.diagnostics` | invoke | → `SteamDiagnostics`（ⓘ・COPY・見つからないとき。画像の調べもここで） |
@@ -983,7 +996,7 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
   - `libraryfolders.vdf` が `steamapps/` と `config/` で食い違うときの和集合、`missing` のライブラリを監視しない、
     `config/` は監視しない、監視するフォルダーの集合（実体で重複を除く、根の `steamapps` を 1 つに数える）
   - `watch.ts`: `isListFile`（acf と `libraryfolders.vdf` は通す、`downloading/`・`.tmp` などは捨てる、`filename` が
-    null なら通す、Windows では大文字小文字を区別しない、`.tmp` から `.acf` への名前の変更と `.acf` の削除で
+    null なら通す、大文字小文字を区別しない、`.tmp` から `.acf` への名前の変更と `.acf` の削除で
     最終の名前が通る）。`error` で閉じて `onError` を呼ぶこと（偽の watcher で）
   - ライブラリが消えたとき: `notify` で `missing` になり、`active()` から外れ、開き直しを試さない
   - 進み具合だけの acf の書き直しでは `steam.update` を送らない、通知はそのライブラリだけを読み直す
@@ -998,7 +1011,9 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
   - 設定: `steam.root` がページからの patch で変わらない（変えられるのは main のフォルダー選択だけ）、`steam.look` は patch で変わる、`steam.look` の不正な値は既定の icon に戻る
   - 更新確認: `compareVersions('0.1.14', '0.1.14-beta.1') > 0`
 - **コンポーネント**: `lazyArt` の `forget`（`null` を忘れると、見えているタイルが求め直し、画像が出る。
-  ランチャーの `forget(() => true)` は今の `forgetLauncherIcons` と同じに働く）。`AppIcon.svelte`・`AppTile.svelte` の class と属性（`shape`、`aspect="portrait"`、モノグラム、点滅の class、
+  ランチャーの `forget(() => true)` は今の `forgetLauncherIcons` と同じに働く）。`forget` の前に出した要求の
+  答えが後から届いても捨てられる（世代）。消えたタイル（絞り込み、アンマウント）は登録から外れ、`forget` で
+  `observe` されない。`forgetMissing` は同じ `rev` で 2 回呼んでも 1 回しか忘れない（ペイン 2 枚）。`AppIcon.svelte`・`AppTile.svelte` の class と属性（`shape`、`aspect="portrait"`、モノグラム、点滅の class、
   `data-press="off"`、testid）。ランチャーと Steam の両方のタイルで。jsdom はホバーと合成を描かないので、
   見た目は前後のスクリーンショットで守る（§7.2）
 - **e2e**（`tests/e2e/panes/steam.spec.ts`。`ELECDEX_STEAM_STUB` が指す偽の根: テストが一時フォルダーに
@@ -1167,3 +1182,12 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
 | 見ている間にライブラリが消えたとき `active()` から外す | 妥当（`failed` は `active()` にあるときだけ開き直す） | §5.4、§15 |
 | macOS の許可はアップデートの後に求め直されるかもしれない | 未確認 | §14 の 8、§16、§12 の 15 |
 | §18.5 の「未決」、`artDirs` の引数の数 | 事実 | §18.5、§6.1 |
+
+### 18.7 利用者の 4 回目のレビュー（2026-12-19、第 9 版に対して）
+
+| 指摘 | 取り込んだところ |
+|---|---|
+| `isListFile` が Windows だけ大文字小文字を区別しないと、`platform/` の外で OS を見ることになる | §5.4: どの OS でも区別しない |
+| `forget` の前に出した要求の古い `null` が後から届き、画像が出ない | §6.3: 世代の番号で古い答えを捨てる |
+| ペイン 2 枚でペインごとに `forget` すると 2 回求める | §6.3: ボードの `rev`、`forgetMissing(rev)` は 1 つのボードに 1 回 |
+| `lazyArt` が覚えるタイルの要素をいつ外すか | §6.3: アタッチメントの始まりと終わりで登録と解除 |
