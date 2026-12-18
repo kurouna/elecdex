@@ -52,12 +52,13 @@ describe('locate', () => {
     ])
     expect(found.candidates.map((c) => c.result)).toEqual([
       'ok',
-      `duplicate of ${at('dot-steam')}`,
+      'duplicate',
       'absent',
       'no libraryfolders.vdf',
       'ok',
     ])
     expect(found.candidates[0]?.real).toBe(at('native'))
+    expect(found.candidates[1]?.duplicateOf).toBe(at('dot-steam'))
   })
 
   it('counts config/libraryfolders.vdf, and an old SteamApps folder', async () => {

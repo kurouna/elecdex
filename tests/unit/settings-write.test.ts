@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { CH } from '@shared/channels'
@@ -74,6 +74,21 @@ describe('SettingsHandle.write', () => {
     running = handle
     expect(handle.write((now) => ({ ...now, sound: { enabled: true, volume: 7 } }))).toBeNull()
     expect(handle.current().sound.volume).toBe(0.5)
+    expect(sent).toEqual([])
+  })
+
+  it('answers null when the disk refuses the file, and holds the settings as they were', () => {
+    const handle = registerSettingsIpc()
+    running = handle
+    // A folder where the store writes its temporary file: the save throws.
+    mkdirSync(`${handle.file}.${process.pid}.tmp`, { recursive: true })
+    const heard: Settings[] = []
+    handle.onChange((settings) => heard.push(settings))
+    expect(
+      handle.write((now) => ({ ...now, steam: { ...now.steam, root: '/mnt/steam' } })),
+    ).toBeNull()
+    expect(handle.current().steam.root).toBe('')
+    expect(heard).toEqual([])
     expect(sent).toEqual([])
   })
 

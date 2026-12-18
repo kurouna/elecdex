@@ -33,7 +33,6 @@ import {
   stepFontSize,
   TERMINAL_FONT,
 } from '@shared/settings'
-import type { SteamLook } from '@shared/steam/types'
 import type { UpdateStatus } from '@shared/updates'
 import ConfirmButton from './ConfirmButton.svelte'
 import { chordHint } from './lib/chord-hint.ts'
@@ -49,7 +48,7 @@ import { ui } from './stores/ui.svelte.ts'
 import { updates } from './stores/updates.svelte.ts'
 import AiSettings from './widgets/aichat/AiSettings.svelte'
 import { CLOCK_FACES, clockFace, clockFaceName } from './widgets/clock/faces.ts'
-import { homeShown } from './widgets/steam/steam-view.ts'
+import SteamSettings from './widgets/steam/SteamSettings.svelte'
 
 /**
  * Settings, in the app: appearance and sound, the terminal's start folder, the
@@ -76,10 +75,6 @@ const SECTIONS = settingsSections()
 
 let section = $state<Section>('general')
 let version = $state('')
-/** Home, to show the Steam folder with ~ (docs/steam.md §4.4), and whether paths ignore case. */
-let home = $state({ path: '', ignoreCase: false })
-/** What main said of the last folder chosen for Steam, when it held none. */
-let steamProblem = $state<string | null>(null)
 let dialog = $state<HTMLDivElement | null>(null)
 let returnFocus: HTMLElement | null = null
 
@@ -172,7 +167,6 @@ $effect(() => {
   updates.init()
   void window.elecdex.system.info().then((info) => {
     version = info.version
-    home = { path: info.host.home, ignoreCase: info.platform === 'win32' }
   })
   queueMicrotask(() => dialog?.focus())
   return () => {
@@ -260,15 +254,6 @@ function setPingHost(field: HTMLInputElement): void {
 async function chooseStartDirectory(): Promise<void> {
   const chosen = await window.elecdex.settings.chooseStartDirectory()
   if (chosen !== null) patch({ terminal: { startDirectory: chosen } })
-}
-
-/**
- * The Steam folder is chosen in the OS's own dialog, which main opens and checks: the page never
- * sends main a path for it (docs/steam.md §4.4). The setting comes back as settings.changed.
- */
-async function chooseSteamRoot(): Promise<void> {
-  const answer = await window.elecdex.steam.pickRoot()
-  steamProblem = answer !== null && 'problem' in answer ? answer.problem : null
 }
 
 function close(): void {
@@ -826,45 +811,7 @@ function describeUpdate(status: UpdateStatus): string {
             </section>
 
             <section data-testid="settings-steam">
-              <h3>steam</h3>
-              <div class="row">
-                <span>steam folder</span>
-                <code class="steam-root" data-testid="settings-steam-root">
-                  {settings.steam.root === '' ? 'found by itself' : homeShown(settings.steam.root, home.path, home.ignoreCase)}
-                </code>
-                <button type="button" class="link" onclick={chooseSteamRoot} data-testid="settings-steam-choose">choose…</button>
-                <button
-                  type="button"
-                  class="link"
-                  disabled={settings.steam.root === ''}
-                  onclick={() => {
-                    steamProblem = null
-                    void window.elecdex.steam.clearRoot()
-                  }}
-                  data-testid="settings-steam-clear"
-                >
-                  clear
-                </button>
-              </div>
-              <p class="note" class:problem={steamProblem !== null} data-testid="settings-steam-note">
-                {#if steamProblem !== null}
-                  {steamProblem}: choose the folder Steam is installed in.
-                {:else}
-                  Only if the STEAM pane does not find Steam: it looks here first, then in Steam's usual places.
-                {/if}
-              </p>
-              <label class="row">
-                <span>pictures</span>
-                <select
-                  value={settings.steam.look}
-                  onchange={(e) => patch({ steam: { look: e.currentTarget.value as SteamLook } })}
-                  data-testid="settings-steam-look"
-                >
-                  <option value="icon">icon</option>
-                  <option value="cover">cover</option>
-                  <option value="logo">logo</option>
-                </select>
-              </label>
+              <SteamSettings />
             </section>
 
             <section>
@@ -1463,12 +1410,6 @@ input.path {
 input.path:focus {
   border-color: var(--accent);
   outline: none;
-}
-
-.steam-root {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  text-transform: none;
 }
 
 .note.problem {

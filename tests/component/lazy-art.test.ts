@@ -76,6 +76,23 @@ describe('lazyArt', () => {
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 
+  it('takes a failed request as "no picture", so forgetting it asks again', async () => {
+    let fails = true
+    const fetch = vi.fn(async () => {
+      if (fails) throw new Error('main went away')
+      return PNG
+    })
+    const art = lazyArt(fetch)
+    render(ArtGrid, { props: { art, ids: ['a'] } })
+    await settle()
+    expect(icons()).toBe(0)
+    fails = false
+    art.forget((_id, picture) => picture === null)
+    await settle()
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(icons()).toBe(1)
+  })
+
   it('drops an answer asked for before the forgetting, which may be the old "no picture"', async () => {
     const answers: ((data: string | null) => void)[] = []
     const fetch = vi.fn(() => new Promise<string | null>((resolve) => answers.push(resolve)))

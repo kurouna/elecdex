@@ -11,15 +11,17 @@ import { type ProgramDeps, resolveProgram } from './programs.js'
  * - `spawn`: the program found as programs.ts finds it, started without a shell, detached, and
  *   given up on by elecdex (`unref`). A missing program (ENOENT), or one that ends with an error
  *   within FAIL_WINDOW_MS (`flatpak run` of an app not installed ends with 1), is a failure; past
- *   that it counts as started, and how it ends later is not looked at.
+ *   that it counts as started, and how it ends later is not looked at. Ended by a signal within
+ *   the window is a failure too: whatever ended it, the game did not start.
  */
 export const FAIL_WINDOW_MS = 1500
 
 /** What launch needs of a child process. */
 export interface LaunchChild {
   once(event: 'spawn', listener: () => void): unknown
-  once(event: 'error', listener: (error: Error) => void): unknown
-  once(event: 'exit', listener: (code: number | null) => void): unknown
+  once(event: 'exit', listener: (code: number | null, signal: string | null) => void): unknown
+  /** `on`, not `once`: an error after the first, unheard, would be thrown from the child. */
+  on(event: 'error', listener: (error: Error) => void): unknown
   unref(): void
 }
 
@@ -54,18 +56,18 @@ function watch(child: LaunchChild, name: string, deps: LaunchDeps): Promise<Stea
       if (timer !== null) deps.clearTimer(timer)
       resolve(result)
     }
-    child.once('error', (error) => settle({ ok: false, error: `${name}: ${message(error)}` }))
+    child.on('error', (error) => settle({ ok: false, error: `${name}: ${message(error)}` }))
     child.once('spawn', () => {
       const armed = deps.setTimer(() => settle({ ok: true }), FAIL_WINDOW_MS)
       // The wait never holds elecdex open.
       armed.unref?.()
       timer = armed
     })
-    child.once('exit', (code) =>
+    child.once('exit', (code, signal) =>
       settle(
-        code === 0 || code === null
+        code === 0
           ? { ok: true }
-          : { ok: false, error: `${name} ended with ${code}` },
+          : { ok: false, error: `${name} ended with ${code ?? signal ?? 'no code'}` },
       ),
     )
   })

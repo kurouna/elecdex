@@ -1,8 +1,10 @@
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { MAX_LIBRARIES } from '../../src/main/steam/library.js'
 import { linuxPlatform } from '../../src/main/steam/platform/linux.js'
 import type { SteamPlatform } from '../../src/main/steam/platform/types.js'
-import { SteamService, WATCH_DEBOUNCE_MS } from '../../src/main/steam/service.js'
+import type { ProgramDeps } from '../../src/main/steam/programs.js'
+import { MAX_ART_CACHE, SteamService, WATCH_DEBOUNCE_MS } from '../../src/main/steam/service.js'
 import type { SteamBoard } from '../../src/shared/steam/types.js'
 import { acf, at, jpegOf, libraryFolders, MemoryFs, steamRoot } from './steam-helpers.js'
 
@@ -11,16 +13,24 @@ import { acf, at, jpegOf, libraryFolders, MemoryFs, steamRoot } from './steam-he
  * sent when what a tile shows changes, each send numbered, only the library that changed read
  * again, and pictures held only until the next board says "look again".
  */
-function harness(roots: string[] = [at('steam')]) {
+interface HarnessOptions {
+  programs?: ProgramDeps
+  /** Asked by the candidates, as Windows' registry is; counted in `registryReads`. */
+  registry?: boolean
+}
+
+function harness(roots: string[] = [at('steam')], options: HarnessOptions = {}) {
   const fs = new MemoryFs()
   let root = ''
   const boards: SteamBoard[] = []
   const watches = new Map<string, { change: () => void; error: () => void; closed: boolean }>()
   let now = 0
   const timers: { at: number; fn: () => void }[] = []
+  let registryReads = 0
   const platform: SteamPlatform = {
     ...linuxPlatform,
     candidates: async (deps) => [
+      ...((await deps.registry?.('HKCU\\Software\\Valve\\Steam', 'SteamPath')) ? [] : []),
       ...(deps.manualRoot === null
         ? []
         : [{ root: deps.manualRoot, variant: 'manual' as const, from: 'settings' }]),
@@ -36,6 +46,14 @@ function harness(roots: string[] = [at('steam')]) {
     user: 'ada',
     env: {},
     root: () => root,
+    ...(options.registry
+      ? {
+          registry: async () => {
+            registryReads += 1
+            return { value: null, undecodable: false }
+          },
+        }
+      : {}),
     publish: (board) => boards.push(board),
     watch: (dir, change, error) => {
       const entry = { change, error, closed: false }
@@ -53,7 +71,7 @@ function harness(roots: string[] = [at('steam')]) {
     },
     about: { version: '0.0.0', platform: 'test', install: 'test' },
     protocolApp: () => 'Steam',
-    programs: { env: {}, stat: async () => Promise.reject(new Error('none')) },
+    programs: options.programs ?? { env: {}, stat: async () => Promise.reject(new Error('none')) },
   })
   const advance = (ms: number) => {
     const until = now + ms
@@ -71,7 +89,17 @@ function harness(roots: string[] = [at('steam')]) {
     for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve))
   }
   const open = () => [...watches.entries()].filter(([, w]) => !w.closed).map(([dir]) => dir)
-  return { fs, service, boards, watches, open, advance, settle, setRoot: (r: string) => (root = r) }
+  return {
+    fs,
+    service,
+    boards,
+    watches,
+    open,
+    advance,
+    settle,
+    setRoot: (r: string) => (root = r),
+    registryReads: () => registryReads,
+  }
 }
 
 const names = (board: SteamBoard | undefined) => board?.games.map((g) => g.name) ?? []
@@ -238,5 +266,146 @@ describe('SteamService', () => {
     expect(d.libraries[0]).toMatchObject({ games: 1, state: 'ok' })
     expect(d.shown).toBe(1)
     expect(d.runs).toEqual([{ program: 'steam', path: null, via: null }])
+  })
+
+  it('shows where a program was found with the user’s name replaced too', async () => {
+    // Programs are found on Linux's PATH, a POSIX one whatever system runs the test.
+    const bin = '/home/ada/.local/bin'
+    const h = harness([at('nothing')], {
+      programs: {
+        env: { PATH: bin },
+        stat: async (file) => {
+          if (file !== `${bin}/steam`) throw Object.assign(new Error('absent'), { code: 'ENOENT' })
+          return { isFile: true, isDirectory: false, size: 1, mtimeMs: 0, mode: 0o755 }
+        },
+      },
+    })
+    h.service.setSubscribed(true)
+    await h.settle()
+    const d = await h.service.diagnostics()
+    expect(d.runs).toEqual([
+      { program: 'steam', path: '/home/<user>/.local/bin/steam', via: 'PATH' },
+    ])
+  })
+
+  it('names the duplicate’s twin as shown, and counts each library’s games by its real path', async () => {
+    const h = harness([at('home', 'Steam'), at('home', 'dot-steam')])
+    steamRoot(h.fs, at('home', 'Steam'), [acf(10, 'Hollow Lantern')], [at('lib')])
+    h.fs.link(at('home', 'dot-steam'), at('home', 'Steam'))
+    steamRoot(h.fs, at('lib'), [acf(11, 'Orbit Drift'), acf(12, 'Paper Kites')])
+    h.service.setSubscribed(true)
+    await h.settle()
+    const d = await h.service.diagnostics()
+    expect(d.candidates[1]?.result).toBe(`duplicate of ${path.join('~', 'Steam')}`)
+    expect(d.libraries.map((l) => l.games)).toEqual([1, 2])
+  })
+
+  it('keeps no "no picture" answered across a board sent while it looked', async () => {
+    const h = harness()
+    steamRoot(h.fs, at('steam'), [acf(10, 'Hollow Lantern')])
+    h.service.setSubscribed(true)
+    await h.settle()
+    const looking = h.service.art(10, 'icon')
+    h.service.boardForNewPage()
+    expect(await looking).toBeNull()
+    h.fs.file(at('steam', 'appcache', 'librarycache', '10_icon.jpg'), jpegOf(32, 32))
+    expect(await h.service.art(10, 'icon')).toMatch(/^data:image\/jpeg/)
+  })
+
+  it('reads a held picture again once its file changed', async () => {
+    const h = harness()
+    steamRoot(h.fs, at('steam'), [acf(10, 'Hollow Lantern')])
+    const icon = at('steam', 'appcache', 'librarycache', '10_icon.jpg')
+    h.fs.file(icon, jpegOf(32, 32))
+    h.service.setSubscribed(true)
+    await h.settle()
+    const first = await h.service.art(10, 'icon')
+    expect(await h.service.art(10, 'icon')).toBe(first)
+    h.fs.file(icon, jpegOf(64, 64))
+    const second = await h.service.art(10, 'icon')
+    expect(second).not.toBe(first)
+    expect(second).toBe(`data:image/jpeg;base64,${jpegOf(64, 64).toString('base64')}`)
+  })
+
+  it('holds at most MAX_ART_CACHE pictures, the oldest going first', async () => {
+    const games = Array.from({ length: MAX_ART_CACHE + 1 }, (_, i) => acf(100 + i, `Game ${i}`))
+    const h = harness()
+    steamRoot(h.fs, at('steam'), games)
+    for (let i = 0; i <= MAX_ART_CACHE; i++)
+      h.fs.file(at('steam', 'appcache', 'librarycache', `${100 + i}_icon.jpg`), jpegOf(32, 32))
+    h.service.setSubscribed(true)
+    await h.settle()
+    for (let i = 0; i <= MAX_ART_CACHE; i++) await h.service.art(100 + i, 'icon')
+    h.fs.reads.length = 0
+    await h.service.art(100 + MAX_ART_CACHE, 'icon')
+    expect(h.fs.reads).toEqual([])
+    await h.service.art(100, 'icon')
+    expect(h.fs.reads.some((file) => file.endsWith('100_icon.jpg'))).toBe(true)
+  }, 20_000)
+
+  it('forgets what the old root showed when it changes unsubscribed: a new page sees scanning', async () => {
+    const h = harness([])
+    steamRoot(h.fs, at('old'), [acf(10, 'Old Game')])
+    h.setRoot(at('old'))
+    h.service.setSubscribed(true)
+    await h.settle()
+    h.service.setSubscribed(false)
+    h.setRoot(at('new'))
+    h.service.settingsChanged()
+    expect(h.service.boardForNewPage()).toMatchObject({ state: 'scanning', games: [] })
+  })
+
+  it('takes no relative root from settings.json', async () => {
+    const h = harness([])
+    h.setRoot('relative/Steam')
+    h.service.settingsChanged()
+    h.service.setSubscribed(true)
+    await h.settle()
+    const d = await h.service.diagnostics()
+    expect(d.candidates).toEqual([])
+    expect(d.setting).toBe('relative/Steam')
+  })
+
+  it('asks the registry again only when nothing was found, at most once a showing', async () => {
+    const h = harness([at('nothing')], { registry: true })
+    h.service.setSubscribed(true)
+    await h.settle()
+    expect(h.registryReads()).toBe(1)
+    h.watches.clear()
+    await h.service.diagnostics()
+    expect(h.registryReads()).toBe(1)
+    h.service.setSubscribed(false)
+    h.service.setSubscribed(true)
+    await h.settle()
+    expect(h.registryReads()).toBe(2)
+    const found = harness([at('steam')], { registry: true })
+    steamRoot(found.fs, at('steam'), [acf(10, 'Hollow Lantern')])
+    found.service.setSubscribed(true)
+    await found.settle()
+    found.service.setSubscribed(false)
+    found.service.setSubscribed(true)
+    await found.settle()
+    expect(found.registryReads()).toBe(1)
+  })
+
+  it('watches each library once by its real path, and never config/', async () => {
+    const h = harness()
+    steamRoot(h.fs, at('steam'), [acf(10, 'Hollow Lantern')], [at('lib'), at('lib-link')])
+    h.fs.link(at('lib-link'), at('lib'))
+    steamRoot(h.fs, at('lib'), [acf(11, 'Orbit Drift')])
+    h.fs.file(at('steam', 'config', 'libraryfolders.vdf'), libraryFolders(at('steam')))
+    h.service.setSubscribed(true)
+    await h.settle()
+    expect(h.service.watched()).toEqual([steamapps(at('lib')), steamapps(at('steam'))].sort())
+  })
+
+  it('reads at most MAX_LIBRARIES libraries', async () => {
+    const libs = Array.from({ length: MAX_LIBRARIES + 5 }, (_, i) => at(`lib${i}`))
+    const h = harness()
+    steamRoot(h.fs, at('steam'), [], libs)
+    for (const lib of libs) h.fs.dir(path.join(lib, 'steamapps'))
+    h.service.setSubscribed(true)
+    await h.settle()
+    expect((await h.service.diagnostics()).libraries).toHaveLength(MAX_LIBRARIES)
   })
 })

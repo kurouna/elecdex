@@ -121,14 +121,15 @@ export async function readManifest(
   }
 }
 
+export type LibraryStatus = 'ok' | 'missing' | 'unreadable'
+
 /** One library as last read. */
 export interface LibraryState {
   /** Its real path (or the path as written, when it is missing). */
   path: string
   /** The install whose libraryfolders.vdf named it first. */
   install: Install
-  /** 'ok', 'missing', 'unreadable' */
-  state: string
+  state: LibraryStatus
   /** Its steamapps folder, the one watched. */
   steamapps: string | null
   /** By the manifest's path. */
@@ -153,7 +154,10 @@ export interface CatalogGame {
   updating: boolean
   lastPlayed: number
   sizeOnDisk: number
+  /** Its library as the page sees it (home shown as ~). */
   library: string
+  /** Its library's real path, which the diagnostics count by. */
+  libraryPath: string
   install: Install
 }
 
@@ -205,11 +209,9 @@ export class LibraryReader {
       return library
     }
     library.steamapps = steamapps
-    let names: string[]
-    try {
-      names = await this.#fs.readdir(steamapps)
-    } catch {
-      library.state = 'unreadable'
+    const names = await this.#list(steamapps)
+    if (typeof names === 'string') {
+      library.state = names
       return library
     }
     const present = new Set<string>()
@@ -224,6 +226,16 @@ export class LibraryReader {
       if (path.dirname(file) === steamapps && !present.has(file)) this.#seen.delete(file)
     }
     return library
+  }
+
+  /** A steamapps folder's entries, or why there are none to read. */
+  async #list(steamapps: string): Promise<string[] | 'missing' | 'unreadable'> {
+    try {
+      return await this.#fs.readdir(steamapps)
+    } catch (error) {
+      // Gone between the stat and the listing is missing; anything else is a refusal of some kind.
+      return errorCode(error) === 'ENOENT' ? 'missing' : 'unreadable'
+    }
   }
 
   async #manifest(
@@ -293,13 +305,12 @@ export function catalogOf(
     catalog.hidden.tooBig += library.tooBig
     catalog.manifests += library.tooBig
     const where = show(library.path)
-    for (const manifest of library.manifests.values())
-      add(catalog, manifest, where, library.install)
+    for (const manifest of library.manifests.values()) add(catalog, manifest, where, library)
   }
   return catalog
 }
 
-function add(catalog: Catalog, manifest: Manifest, library: string, install: Install): void {
+function add(catalog: Catalog, manifest: Manifest, shownAs: string, library: LibraryState): void {
   catalog.manifests += 1
   if (manifest.hasLastPlayed) catalog.withLastPlayed += 1
   if (manifest.kind === 'hidden') {
@@ -307,7 +318,16 @@ function add(catalog: Catalog, manifest: Manifest, library: string, install: Ins
     return
   }
   const { appid, name, updating, lastPlayed, sizeOnDisk } = manifest
-  const game: CatalogGame = { appid, name, updating, lastPlayed, sizeOnDisk, library, install }
+  const game: CatalogGame = {
+    appid,
+    name,
+    updating,
+    lastPlayed,
+    sizeOnDisk,
+    library: shownAs,
+    libraryPath: library.path,
+    install: library.install,
+  }
   const before = catalog.games.get(appid)
   if (before !== undefined) catalog.hidden.duplicate += 1
   if (before === undefined || wins(game, before)) catalog.games.set(appid, game)

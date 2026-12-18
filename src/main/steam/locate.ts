@@ -20,13 +20,16 @@ export interface Install {
   vdfs: string[]
 }
 
+export type CandidateResult = 'ok' | 'absent' | 'unreadable' | 'no libraryfolders.vdf' | 'duplicate'
+
 export interface CandidateReport {
   root: string
   from: string
   /** The variant named, or the one found for a manual root. */
   variant: string
-  /** 'ok', 'absent', 'unreadable', 'no libraryfolders.vdf', 'duplicate of …' */
-  result: string
+  result: CandidateResult
+  /** For a duplicate: the candidate it is the same install as, as that one was named. */
+  duplicateOf: string | null
   /** The real path, when it differs from `root`. */
   real: string | null
 }
@@ -62,7 +65,10 @@ const sameAs = (ignoreCase: boolean) => (a: string, b: string) =>
   ignoreCase ? a.toLowerCase() === b.toLowerCase() : a === b
 
 /** The real path of a candidate, or why it has none. */
-async function realOf(fs: SteamFs, root: string): Promise<{ real: string } | { result: string }> {
+async function realOf(
+  fs: SteamFs,
+  root: string,
+): Promise<{ real: string } | { result: 'absent' | 'unreadable' }> {
   try {
     return { real: await fs.realpath(path.normalize(root)) }
   } catch (error) {
@@ -86,6 +92,7 @@ export async function locate(
       from: candidate.from,
       variant: candidate.variant,
       result: 'ok',
+      duplicateOf: null,
       real: null,
     }
     reports.push(report)
@@ -99,7 +106,8 @@ export async function locate(
     report.variant = variant
     const twin = installs.find((install) => same(install.root, real.real))
     if (twin !== undefined) {
-      report.result = `duplicate of ${candidates[twin.order]?.root ?? twin.root}`
+      report.result = 'duplicate'
+      report.duplicateOf = candidates[twin.order]?.root ?? twin.root
       continue
     }
     const vdfs = await libraryVdfs(fs, real.real)

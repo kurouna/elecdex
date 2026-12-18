@@ -43,7 +43,10 @@ export interface SteamBoard {
 export type SteamLaunchResult = { ok: true } | { ok: false; error: string }
 
 /** What `steam.pickRoot` did: chose (the home as `~`), found no Steam there, or was cancelled (null). */
-export type SteamPickResult = { root: string } | { problem: string } | null
+export type SteamPickResult = { root: string } | { problem: SteamRootProblem } | null
+
+/** Why a folder was not taken: no Steam in it, or settings.json could not be saved. */
+export type SteamRootProblem = 'no Steam library here' | 'cannot save it'
 
 /** Why manifests were left out, counted for the diagnostics. */
 export interface SteamHidden {

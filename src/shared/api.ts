@@ -100,6 +100,7 @@ import type {
   SteamLaunchResult,
   SteamLook,
   SteamPickResult,
+  SteamRootProblem,
 } from './steam/types.js'
 import type { NewTask, Task, TaskList, TaskPatch, TaskReminder, TasksFile } from './tasks.js'
 import type { Theme, ThemeProblem } from './theme.js'
@@ -1083,13 +1084,15 @@ export interface SteamApi {
   art(id: string, look: SteamLook): Promise<string | null>
   /** Starts a game of the board, through Steam. Only from a page that shows the board. */
   launch(id: string): Promise<SteamLaunchResult>
-  diagnostics(): Promise<SteamDiagnostics>
+  /** Null for a page that does not show the board: nothing is read for it. */
+  diagnostics(): Promise<SteamDiagnostics | null>
   /** Diagnostics: `['board']` while some page is subscribed, else none. */
   watching(): Promise<string[]>
   /** Opens the OS's folder dialog; the folder chosen, if it holds a Steam, becomes `steam.root`. */
   pickRoot(): Promise<SteamPickResult>
   /** Empties `steam.root`. */
-  clearRoot(): Promise<void>
+  /** Null when it was cleared, else why not. */
+  clearRoot(): Promise<SteamRootProblem | null>
 }
 
 /** Web panes (docs/architecture.md section 5.4): a view main owns, per pane id. */

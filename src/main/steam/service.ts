@@ -7,7 +7,7 @@ import type {
   SteamVariant,
 } from '@shared/steam/types'
 import { type DirWatcher, DirWatches } from '../fs/dir-watches.js'
-import { artLayout, findArt, readArt } from './art.js'
+import { type ArtPlace, artLayout, findArt, readArt } from './art.js'
 import { type SteamFs, statOrNull } from './fs.js'
 import {
   type Catalog,
@@ -71,6 +71,19 @@ interface VdfStamp {
 
 type BoardBody = Omit<SteamBoard, 'rev'>
 
+/** A picture held: none, or its data with the file's time and size when it was read (§6.3). */
+type HeldArt = null | { data: string; file: string; mtimeMs: number; size: number }
+
+/** What one reading of every library found, taken whole or not at all (a stale one is dropped). */
+interface Reading {
+  libraries: LibraryState[]
+  located: Located
+  formats: ('new' | 'old')[]
+  stamps: VdfStamp[]
+}
+
+const SCANNING: BoardBody = { state: 'scanning', games: [], libraries: 0, hidden: 0 }
+
 /** What a tile shows of a game, to tell a change the page would see from a rewrite it would not. */
 const shown = (games: readonly SteamGame[]) => JSON.stringify(games)
 
@@ -81,7 +94,7 @@ export class SteamService {
   readonly #watches: DirWatches
   #subscribed = false
   #rev = 0
-  #body: BoardBody = { state: 'scanning', games: [], libraries: 0, hidden: 0 }
+  #body: BoardBody = SCANNING
   #scanned = false
   #located: Located = { installs: [], candidates: [] }
   #libraries: LibraryState[] = []
@@ -93,7 +106,7 @@ export class SteamService {
   #registry = new Map<string, Promise<{ value: string | null; undecodable: boolean }>>()
   #registryNote: string | null = null
   /** Pictures by look and appid; null for none, until the next board. */
-  readonly #art = new Map<string, string | null>()
+  readonly #art = new Map<string, HeldArt>()
 
   constructor(deps: SteamServiceDeps) {
     this.#deps = deps
@@ -138,6 +151,9 @@ export class SteamService {
     this.#root = root
     this.#queue.newGeneration()
     this.#reader.clear()
+    // Nothing found under the old root is shown or held: a page subscribing next sees `scanning`.
+    this.#body = SCANNING
+    this.#art.clear()
     if (this.#subscribed) void this.#queue.request({ kind: 'full' })
     else this.#scanned = false
   }
@@ -151,29 +167,52 @@ export class SteamService {
     return [...dirs].sort()
   }
 
-  /** A game's picture for a look, or null. */
+  /**
+   * A game's picture for a look, or null. Asked only by a page that shows the board (the IPC
+   * refuses the rest), so nothing is read while none does.
+   */
   async art(appid: number, look: SteamLook): Promise<string | null> {
     const key = `${look}:${appid}`
-    if (this.#art.has(key)) return this.#art.get(key) ?? null
+    // A board sent while this looks forgets "no picture": an answer from before it is not kept.
+    const rev = this.#rev
+    const held = await this.#heldArt(key)
+    if (held !== undefined) return held?.data ?? null
     const game = this.#catalog.games.get(appid)
     if (game === undefined) return null
-    const install = game.install
-    const place = {
-      librarycache: path.join(install.root, 'appcache', 'librarycache'),
-      artDirs: this.#deps.platform.artDirs(install.root, install.variant, this.#platformDeps()),
-      ignoreCase: this.#deps.platform.pathsIgnoreCase,
-    }
+    const read = await this.#readArt(game.install, appid, look)
+    if (this.#subscribed && rev === this.#rev) this.#holdArt(key, read)
+    return read?.data ?? null
+  }
+
+  /** A game's picture as read, with its file's time and size; null for none. */
+  async #readArt(install: Install, appid: number, look: SteamLook): Promise<HeldArt> {
+    const place = this.#placeOf(install)
     const found = await findArt(this.#deps.fs, place, appid, look)
-    const data = found === null ? null : await readArt(this.#deps.fs, found, look, place.ignoreCase)
-    // Kept only while some page shows the pane: a picture asked for after is not held.
-    if (this.#subscribed) {
-      this.#art.set(key, data)
-      for (const old of this.#art.keys()) {
-        if (this.#art.size <= MAX_ART_CACHE) break
-        this.#art.delete(old)
-      }
+    if (found === null) return null
+    const data = await readArt(this.#deps.fs, found, look, place.ignoreCase)
+    const stat = data === null ? null : await statOrNull(this.#deps.fs, found.file)
+    return data === null || stat === null
+      ? null
+      : { data, file: found.file, mtimeMs: stat.mtimeMs, size: stat.size }
+  }
+
+  /** Kept, the oldest going past MAX_ART_CACHE. */
+  #holdArt(key: string, art: HeldArt): void {
+    this.#art.set(key, art)
+    for (const old of this.#art.keys()) {
+      if (this.#art.size <= MAX_ART_CACHE) break
+      this.#art.delete(old)
     }
-    return data
+  }
+
+  /** The picture held for a key while its file is as it was read; undefined to look again. */
+  async #heldArt(key: string): Promise<HeldArt | undefined> {
+    const held = this.#art.get(key)
+    if (held === undefined || held === null) return held
+    const stat = await statOrNull(this.#deps.fs, held.file)
+    if (stat !== null && stat.mtimeMs === held.mtimeMs && stat.size === held.size) return held
+    this.#art.delete(key)
+    return undefined
   }
 
   /** How a game starts: an id not in the catalog is looked for once more first (§11.1). */
@@ -185,6 +224,7 @@ export class SteamService {
     return game === undefined ? null : this.#deps.platform.launch(appid, game.install.variant)
   }
 
+  /** Asked only by a page that shows the board (the IPC answers the rest with null). */
   async diagnostics(): Promise<SteamDiagnostics> {
     if (!this.#scanned) await this.#queue.request({ kind: 'full' })
     else await this.#queue.idle()
@@ -199,15 +239,13 @@ export class SteamService {
         root: show(c.root),
         from: c.from,
         variant: c.variant,
-        result: c.result.startsWith('duplicate of ')
-          ? `duplicate of ${show(c.result.slice(13))}`
-          : c.result,
+        result: c.duplicateOf === null ? c.result : `duplicate of ${show(c.duplicateOf)}`,
         real: c.real === null ? null : show(c.real),
       })),
       libraries: this.#libraries.map((library) => ({
         path: show(library.path),
         variant: library.install.variant,
-        games: games.filter((game) => game.library === show(library.path)).length,
+        games: games.filter((game) => game.libraryPath === library.path).length,
         state:
           library.state === 'unreadable' && this.#deps.platform.deniedHint !== null
             ? `unreadable (${this.#deps.platform.deniedHint})`
@@ -247,14 +285,23 @@ export class SteamService {
     })
   }
 
-  #platformDeps(): PlatformDeps {
+  #placeOf(install: Install): ArtPlace {
+    return {
+      librarycache: path.join(install.root, 'appcache', 'librarycache'),
+      artDirs: this.#deps.platform.artDirs(install.root, install.variant, this.#platformDeps()),
+      ignoreCase: this.#deps.platform.pathsIgnoreCase,
+    }
+  }
+
+  /** The root settings.json names: `~` for home, and nothing for a relative path (whose base is no one's). */
+  #manualRoot(): string | null {
     const root = this.#root.trim()
-    const manualRoot =
-      root === ''
-        ? null
-        : root === '~' || /^~[\\/]/.test(root)
-          ? path.join(this.#deps.home, root.slice(1))
-          : root
+    if (root === '~' || /^~[\\/]/.test(root)) return path.join(this.#deps.home, root.slice(1))
+    return path.isAbsolute(root) ? root : null
+  }
+
+  #platformDeps(): PlatformDeps {
+    const manualRoot = this.#manualRoot()
     const registry = this.#deps.registry
     return {
       home: this.#deps.home,
@@ -283,32 +330,45 @@ export class SteamService {
   }
 
   async #scan(request: ScanRequest, generation: number): Promise<void> {
-    const libraries =
+    const reading =
       request.kind === 'full' || !this.#scanned || (await this.#vdfsChanged())
         ? await this.#readAll(request.kind === 'full')
-        : await this.#readSome(request.dirs)
+        : { ...this.#held(), libraries: await this.#readSome(request.dirs) }
     // The roots changed while this ran: what it read belongs to the old ones.
     if (generation !== this.#queue.generation) return
-    this.#libraries = libraries
+    this.#libraries = reading.libraries
+    this.#located = reading.located
+    this.#formats = reading.formats
+    this.#stamps = reading.stamps
     this.#scanned = true
-    this.#catalog = catalogOf(libraries, (folder) => this.#show(folder))
+    this.#catalog = catalogOf(reading.libraries, (folder) => this.#show(folder))
     this.#watches.sync()
     this.#publish()
   }
 
+  #held(): Reading {
+    return {
+      libraries: this.#libraries,
+      located: this.#located,
+      formats: this.#formats,
+      stamps: this.#stamps,
+    }
+  }
+
   /** Every install's libraries, each read (as far as it changed); `relocate` looks for Steam again. */
-  async #readAll(relocate: boolean): Promise<LibraryState[]> {
+  async #readAll(relocate: boolean): Promise<Reading> {
+    let located = this.#located
     if (relocate || !this.#scanned) {
       this.#registryNote = null
-      this.#located = await locate(this.#deps.platform, this.#platformDeps(), this.#deps.fs)
+      located = await locate(this.#deps.platform, this.#platformDeps(), this.#deps.fs)
     }
     const seen = new Set<string>()
     const read: LibraryState[] = []
-    this.#formats = []
+    const formats: ('new' | 'old')[] = []
     const stamps: VdfStamp[] = []
-    for (const install of this.#located.installs) {
+    for (const install of located.installs) {
       const named = await librariesOf(this.#deps.fs, install)
-      this.#formats.push(...named.formats)
+      formats.push(...named.formats)
       stamps.push(...(await this.#stampsOf(install)))
       for (const folder of named.paths) {
         if (read.length >= MAX_LIBRARIES) break
@@ -319,8 +379,7 @@ export class SteamService {
         read.push(library)
       }
     }
-    this.#stamps = stamps
-    return read
+    return { libraries: read, located, formats, stamps }
   }
 
   /** Only the libraries whose steamapps folder changed; the others as they were. */
@@ -389,7 +448,11 @@ export class SteamService {
       if (plan.kind !== 'spawn' || asked.has(plan.argv[0])) continue
       asked.add(plan.argv[0])
       const found = await resolveProgram(plan.argv[0], plan.fallbacks, this.#deps.programs)
-      runs.push({ program: plan.argv[0], path: found?.path ?? null, via: found?.via ?? null })
+      runs.push({
+        program: plan.argv[0],
+        path: found === null ? null : this.#show(found.path),
+        via: found?.via ?? null,
+      })
     }
     return runs
   }
@@ -397,16 +460,7 @@ export class SteamService {
   async #artSurvey(games: readonly CatalogGame[]): Promise<SteamDiagnostics['art']> {
     const survey = { flat: 0, folders: 0, hashFolders: 0, found: 0, none: 0 }
     for (const game of games) {
-      const place = {
-        librarycache: path.join(game.install.root, 'appcache', 'librarycache'),
-        artDirs: this.#deps.platform.artDirs(
-          game.install.root,
-          game.install.variant,
-          this.#platformDeps(),
-        ),
-        ignoreCase: this.#deps.platform.pathsIgnoreCase,
-      }
-      const layout = await artLayout(this.#deps.fs, place, game.appid)
+      const layout = await artLayout(this.#deps.fs, this.#placeOf(game.install), game.appid)
       if (layout.flat) survey.flat += 1
       if (layout.folder) survey.folders += 1
       if (layout.hashed) survey.hashFolders += 1

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { expect, type Page } from '@playwright/test'
 import { test } from '../support/shared.js'
-import { addGame, addIcon, fakeSteam, launches, steamStub } from '../support/steam.js'
+import { addGame, addIcon, fakeSteam, launches, listings, steamStub } from '../support/steam.js'
 import { beside, launch, pickerAnswers, quietFor, single, tabbed, watching } from '../support.js'
 
 /**
@@ -62,6 +62,18 @@ test('lists the games, sorts and filters them, and starts the first with Enter',
       'Hollow Lantern: flatpak: command not found',
     )
 
+    // Only an appid of the list is started, whatever the page sends.
+    await steamStub(app, { fail: '' })
+    const refused = await page.evaluate(async () => [
+      await window.elecdex.steam.launch('99'),
+      await window.elecdex.steam.launch('steam://uninstall/10'),
+    ])
+    expect(refused).toEqual([
+      { ok: false, error: 'not in the steam library' },
+      { ok: false, error: 'invalid id' },
+    ])
+    expect(await launches(app)).toHaveLength(2)
+
     // Resting on a tile opens its card: what the tile has no room for.
     await tiles(page).nth(1).hover()
     await expect(page.getByTestId('steam-card')).toContainText('appid')
@@ -73,7 +85,7 @@ test('lists the games, sorts and filters them, and starts the first with Enter',
 
 test('shows a game whose install ends while the pane is open, and not before', async () => {
   const steam = fakeSteam(GAMES.slice(0, 1))
-  const { page, close } = await launch(undefined, {
+  const { app, page, close } = await launch(undefined, {
     layout: single('steam', { id: 's' }),
     settings: { steam: { root: steam.root } },
   })
@@ -84,9 +96,13 @@ test('shows a game whose install ends while the pane is open, and not before', a
     addGame(steam.root, { appid: 40, name: 'Rust Bloom', flags: 1026, depots: false })
     await expect(page.getByTestId('steam-info')).toContainText('1 hidden', { timeout: 10_000 })
     await expect(tiles(page)).toHaveCount(1)
-    // What Steam writes while downloading is not a list file: nothing is read for it.
+    // What Steam writes while downloading is not a list file: nothing is read for it, past
+    // the 2 s a change is gathered for.
+    const before = await listings(app)
     mkdirSync(path.join(steam.root, 'steamapps', 'downloading', '40'), { recursive: true })
     writeFileSync(path.join(steam.root, 'steamapps', 'downloading', '40', 'chunk'), 'x')
+    await quietFor(3000, () => listings(app), 'the listings of steamapps')
+    expect(await listings(app)).toBe(before)
     // Done: the tile comes.
     addGame(steam.root, { appid: 40, name: 'Rust Bloom' })
     await expect(tiles(page)).toHaveCount(2, { timeout: 10_000 })
@@ -139,6 +155,18 @@ test('the shortcut pops it up; a game started closes it, and one Escape puts it 
     await page.keyboard.press('Enter')
     await expect(popup).toHaveCount(0)
     await expect.poll(async () => (await launches(app)).length).toBe(1)
+
+    // A failure known only once the popup went is a toast.
+    await steamStub(app, { fail: 'steam ended with 1', answerAfterMs: 1500 })
+    await page.keyboard.press('Control+Shift+KeyJ')
+    await expect(popup.getByTestId('steam-game')).toHaveCount(3)
+    await page.keyboard.type('paper')
+    await page.keyboard.press('Enter')
+    await expect(popup).toHaveCount(0)
+    await expect(
+      page.getByTestId('toast').filter({ hasText: 'steam: launch failed' }),
+    ).toContainText('Paper Kites: steam ended with 1')
+    await steamStub(app, { fail: '', answerAfterMs: 0 })
 
     await page.keyboard.press('Control+Shift+KeyJ')
     await expect(popup.getByTestId('steam-filter')).toBeFocused()
@@ -212,7 +240,7 @@ test('settings: the folder is chosen in the OS dialog and checked by main; the l
       // A folder with no Steam in it is refused, and nothing is written.
       await pickerAnswers(app, mkdtempSync(path.join(tmpdir(), 'elecdex-not-steam-')))
       await page.getByTestId('settings-steam-choose').click({ delay: 20 })
-      await expect(page.getByTestId('settings-steam-note')).toContainText('no Steam library here')
+      await expect(page.getByTestId('settings-steam-note')).toContainText('No Steam library there')
       await expect(page.getByTestId('settings-steam-root')).toContainText('found by itself')
 
       await pickerAnswers(app, steam.root)

@@ -22,7 +22,8 @@ $effect(() => {
   let stale = false
   window.elecdex.steam.diagnostics().then(
     (d) => {
-      if (!stale) text = diagnosticsText(d)
+      // Null for a pane no longer shown when it asked: nothing was read for it.
+      if (!stale) text = d === null ? 'shown while the pane is seen' : diagnosticsText(d)
     },
     () => {
       if (!stale) failed = true

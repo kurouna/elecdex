@@ -112,6 +112,23 @@ describe('runLaunch', () => {
     b.child.emit('spawn')
     b.child.emit('exit', 1)
     expect(await second).toEqual({ ok: false, error: 'steam ended with 1' })
+
+    const c = harness()
+    const third = runLaunch(SPAWN, c.deps)
+    await vi.waitFor(() => expect(c.deps.spawn).toHaveBeenCalled())
+    c.child.emit('spawn')
+    c.child.emit('exit', null, 'SIGKILL')
+    expect(await third).toEqual({ ok: false, error: 'steam ended with SIGKILL' })
+  })
+
+  it('hears an error after it settled, so none is thrown from the child', async () => {
+    const h = harness()
+    const result = runLaunch(SPAWN, h.deps)
+    await vi.waitFor(() => expect(h.deps.spawn).toHaveBeenCalled())
+    h.child.emit('spawn')
+    h.timers[0]?.()
+    expect(await result).toEqual({ ok: true })
+    expect(() => h.child.emit('error', new Error('late'))).not.toThrow()
   })
 
   it('counts as started past the window, and looks no more at how it ends; the wait holds nothing open', async () => {

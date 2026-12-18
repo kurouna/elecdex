@@ -5,7 +5,12 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { CH } from '@shared/channels'
 import { SteamLookSchema, steamAppid } from '@shared/steam/schemas'
-import type { SteamLaunchResult, SteamPickResult } from '@shared/steam/types'
+import type {
+  SteamDiagnostics,
+  SteamLaunchResult,
+  SteamPickResult,
+  SteamRootProblem,
+} from '@shared/steam/types'
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import type { SteamFs } from '../steam/fs.js'
 import { runLaunch } from '../steam/launch.js'
@@ -16,6 +21,7 @@ import { readRegistryValue } from '../steam/platform/windows-registry.js'
 import { redact } from '../steam/redact.js'
 import { SteamService } from '../steam/service.js'
 import {
+  countingFs,
   STUB_HOME,
   stubLaunch,
   stubPlatform,
@@ -85,7 +91,7 @@ export function registerSteamIpc(settings: SettingsHandle): { dispose: () => voi
   const subscribers = new PageSubscribers((anyone) => service.setSubscribed(anyone))
   const service = new SteamService({
     platform,
-    fs: realFs,
+    fs: stubbed ? countingFs(realFs) : realFs,
     home,
     user,
     env: stubbed ? {} : process.env,
@@ -110,7 +116,7 @@ export function registerSteamIpc(settings: SettingsHandle): { dispose: () => voi
 
   const launch = (plan: LaunchPlan): Promise<SteamLaunchResult> =>
     stubbed
-      ? Promise.resolve(stubLaunch(plan))
+      ? stubLaunch(plan)
       : runLaunch(plan, {
           env: process.env,
           stat: realFs.stat,
@@ -134,13 +140,15 @@ export function registerSteamIpc(settings: SettingsHandle): { dispose: () => voi
       [CH.steam.unsubscribe]: (event) => subscribers.drop(event.sender),
     },
     handle: {
-      [CH.steam.art]: (_event, id, look) => {
+      // Pictures, a launch and the diagnostics only for a page that shows the board: none of them
+      // reads Steam's files for a page that does not (§5.4).
+      [CH.steam.art]: (event, id, look) => {
+        if (!subscribers.has(event.sender)) return null
         const appid = steamAppid(id)
         const parsed = SteamLookSchema.safeParse(look)
         return appid === null || !parsed.success ? null : service.art(appid, parsed.data)
       },
       [CH.steam.launch]: async (event, id): Promise<SteamLaunchResult> => {
-        // A launch counts only from a page that shows the board.
         if (!subscribers.has(event.sender)) return { ok: false, error: 'not shown' }
         const appid = steamAppid(id)
         if (appid === null) return { ok: false, error: 'invalid id' }
@@ -148,7 +156,8 @@ export function registerSteamIpc(settings: SettingsHandle): { dispose: () => voi
         if (plan === null) return { ok: false, error: 'not in the steam library' }
         return launch(plan)
       },
-      [CH.steam.diagnostics]: () => service.diagnostics(),
+      [CH.steam.diagnostics]: (event): Promise<SteamDiagnostics> | null =>
+        subscribers.has(event.sender) ? service.diagnostics() : null,
       // Diagnostics: `['board']` while some page is subscribed (§5.4).
       [CH.steam.watching]: () => (subscribers.size > 0 ? ['board'] : []),
       [CH.steam.pickRoot]: async (event): Promise<SteamPickResult> => {
@@ -174,9 +183,10 @@ export function registerSteamIpc(settings: SettingsHandle): { dispose: () => voi
         const written = settings.write((now) => ({ ...now, steam: { ...now.steam, root: real } }))
         return written === null ? { problem: 'cannot save it' } : { root: show(real) }
       },
-      [CH.steam.clearRoot]: () => {
-        settings.write((now) => ({ ...now, steam: { ...now.steam, root: '' } }))
-      },
+      [CH.steam.clearRoot]: (): SteamRootProblem | null =>
+        settings.write((now) => ({ ...now, steam: { ...now.steam, root: '' } })) === null
+          ? 'cannot save it'
+          : null,
     },
   })
 

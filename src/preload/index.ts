@@ -78,6 +78,7 @@ import type {
   SteamDiagnostics,
   SteamLaunchResult,
   SteamPickResult,
+  SteamRootProblem,
 } from '@shared/steam/types'
 import type { NewTask, Task, TaskList, TaskPatch, TaskReminder, TasksFile } from '@shared/tasks'
 import type { TranslateBoard } from '@shared/translate/board'
@@ -1135,10 +1136,10 @@ const api: ElecdexApi = {
     subscribe: (handler) => subscribeSteam('board', handler),
     art: (id, look) => ipcRenderer.invoke(CH.steam.art, id, look) as Promise<string | null>,
     launch: (id) => ipcRenderer.invoke(CH.steam.launch, id) as Promise<SteamLaunchResult>,
-    diagnostics: () => ipcRenderer.invoke(CH.steam.diagnostics) as Promise<SteamDiagnostics>,
+    diagnostics: () => ipcRenderer.invoke(CH.steam.diagnostics) as Promise<SteamDiagnostics | null>,
     watching: () => ipcRenderer.invoke(CH.steam.watching) as Promise<string[]>,
     pickRoot: () => ipcRenderer.invoke(CH.steam.pickRoot) as Promise<SteamPickResult>,
-    clearRoot: () => ipcRenderer.invoke(CH.steam.clearRoot) as Promise<void>,
+    clearRoot: () => ipcRenderer.invoke(CH.steam.clearRoot) as Promise<SteamRootProblem | null>,
   },
   themes: {
     list: () => ipcRenderer.invoke(CH.themes.list) as Promise<ThemeCatalog>,

@@ -93,13 +93,15 @@ function pair(tokens: Token[], i: number, value: VdfObject): number | null {
   const next = tokens[i + 1]
   if (next === undefined || next.kind === 'close') return null
   if (key.text === '#include' || key.text === '#base') return i + 2
+  // A key no Steam file has, which set on a plain object would change its prototype: read past.
+  const keep = key.text !== '__proto__'
   if (next.kind === 'string') {
-    value[key.text] = next.text
+    if (keep) value[key.text] = next.text
     return i + 2
   }
   const inner = block(tokens, i + 2, false)
   if (inner === null) return null
-  value[key.text] = inner.value
+  if (keep) value[key.text] = inner.value
   return inner.end
 }
 

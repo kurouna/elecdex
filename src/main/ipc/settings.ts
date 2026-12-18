@@ -66,7 +66,9 @@ export interface SettingsHandle {
   /**
    * Main's own change, past `applySettingsPatch` (which keeps the page from setting it): the STEAM
    * pane's `steam.root`, chosen in the OS's folder dialog (docs/steam.md §4.4). Checked against
-   * the schema, then saved and sent as a page's patch is. Null when the result is not valid.
+   * the schema, then saved and sent as a page's patch is. Null when the result is not valid or
+   * could not be saved (the file unreadable since it was loaded, the disk refusing it): nothing
+   * changes then, in memory or on disk.
    */
   write: (next: (current: Settings) => Settings) => Settings | null
 }
@@ -206,7 +208,12 @@ export function registerSettingsIpc(): SettingsHandle {
     write: (change) => {
       const parsed = SettingsSchema.safeParse(change(settings))
       if (!parsed.success) return null
-      commit(parsed.data)
+      try {
+        commit(parsed.data)
+      } catch {
+        // commit saves before it holds: a refused save left the settings as they were.
+        return null
+      }
       return settings
     },
     dispose: () => {

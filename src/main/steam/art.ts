@@ -104,14 +104,40 @@ async function list(fs: SteamFs, dir: string): Promise<string[]> {
   }
 }
 
+const inside = (dir: string, file: string, ignoreCase: boolean): boolean => {
+  const [d, f] = ignoreCase ? [dir.toLowerCase(), file.toLowerCase()] : [dir, file]
+  return f.startsWith(d.endsWith(path.sep) ? d : d + path.sep)
+}
+
+/**
+ * A path's real path when it stays inside `dir` (by its real path too), else null: a link in
+ * Steam's folders leads nowhere else, whether the file is read for the page or only looked into.
+ */
+async function realInside(
+  fs: SteamFs,
+  file: string,
+  dir: string,
+  ignoreCase: boolean,
+): Promise<string | null> {
+  try {
+    const [real, within] = await Promise.all([fs.realpath(file), fs.realpath(dir)])
+    return inside(within, real, ignoreCase) ? real : null
+  } catch {
+    return null
+  }
+}
+
 /** `<appid>/` and the folders one level under it, where the per-appid layout keeps its files. */
-async function appFolders(fs: SteamFs, librarycache: string, appid: number): Promise<string[]> {
-  const top = path.join(librarycache, String(appid))
+async function appFolders(fs: SteamFs, place: ArtPlace, appid: number): Promise<string[]> {
+  const top = path.join(place.librarycache, String(appid))
   if (!(await statOrNull(fs, top))?.isDirectory) return []
+  if ((await realInside(fs, top, place.librarycache, place.ignoreCase)) === null) return []
   const folders = [top]
   for (const name of await list(fs, top)) {
     const dir = path.join(top, name)
-    if ((await statOrNull(fs, dir))?.isDirectory) folders.push(dir)
+    if (!(await statOrNull(fs, dir))?.isDirectory) continue
+    if ((await realInside(fs, dir, place.librarycache, place.ignoreCase)) !== null)
+      folders.push(dir)
   }
   return folders
 }
@@ -126,7 +152,7 @@ async function named(
 ): Promise<FoundArt | null> {
   const flatFile = path.join(place.librarycache, `${appid}_${flat}`)
   if (await isFile(fs, flatFile)) return { file: flatFile, within: place.librarycache }
-  for (const dir of await appFolders(fs, place.librarycache, appid)) {
+  for (const dir of await appFolders(fs, place, appid)) {
     const file = path.join(dir, inFolder)
     if (await isFile(fs, file)) return { file, within: place.librarycache }
   }
@@ -138,9 +164,10 @@ async function squareIcon(fs: SteamFs, place: ArtPlace, appid: number): Promise<
   const flatFile = path.join(place.librarycache, `${appid}_icon.jpg`)
   if (await isFile(fs, flatFile)) return { file: flatFile, within: place.librarycache }
   let best: { file: string; side: number } | null = null
-  for (const dir of await appFolders(fs, place.librarycache, appid)) {
+  for (const dir of await appFolders(fs, place, appid)) {
     for (const name of (await list(fs, dir)).filter((n) => HASHED_JPEG.test(n))) {
-      const file = path.join(dir, name)
+      const file = await realInside(fs, path.join(dir, name), place.librarycache, place.ignoreCase)
+      if (file === null) continue
       const side = await squareSide(fs, file)
       if (side !== null && (best === null || side < best.side)) best = { file, side }
     }
@@ -184,11 +211,6 @@ export async function findArt(
   return (await icon(fs, place, appid)) ?? named(fs, place, appid, 'logo.png', 'logo.png')
 }
 
-const inside = (dir: string, file: string, ignoreCase: boolean): boolean => {
-  const [d, f] = ignoreCase ? [dir.toLowerCase(), file.toLowerCase()] : [dir, file]
-  return f.startsWith(d.endsWith(path.sep) ? d : d + path.sep)
-}
-
 /**
  * The found picture as a data URL: inside its folder by real path, within the look's size, and a
  * JPEG or a PNG by its bytes. Null otherwise.
@@ -199,9 +221,9 @@ export async function readArt(
   look: SteamLook,
   ignoreCase: boolean,
 ): Promise<string | null> {
+  const real = await realInside(fs, found.file, found.within, ignoreCase)
+  if (real === null) return null
   try {
-    const [real, within] = await Promise.all([fs.realpath(found.file), fs.realpath(found.within)])
-    if (!inside(within, real, ignoreCase)) return null
     const stat = await fs.stat(real)
     if (!stat.isFile || stat.size > MAX_ART_BYTES[look]) return null
     const bytes = await fs.readFile(real)
@@ -218,7 +240,7 @@ export async function artLayout(
   place: ArtPlace,
   appid: number,
 ): Promise<{ flat: boolean; folder: boolean; hashed: boolean; found: boolean }> {
-  const folders = await appFolders(fs, place.librarycache, appid)
+  const folders = await appFolders(fs, place, appid)
   const flat =
     (await isFile(fs, path.join(place.librarycache, `${appid}_icon.jpg`))) ||
     (await isFile(fs, path.join(place.librarycache, `${appid}_library_600x900.jpg`)))

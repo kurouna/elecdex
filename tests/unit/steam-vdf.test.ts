@@ -66,3 +66,13 @@ describe('libraryPaths', () => {
     expect(libraryPaths(vdf)).toEqual({ paths: ['D:\\SteamLibrary'], format: 'old' })
   })
 })
+
+describe('a key that names the prototype', () => {
+  it('is read past, and leaves the block a plain one', () => {
+    const vdf = parseVdf('"AppState" { "__proto__" { "name" "x" } "name" "Lantern" }') ?? {}
+    const state = child(vdf, 'AppState') ?? {}
+    expect(Object.getPrototypeOf(state)).toBe(Object.prototype)
+    expect(text(state, 'name')).toBe('Lantern')
+    expect(Object.keys(state)).toEqual(['name'])
+  })
+})

@@ -1,6 +1,6 @@
 <script lang="ts">
 import { filterGames, readSort, type SteamSort, sortGames } from '@shared/steam/sort'
-import type { SteamBoard, SteamGame, SteamLook } from '@shared/steam/types'
+import type { SteamBoard, SteamGame, SteamLaunchResult, SteamLook } from '@shared/steam/types'
 import { untrack } from 'svelte'
 import {
   anchorOf,
@@ -114,7 +114,9 @@ const launch = oneAtATime(async (game: SteamGame | undefined): Promise<void> => 
   void blinkDone.then(() => {
     if (!failed && !blinker.gone) ondone?.()
   })
-  const result = await window.elecdex.steam.launch(game.id)
+  const result = await window.elecdex.steam
+    .launch(game.id)
+    .catch((): SteamLaunchResult => ({ ok: false, error: 'main did not answer' }))
   if (result.ok) {
     if (!blinker.gone) say(`started ${game.name}`, false)
     return

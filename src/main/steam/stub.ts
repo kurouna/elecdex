@@ -1,4 +1,5 @@
 import type { SteamLaunchResult } from '@shared/steam/types'
+import type { SteamFs } from './fs.js'
 import { linuxPlatform } from './platform/linux.js'
 import type { LaunchPlan, SteamPlatform } from './platform/types.js'
 import type { ProgramDeps } from './programs.js'
@@ -9,7 +10,8 @@ import type { ProgramDeps } from './programs.js'
  * in a made-up root a spec names through `globalThis.__elecdexSteam.root` (none by default: no
  * Steam), and in settings' `steam.root`. Every root is the native Linux Steam's, whatever the
  * system, so a spec sees the same on all three; a launch is only noted in
- * `globalThis.__elecdexSteam.launches`, failing with `fail` when a spec sets it.
+ * `globalThis.__elecdexSteam.launches`, failing with `fail` when a spec sets it, answering after
+ * `answerAfterMs`. Each folder listing is counted in `listings`, so a spec can see what was read.
  */
 export interface SteamStubState {
   root?: string
@@ -18,6 +20,10 @@ export interface SteamStubState {
   /** A launch's error, when set. */
   fail?: string
   launches?: LaunchPlan[]
+  /** How long a launch takes to answer, as Linux's can take 1.5 s. */
+  answerAfterMs?: number
+  /** Folder listings made, the reading's own count. */
+  listings?: number
 }
 
 export const stubState = (): SteamStubState => {
@@ -58,10 +64,24 @@ export const stubPrograms: ProgramDeps = {
   },
 }
 
-export function stubLaunch(plan: LaunchPlan): SteamLaunchResult {
+export async function stubLaunch(plan: LaunchPlan): Promise<SteamLaunchResult> {
   const state = stubState()
   state.launches = [...(state.launches ?? []), plan]
-  return state.fail ? { ok: false, error: state.fail } : { ok: true }
+  const { answerAfterMs = 0, fail } = state
+  if (answerAfterMs > 0) await new Promise((resolve) => setTimeout(resolve, answerAfterMs))
+  return fail ? { ok: false, error: fail } : { ok: true }
+}
+
+/** The disk as it is, with each listing counted in `listings`. */
+export function countingFs(fs: SteamFs): SteamFs {
+  return {
+    ...fs,
+    readdir: (dir) => {
+      const state = stubState()
+      state.listings = (state.listings ?? 0) + 1
+      return fs.readdir(dir)
+    },
+  }
 }
 
 export const stubProtocolApp = (): string => stubState().protocol ?? 'Steam (stub)'

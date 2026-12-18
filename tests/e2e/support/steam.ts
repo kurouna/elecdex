@@ -83,10 +83,16 @@ export const launches = (app: ElectronApplication): Promise<unknown[]> =>
       (globalThis as { __elecdexSteam?: { launches?: unknown[] } }).__elecdexSteam?.launches ?? [],
   )
 
-/** Changes main's stand-in: a launch that fails, the app said to take steam://. */
+/** Folder listings main has made of the made-up Steam so far. */
+export const listings = (app: ElectronApplication): Promise<number> =>
+  app.evaluate(
+    () => (globalThis as { __elecdexSteam?: { listings?: number } }).__elecdexSteam?.listings ?? 0,
+  )
+
+/** Changes main's stand-in: a launch that fails or answers late, the app said to take steam://. */
 export const steamStub = (
   app: ElectronApplication,
-  change: { fail?: string; protocol?: string },
+  change: { fail?: string; protocol?: string; answerAfterMs?: number },
 ): Promise<void> =>
   app.evaluate((_e, next) => {
     const g = globalThis as { __elecdexSteam?: Record<string, unknown> }

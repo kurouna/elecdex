@@ -50,7 +50,10 @@ export function lazyArt(fetch: (id: string) => Promise<string | null>): LazyArt 
       .then((data) => {
         if (asking.get(id) === token) art.set(id, data)
       })
-      .catch(() => {})
+      // A failed request is "no picture": it can be forgotten, and asked for again, like one.
+      .catch(() => {
+        if (asking.get(id) === token) art.set(id, null)
+      })
       .finally(() => {
         if (asking.get(id) === token) asking.delete(id)
       })

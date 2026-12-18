@@ -59,6 +59,20 @@ describe('findArt', () => {
     expect(await findArt(fs, place([hicolor]), 10, 'cover')).toBeNull()
     expect(await findArt(fs, place(), 11, 'icon')).toBeNull()
   })
+
+  it('never looks into a file or folder whose link leads out of the librarycache', async () => {
+    const fs = new MemoryFs()
+      .file(at('elsewhere', 'secret.jpg'), jpegOf(32, 32))
+      .file(at('away', 'deep', `${HASH}.jpg`), jpegOf(16, 16))
+      .link(`${lc}/10/${HASH2}.jpg`, at('elsewhere', 'secret.jpg'))
+      .link(`${lc}/10/deep`, at('away', 'deep'))
+      .file(`${lc}/10/logo.png`, PNG)
+    // Neither linked JPEG is weighed as the icon: the logo beside them is the fallback.
+    expect((await findArt(fs, place(), 10, 'icon'))?.file).toContain('logo.png')
+    expect(fs.reads.filter((file) => !file.startsWith(lc))).toEqual([])
+    fs.link(`${lc}/11`, at('away'))
+    expect(await findArt(fs, place(), 11, 'logo')).toBeNull()
+  })
 })
 
 describe('readArt', () => {
