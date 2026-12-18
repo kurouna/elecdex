@@ -89,6 +89,7 @@ export const linuxPlatform: SteamPlatform = {
   },
   deniedHint: null,
   pathsIgnoreCase: false,
+  launchesByProtocol: false,
   launch(appid, variant): LaunchPlan {
     const url = runGameUrl(appid)
     if (variant === 'flatpak') return spawnPlan(['flatpak', 'run', FLATPAK_APP, url])

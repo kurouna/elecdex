@@ -110,7 +110,7 @@ describe('lazyArt', () => {
     expect(icons()).toBe(1)
   })
 
-  it('drops an answer asked for before the forgetting, which may be the old "no picture"', async () => {
+  it('asks again when a request out at the forgetting says "no picture", which may be the old one', async () => {
     const answers: ((data: string | null) => void)[] = []
     const fetch = vi.fn(() => new Promise<string | null>((resolve) => answers.push(resolve)))
     const art = lazyArt(fetch)
@@ -119,13 +119,27 @@ describe('lazyArt', () => {
     expect(answers).toHaveLength(1)
     art.forget(() => true)
     await settle()
-    // Asked again at once: the tile is in view.
+    // Not asked twice while one is out.
+    expect(answers).toHaveLength(1)
+    answers[0]?.(null)
+    await settle()
     expect(answers).toHaveLength(2)
     answers[1]?.(PNG)
     await settle()
-    answers[0]?.(null)
-    await settle()
     expect(icons()).toBe(1)
+    expect(art.get('a')).toBe(PNG)
+  })
+
+  it('keeps a picture a request out at the forgetting brings, without asking again', async () => {
+    const answers: ((data: string | null) => void)[] = []
+    const fetch = vi.fn(() => new Promise<string | null>((resolve) => answers.push(resolve)))
+    const art = lazyArt(fetch)
+    render(ArtGrid, { props: { art, ids: ['a'] } })
+    await settle()
+    art.forget(() => true)
+    answers[0]?.(PNG)
+    await settle()
+    expect(answers).toHaveLength(1)
     expect(art.get('a')).toBe(PNG)
   })
 

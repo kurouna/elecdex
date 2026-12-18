@@ -1096,6 +1096,11 @@ export interface SteamApi {
   /** Empties `steam.root`. */
   /** Null when it was cleared, else why not. */
   clearRoot(): Promise<SteamRootProblem | null>
+  /**
+   * Looks for Steam and reads every library again, now: for the not-found pane, which watches no
+   * folder. Resolves once done; nothing for a page that does not show the board.
+   */
+  lookAgain(): Promise<void>
 }
 
 /** Web panes (docs/architecture.md section 5.4): a view main owns, per pane id. */

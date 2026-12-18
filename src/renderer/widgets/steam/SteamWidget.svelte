@@ -10,7 +10,6 @@ import {
   keyboardFocused,
 } from '../../lib/hover-card.ts'
 import { composing } from '../../lib/ime.ts'
-import { oneAtATime } from '../../lib/one-at-a-time.ts'
 import { keepTyped, recallTyped } from '../../lib/pane-memory.ts'
 import { onSummoned } from '../../lib/summoned.svelte.ts'
 import { tileBlink } from '../../lib/tile-blink.svelte.ts'
@@ -70,14 +69,33 @@ $effect(() => {
   paneMeta.set(paneId, { subtitle: subtitleOf(phase, games.length) })
 })
 
+let notFound = $state<{ focus: () => void } | null>(null)
+
 // The shortcut (layout/summon.ts): take focus, with the old query selected so typing replaces it.
+// With no Steam found there is no filter: LOOK AGAIN takes it, so nothing typed goes elsewhere.
+// Called up while still scanning, the filter shown then may go with the first board, so the
+// keyboard is placed again until one has come.
+let summoned = $state(false)
 onSummoned(
   () => paneId,
   () => {
-    filterInput?.focus()
-    filterInput?.select()
+    summoned = true
   },
 )
+let placed: { focus: () => void } | null = null
+$effect(() => {
+  if (!summoned) return
+  const target = filterInput ?? notFound
+  if (target !== null && target !== placed) {
+    placed = target
+    target.focus()
+    if (target === filterInput) filterInput.select()
+  }
+  if (phase !== 'scanning') {
+    summoned = false
+    placed = null
+  }
+})
 
 let diagnosticsOpen = $state(false)
 
@@ -105,14 +123,27 @@ $effect(() => () => {
   clearTimeout(statusTimer)
 })
 
+/** Games on their way: main answers a launch only after up to 1.5 s (§11.2). */
+const starting = new Set<string>()
+
+/**
+ * Starts a game. Main answers only after up to 1.5 s, so another game may be pressed meanwhile;
+ * the same one again (a double click, Enter twice) is let go, as `oneAtATime` would.
+ */
+function launch(game: SteamGame | undefined): void {
+  if (game === undefined || starting.has(game.id)) return
+  starting.add(game.id)
+  void start(game).finally(() => starting.delete(game.id))
+}
+
 /**
  * A popped-up pane goes once the blink is seen, as the launcher's does, without waiting for main
  * to know whether Steam took it (up to 1.5 s, §11.2): unless the failure is known by then, when
  * it stays to say so. A failure known only after the pane went is a toast, which belongs to no
- * pane: nothing here is touched once it is gone.
+ * pane: nothing here is touched once it is gone. Taken, the launch is "sent to Steam": Steam
+ * itself may still be starting, and the game after it.
  */
-const launch = oneAtATime(async (game: SteamGame | undefined): Promise<void> => {
-  if (game === undefined) return
+async function start(game: SteamGame): Promise<void> {
   const blinkDone = blinker.blink(game.id)
   sfx.play('granted')
   say(`starting ${game.name}…`, false)
@@ -124,7 +155,7 @@ const launch = oneAtATime(async (game: SteamGame | undefined): Promise<void> => 
     .launch(game.id)
     .catch((): SteamLaunchResult => ({ ok: false, error: 'main did not answer' }))
   if (result.ok) {
-    if (!blinker.gone) say(`started ${game.name}`, false)
+    if (!blinker.gone) say(`sent to Steam: ${game.name}`, false)
     return
   }
   failed = true
@@ -136,13 +167,13 @@ const launch = oneAtATime(async (game: SteamGame | undefined): Promise<void> => 
       tone: 'danger',
     })
   else say(`${game.name}: ${result.error}`, true)
-})
+}
 
 function onFilterKey(event: KeyboardEvent): void {
   if (composing(event)) return
   if (event.key === 'Enter') {
     event.preventDefault()
-    void launch(shown[0])
+    launch(shown[0])
   } else if (event.key === 'Escape') {
     // Emptied on the way out, never kept: a pane called up by its key goes with one Escape.
     filter = ''
@@ -185,7 +216,11 @@ const hovered = $derived(
 
 <div class="steam" bind:this={rootEl} data-testid="steam" data-state={phase} data-look={look}>
   {#if phase === 'missing'}
-    <DiagnosticsView over={false} />
+    <DiagnosticsView
+      over={false}
+      bind:this={notFound}
+      onlookagain={() => window.elecdex.steam.lookAgain()}
+    />
   {:else}
     <div class="bar">
       <input
@@ -223,7 +258,7 @@ const hovered = $derived(
               {aspect}
               first={i === 0 && filter !== ''}
               blinking={blinker.blinking === game.id}
-              onclick={() => void launch(game)}
+              onclick={() => launch(game)}
               onpointerenter={(event) => cardFor(game.id, event.currentTarget, event.clientX)}
               onpointerleave={() => resting.leave(game.id)}
               onfocus={(event) => {

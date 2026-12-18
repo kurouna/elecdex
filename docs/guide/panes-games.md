@@ -71,17 +71,17 @@ At most 64 libraries and 5,000 manifests are read; a manifest is read again only
 | Linux, snap | `snap run steam steam://rungameid/<appid>` |
 
 - The page names a game by its appid only; the main process looks it up in its own list and builds the address itself, so no path, command or other `steam://` address can be sent from the page.
-- A tile blinks for 0.6 seconds as it starts. A start that fails within 1.5 seconds (the command not found, an exit with an error) is said in red in the status line; a popped-up pane goes when the blink ends, and a failure known only after that is a toast.
+- A tile blinks for 0.6 seconds as it starts. Once Steam has taken it, the status line says `sent to Steam: <game>`: Steam itself may still be starting, and the game after it. Another game can be pressed while one is on its way; the same one twice starts it once. A start that fails within 1.5 seconds (the command not found, an exit with an error) is said in red in the status line; a popped-up pane goes when the blink ends, and a failure known only after that is a toast.
 - Steam decides the rest: it may ask to update the game first, or start itself.
 
 ## Diagnostics
 
-With no Steam found the pane shows them in its place; otherwise the footer's ⓘ opens them over the list (ⓘ again, or Escape, closes them). **COPY** puts the text on the clipboard, to paste into an issue:
+With no Steam found the pane shows them in its place, with **LOOK AGAIN**, which looks for Steam now (no folder is watched while none is found, so a Steam installed meanwhile is found then); the pane's shortcut puts the keyboard on it. Otherwise the footer's ⓘ opens them over the list (ⓘ again, or Escape, closes them). **COPY** puts the text on the clipboard, to paste into an issue:
 
 - elecdex's version, the system and how elecdex was installed (on Linux: the .deb, the AppImage);
-- the program a game would be started with and where it was found, and the app registered for `steam://`;
+- the program a game would be started with and where it was found, and the app registered for `steam://` (on Linux, where it may wait on `xdg-mime`, asked only over the list and when copying);
 - each place tried and what was there (`ok`, `absent`, `no libraryfolders.vdf`, `unreadable`, `duplicate of …`), each library with its count of games or why it was not read, the folders watched;
-- the form of `libraryfolders.vdf`, how many manifests were read and left out and why, and how the pictures are laid out in `librarycache`.
+- the form of `libraryfolders.vdf` (and why one was not read: too big, broken, unreadable), how many manifests were read and left out and why, and how the pictures are laid out in `librarycache`.
 
 Your home folder is shown as `~` and your user name as `<user>`; no game's name and no account id is included. Other paths (`/mnt/games/…`) appear as they are, and the pane says so.
 

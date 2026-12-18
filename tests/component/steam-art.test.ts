@@ -66,7 +66,7 @@ describe('the STEAM pictures', () => {
     expect(art).toHaveBeenCalledTimes(2)
   })
 
-  it('let a request still out go with a board: its "no picture" may be from before it', async () => {
+  it('ask again when a request out at a board says "no picture": it may be from before it', async () => {
     const answers: ((data: string | null) => void)[] = []
     art.mockImplementation(() => new Promise<string | null>((resolve) => answers.push(resolve)))
     render(ArtGrid, { props: { art: steamArt('icon'), ids: ['30'] } })
@@ -74,8 +74,10 @@ describe('the STEAM pictures', () => {
     expect(answers).toHaveLength(1)
     forgetMissing(9)
     await settle()
-    expect(answers).toHaveLength(2)
+    expect(answers).toHaveLength(1)
     answers[0]?.(null)
+    await settle()
+    expect(answers).toHaveLength(2)
     answers[1]?.(PNG)
     await settle()
     expect(screen.getAllByTestId('icon')).toHaveLength(1)

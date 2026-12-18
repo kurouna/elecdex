@@ -184,6 +184,9 @@ export function registerSteamIpc(settings: SettingsHandle): { dispose: () => voi
         const written = settings.write((now) => ({ ...now, steam: { ...now.steam, root: real } }))
         return written === null ? { problem: 'cannot save it' } : { root: show(real) }
       },
+      [CH.steam.lookAgain]: async (event): Promise<void> => {
+        if (subscribers.has(event.sender)) await service.lookAgain()
+      },
       [CH.steam.clearRoot]: (): SteamRootProblem | null =>
         settings.write((now) => ({ ...now, steam: { ...now.steam, root: '' } })) === null
           ? 'cannot save it'

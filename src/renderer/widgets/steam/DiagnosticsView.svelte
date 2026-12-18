@@ -1,6 +1,8 @@
 <script lang="ts">
 import { diagnosticsText } from '@shared/steam/diagnostics'
+import { untrack } from 'svelte'
 import { CopyFlag } from '../../lib/copied.svelte.ts'
+import { oneAtATime } from '../../lib/one-at-a-time.ts'
 
 /**
  * What the STEAM pane found and where it looked (docs/steam.md §8), for a user to paste into an
@@ -12,9 +14,14 @@ interface Props {
   /** Laid over the list, closed by its CLOSE or Escape; otherwise the pane itself. */
   over: boolean
   onclose?: () => void
+  /**
+   * As the pane (no Steam found): LOOK AGAIN asks main to look for Steam now, as Steam installed
+   * while the pane is open is in no folder watched. Resolves once main has looked.
+   */
+  onlookagain?: () => Promise<void>
 }
 
-const { over, onclose }: Props = $props()
+const { over, onclose, onlookagain }: Props = $props()
 
 let text = $state<string | null>(null)
 let failed = $state(false)
@@ -33,8 +40,9 @@ async function make(withAll: boolean): Promise<string | null> {
   return diagnosticsText(d)
 }
 
-$effect(() => {
-  make(over).then(
+/** Lays out what main says now: as it opens, and again after LOOK AGAIN. */
+function refresh(): void {
+  make(over || full).then(
     (made) => {
       if (!gone) text = made ?? 'shown while the pane is seen'
     },
@@ -42,7 +50,31 @@ $effect(() => {
       if (!gone) failed = true
     },
   )
+}
+
+$effect(() => untrack(refresh))
+
+let looking = $state(false)
+const lookAgain = oneAtATime(async () => {
+  if (onlookagain === undefined) return
+  looking = true
+  try {
+    await onlookagain()
+  } finally {
+    // Found, the pane shows the list and this is gone; not found, it says what it saw now.
+    if (!gone) {
+      looking = false
+      refresh()
+    }
+  }
 })
+
+let again = $state<HTMLButtonElement | null>(null)
+
+/** The pane's shortcut, with no filter to take the keyboard: LOOK AGAIN takes it. */
+export function focus(): void {
+  again?.focus()
+}
 
 /** COPY: the whole text, the `steam://` line asked now if it was not. */
 async function copy(): Promise<void> {
@@ -94,6 +126,14 @@ function takeFocus(node: HTMLElement): void {
     >
     {#if over}
       <button type="button" onclick={() => onclose?.()} data-testid="steam-diagnostics-close">close</button>
+    {:else if onlookagain !== undefined}
+      <button
+        type="button"
+        bind:this={again}
+        disabled={looking}
+        onclick={() => void lookAgain()}
+        data-testid="steam-look-again">{looking ? 'looking…' : 'look again'}</button
+      >
     {/if}
   </div>
 </section>

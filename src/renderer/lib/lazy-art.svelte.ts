@@ -17,9 +17,9 @@ import { SvelteMap } from 'svelte/reactivity'
  *
  * `forget` lets answers go so they are asked for again: the launcher's tests start a page
  * afresh with it, and the STEAM pane forgets "no picture" with each new board, Steam having
- * perhaps fetched one since. A request still out when its id is forgotten is dropped when it
- * answers, whatever it says: the answer belongs to before the forgetting, and the tile, observed
- * again, has asked anew.
+ * perhaps fetched one since. A request still out when its id is forgotten is not asked twice: a
+ * picture it brings is kept, as nothing since can make it wrong, but a "no picture" may be from
+ * before the forgetting, so it is not kept and the id's tiles ask again.
  */
 export interface LazyArt {
   /** The picture for an id: a data URL, or null for none or not yet known. */
@@ -35,8 +35,10 @@ const AHEAD = '0px 0px 50% 0px'
 
 export function lazyArt(fetch: (id: string) => Promise<string | null>): LazyArt {
   const art = new SvelteMap<string, string | null>()
-  /** The requests out, each by its own token: one forgotten meanwhile no longer matches. */
+  /** The requests out, each by its own token: one dropped meanwhile no longer matches. */
   const asking = new Map<string, object>()
+  /** Requests forgotten while out: their "no picture" is not taken. */
+  const doubted = new WeakSet<object>()
   /**
    * Ids whose request failed: kept out of `art`, so a tile drawn again asks again (as the launcher
    * always did), and offered to `forget` as "no picture", so a forgetting asks again too.
@@ -54,13 +56,15 @@ export function lazyArt(fetch: (id: string) => Promise<string | null>): LazyArt 
     asking.set(id, token)
     fetch(id)
       .then((data) => {
-        if (asking.get(id) === token) art.set(id, data)
+        if (asking.get(id) !== token) return
+        asking.delete(id)
+        if (data === null && doubted.has(token)) askAgain(id)
+        else art.set(id, data)
       })
       .catch(() => {
-        if (asking.get(id) === token) failed.add(id)
-      })
-      .finally(() => {
-        if (asking.get(id) === token) asking.delete(id)
+        if (asking.get(id) !== token) return
+        asking.delete(id)
+        failed.add(id)
       })
   }
 
@@ -120,19 +124,22 @@ export function lazyArt(fetch: (id: string) => Promise<string | null>): LazyArt 
   }
 
   function forget(filter: (id: string, art: string | null | undefined) => boolean): void {
+    for (const [id, token] of asking) if (filter(id, undefined)) doubted.add(token)
     const gone = new Set([
       ...[...art].filter(([id, data]) => filter(id, data)).map(([id]) => id),
-      ...[...asking.keys()].filter((id) => filter(id, undefined)),
       ...[...failed].filter((id) => filter(id, null)),
     ])
     if (gone.size === 0) return
     for (const id of gone) {
       art.delete(id)
-      asking.delete(id)
       failed.delete(id)
     }
-    // Observed again, a tile in view is reported at once and asks anew.
-    for (const [element, id] of tiles) if (gone.has(id)) observeAgain(element)
+    for (const id of gone) askAgain(id)
+  }
+
+  /** Observed again, a tile of `id` in view is reported at once and asks anew. */
+  function askAgain(id: string): void {
+    for (const [element, shown] of tiles) if (shown === id) observeAgain(element)
   }
 
   function observeAgain(element: HTMLElement): void {

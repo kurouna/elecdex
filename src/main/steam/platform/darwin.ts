@@ -20,5 +20,6 @@ export const darwinPlatform: SteamPlatform = {
   installKind: (_execPath, _env, packaged) => (packaged ? 'app' : 'development'),
   deniedHint: 'macOS: allow elecdex in Privacy & Security → Files and Folders',
   pathsIgnoreCase: true,
+  launchesByProtocol: true,
   launch: (appid) => ({ kind: 'external', url: runGameUrl(appid) }),
 }

@@ -49,6 +49,11 @@ export interface SteamPlatform {
   readonly deniedHint: string | null
   /** Whether paths are compared without case (Windows, macOS). */
   readonly pathsIgnoreCase: boolean
+  /**
+   * Whether a launch goes through the app the OS gives `steam://` (Windows, macOS): there the
+   * diagnostics always say which it is; elsewhere only when asked in full (§11.2).
+   */
+  readonly launchesByProtocol: boolean
   /** How elecdex itself was installed, for the diagnostics (§8.1; how to tell a .deb is unverified). */
   installKind(execPath: string, env: PlatformDeps['env'], packaged: boolean): string
   /** How a game starts, from its checked appid and its Steam. Pure. */

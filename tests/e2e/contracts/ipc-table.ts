@@ -111,6 +111,7 @@ export const NO_ARGUMENT = [
   'docker.watching',
   'steam.watching',
   'steam.clearRoot',
+  'steam.lookAgain',
   'github.watching',
   'aws.profiles',
   'aws.watching',

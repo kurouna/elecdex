@@ -665,6 +665,7 @@ export const CH = {
     watching: 'steam:watching',
     pickRoot: 'steam:pick-root',
     clearRoot: 'steam:clear-root',
+    lookAgain: 'steam:look-again',
   },
   fs: {
     readDir: 'fs:read-dir',

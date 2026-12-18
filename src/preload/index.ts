@@ -1141,6 +1141,7 @@ const api: ElecdexApi = {
     watching: () => ipcRenderer.invoke(CH.steam.watching) as Promise<string[]>,
     pickRoot: () => ipcRenderer.invoke(CH.steam.pickRoot) as Promise<SteamPickResult>,
     clearRoot: () => ipcRenderer.invoke(CH.steam.clearRoot) as Promise<SteamRootProblem | null>,
+    lookAgain: () => ipcRenderer.invoke(CH.steam.lookAgain) as Promise<void>,
   },
   themes: {
     list: () => ipcRenderer.invoke(CH.themes.list) as Promise<ThemeCatalog>,

@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MAX_ART_CACHE } from '../../src/main/steam/art-cache.js'
 import { MAX_LIBRARIES } from '../../src/main/steam/library.js'
 import { linuxPlatform } from '../../src/main/steam/platform/linux.js'
@@ -475,5 +475,46 @@ describe('SteamService', () => {
       format: 'new',
       skipped: ['broken'],
     })
+  })
+
+  it('finds Steam installed while the not-found pane is open when asked to look again', async () => {
+    const h = harness([at('steam')], { registry: true })
+    h.service.setSubscribed(true)
+    await h.settle()
+    expect(h.boards.at(-1)?.state).toBe('missing')
+    steamRoot(h.fs, at('steam'), [acf(10, 'Hollow Lantern')])
+    await h.service.lookAgain()
+    expect(h.boards.at(-1)?.state).toBe('ok')
+    expect(h.boards.at(-1)?.games.map((g) => g.name)).toEqual(['Hollow Lantern'])
+    // Nothing was found, so the registry is asked again with the rest.
+    expect(h.registryReads()).toBe(2)
+  })
+
+  it('reads a library two roots name only once', async () => {
+    const h = harness([at('a'), at('b')])
+    steamRoot(h.fs, at('a'), [], [at('lib')])
+    steamRoot(h.fs, at('b'), [], [at('lib')])
+    steamRoot(h.fs, at('lib'), [acf(10, 'Hollow Lantern')])
+    const readdir = vi.spyOn(h.fs, 'readdir')
+    h.service.setSubscribed(true)
+    await h.settle()
+    const lib = path.join(at('lib'), 'steamapps')
+    expect(readdir.mock.calls.filter(([dir]) => dir === lib)).toHaveLength(1)
+    expect((await h.service.diagnostics()).libraries).toHaveLength(3)
+  })
+
+  it('looks once, with nothing scanning, for an id not in the catalog before starting it', async () => {
+    const h = harness()
+    steamRoot(h.fs, at('steam'), [acf(10, 'Hollow Lantern')])
+    h.service.setSubscribed(true)
+    await h.settle()
+    // Installed with no change seen yet: the watch has not fired.
+    h.fs.file(path.join(at('steam'), 'steamapps', 'appmanifest_11.acf'), acf(11, 'Orbit Drift'))
+    const readdir = vi.spyOn(h.fs, 'readdir')
+    const steamapps = path.join(at('steam'), 'steamapps')
+    expect(await h.service.planFor(11)).toEqual(linuxPlatform.launch(11, 'native'))
+    expect(readdir.mock.calls.filter(([dir]) => dir === steamapps)).toHaveLength(1)
+    expect(await h.service.planFor(11)).not.toBeNull()
+    expect(readdir.mock.calls.filter(([dir]) => dir === steamapps)).toHaveLength(1)
   })
 })

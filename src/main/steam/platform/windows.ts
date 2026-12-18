@@ -38,5 +38,6 @@ export const windowsPlatform: SteamPlatform = {
   installKind: (_execPath, _env, packaged) => (packaged ? 'installer' : 'development'),
   deniedHint: null,
   pathsIgnoreCase: true,
+  launchesByProtocol: true,
   launch: (appid) => ({ kind: 'external', url: runGameUrl(appid) }),
 }

@@ -27,7 +27,7 @@ let forgottenAt = -1
 export function forgetMissing(rev: number): void {
   if (rev === forgottenAt) return
   forgottenAt = rev
-  // A request still out (undefined) is let go too: its answer may be a "no picture" from before
-  // the board, which main no longer holds either.
+  // A request still out (undefined) is doubted: a picture it brings is kept, a "no picture" asked
+  // again, as it may be from before the board (lib/lazy-art.svelte.ts).
   for (const cache of caches.values()) cache.forget((_id, art) => art === null || art === undefined)
 }

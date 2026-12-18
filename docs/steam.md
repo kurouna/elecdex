@@ -688,7 +688,7 @@ art   layout: per-appid folders (2 in hash subfolders) · 32 icons · 6 none
 
 | 状態 | 表示 |
 |---|---|
-| Steam が見つからない | ペイン全体が診断（「steam not found」と候補の一覧）と **COPY** |
+| Steam が見つからない | ペイン全体が診断（「steam not found」と候補の一覧）と **COPY**、**LOOK AGAIN**（今すぐ探し直す。見つからない間は監視するフォルダーが無いため。ショートカットはここにフォーカス） |
 | 見つかった | 状態行の右に小さく `2 libraries · 5 hidden ⓘ`。押すと診断がペインの中に開く（もう一度押すか Escape で閉じる）。**COPY** はその中 |
 
 COPY は `navigator.clipboard.writeText`（PaneFault の COPY DETAILS と同じ経路。クリップボードの許可は
@@ -837,7 +837,7 @@ registerBuiltin({
   - 終わり方を待つため `exit` を聞くが、子には `unref()` を呼び、elecdex の終了を妨げない（1.5 秒の
     タイマーも `unref`）
 - Steam が動いていれば、`steam` コマンドは URL を動いている Steam に渡して終わる。動いていなければ Steam が
-  起動してからゲームが始まる（数十秒かかることがある。状態行は `starting …` のまま、Steam 側の画面に任せる）
+  起動してからゲームが始まる（数十秒かかることがある。1.5 秒の時点で失敗が無ければ状態行は `sent to Steam: <名前>`、その先は Steam 側の画面に任せる。待つ間も別のゲームは押せ、同じゲームの二度押しだけ捨てる）
 - **Steam が動いていないとき、Linux では Steam は elecdex の子として始まり**、elecdex の環境を受け継ぐ。
   初版では環境を手直ししない: ランチャーも Steam（その `.desktop`）を elecdex の環境のまま起動しており、
   STEAM だけ変えると食い違う。AppImage が何を足すか（`APPDIR`、`LD_LIBRARY_PATH` など）も未確認。§12 の 3 で

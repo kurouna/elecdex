@@ -44,7 +44,7 @@ test('lists the games, sorts and filters them, and starts the first with Enter',
     await page.getByTestId('steam-filter').fill('kit')
     await expect(tiles(page)).toHaveCount(1)
     await page.getByTestId('steam-filter').press('Enter')
-    await expect(page.getByTestId('steam-status')).toContainText('started Paper Kites')
+    await expect(page.getByTestId('steam-status')).toContainText('sent to Steam: Paper Kites')
     // Started through Steam's own command, the appid the only thing taken from the page.
     expect(await launches(app)).toEqual([
       {
@@ -192,6 +192,26 @@ test('the shortcut pops it up; a game started closes it, and one Escape puts it 
     await expect(popup).toHaveCount(0)
     // Gone, it holds nothing.
     await expect.poll(() => watching(page, 'steam')).toEqual([])
+  } finally {
+    await close()
+  }
+})
+
+test('with no Steam, the shortcut gives the keyboard to LOOK AGAIN, which finds Steam installed since', async () => {
+  const { app, page, close } = await launch(undefined, { layout: single('shell', { id: 't' }) })
+  try {
+    await page.keyboard.press('Control+Shift+KeyJ')
+    const popup = page.getByTestId('popup-pane')
+    await expect(popup).toHaveAttribute('data-widget', 'steam')
+    await expect(popup.getByTestId('steam-diagnostics-text')).toContainText('steam not found')
+    // Never the shell behind: what is typed next stays in the popup.
+    await expect(popup.getByTestId('steam-look-again')).toBeFocused()
+
+    // Installed while the pane is open: no folder is watched, so it is found when asked.
+    const steam = fakeSteam(GAMES)
+    await steamStub(app, { root: steam.root })
+    await page.keyboard.press('Enter')
+    await expect(popup.getByTestId('steam-game')).toHaveCount(3)
   } finally {
     await close()
   }

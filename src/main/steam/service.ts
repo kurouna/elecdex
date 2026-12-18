@@ -134,6 +134,15 @@ export class SteamService {
     this.#watches.sync()
   }
 
+  /**
+   * Looks for Steam and reads everything again, now (the not-found pane's LOOK AGAIN): the
+   * registry too, when nothing was found. Resolves once the reading is done.
+   */
+  async lookAgain(): Promise<void> {
+    if (this.#located.installs.length === 0) this.#registry.clear()
+    await this.#queue.request({ kind: 'full' })
+  }
+
   /** The board for a page just subscribed: the one held, under a new number (§5.4). */
   boardForNewPage(): SteamBoard {
     return this.#numbered()
@@ -202,7 +211,7 @@ export class SteamService {
     return {
       ...this.#deps.about,
       runs: await runsOf(this.#deps.platform, this.#located.installs, this.#deps.programs, show),
-      ...(full || this.#deps.platform.launch(1, 'native').kind === 'external'
+      ...(full || this.#deps.platform.launchesByProtocol
         ? { protocol: this.#deps.protocolApp('steam://') || null }
         : {}),
       setting: this.#root === '' ? null : show(this.#root),
@@ -366,11 +375,12 @@ export class SteamService {
       stamps.push(...(await this.#stampsOf(install)))
       for (const folder of named.paths) {
         if (read.length >= MAX_LIBRARIES) break
-        const library = await this.#reader.read(folder, install)
-        const key = this.#deps.platform.pathsIgnoreCase ? library.path.toLowerCase() : library.path
+        // Told apart by real path before reading, so a library both roots name is listed once.
+        const real = await this.#deps.fs.realpath(folder).catch(() => folder)
+        const key = this.#deps.platform.pathsIgnoreCase ? real.toLowerCase() : real
         if (seen.has(key)) continue
         seen.add(key)
-        read.push(library)
+        read.push(await this.#reader.read(folder, install))
       }
     }
     return { libraries: read, located, formats, stamps }
