@@ -31,7 +31,8 @@
       "!docs/elec16-ai-code-mock",
       "!docs/sky-mock",
       "!docs/battery-mock",
-      "!docs/diskmap-mock"
+      "!docs/diskmap-mock",
+      "!docs/steam-mock"
     ]
   },
   "formatter": {

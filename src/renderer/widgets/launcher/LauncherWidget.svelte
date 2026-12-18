@@ -5,11 +5,14 @@ import { composing } from '../../lib/ime.ts'
 import { oneAtATime } from '../../lib/one-at-a-time.ts'
 import { keepTyped, recallTyped } from '../../lib/pane-memory.ts'
 import { onSummoned } from '../../lib/summoned.svelte.ts'
+import { tileBlink } from '../../lib/tile-blink.svelte.ts'
 import { appearance } from '../../stores/appearance.svelte.ts'
 import { paneMeta } from '../../stores/pane-meta.svelte.ts'
 import { sfx } from '../../stores/sound.svelte.ts'
+import AppGrid from '../common/AppGrid.svelte'
+import AppTile from '../common/AppTile.svelte'
 import type { WidgetProps } from '../registry.ts'
-import { launcherIcon, requestLauncherIcon } from './icons.svelte.ts'
+import { launcherIcons } from './icons.svelte.ts'
 
 /**
  * An application launcher: the platform's own list (Start Menu on Windows,
@@ -33,7 +36,6 @@ let filter = $state(untrack(() => recallTyped(paneId, 'filter')))
 // Kept through a move, which remounts the pane (lib/pane-memory.ts).
 $effect(() => keepTyped(paneId, 'filter', filter))
 let status = $state<{ text: string; error: boolean } | null>(null)
-let grid = $state<HTMLUListElement | null>(null)
 let filterInput = $state<HTMLInputElement | null>(null)
 
 // The shortcut (layout/summon.ts): take focus, with the old query selected so
@@ -84,62 +86,16 @@ $effect(() => {
   })
 })
 
-// Icons for tiles that come into view, or are about to as the list scrolls.
-$effect(() => {
-  const root = grid
-  void visible
-  if (root === null) return
-  const observer = new IntersectionObserver(
-    (seen) => {
-      for (const item of seen) {
-        if (!item.isIntersecting) continue
-        const id = (item.target as HTMLElement).dataset.id
-        if (id) requestLauncherIcon(id)
-        observer.unobserve(item.target)
-      }
-    },
-    { root, rootMargin: '0px 0px 50% 0px' },
-  )
-  for (const tile of root.querySelectorAll('[data-id]')) observer.observe(tile)
-  return () => observer.disconnect()
-})
-
 /**
- * How long a started tile blinks. The list is re-ordered by use only after it
- * ends: re-ordering at once slid another app under the blink, so the effect
- * looked as if it belonged to the wrong tile.
+ * The launch blink (lib/tile-blink.svelte.ts). The list is re-ordered by use only after it
+ * ends: re-ordering at once slid another app under the blink.
  */
-const BLINK_MS = 600
-let blinking = $state<string | null>(null)
-let blinkTimer: ReturnType<typeof setTimeout> | undefined
-/** Ends the blink in progress; waiters for it (a re-order) run at once. */
-let endBlink: (() => void) | null = null
-/** Unmounted: a blink ended by that is not a launch seen through, and says nothing is done. */
-let gone = false
-
-$effect(() => () => {
-  gone = true
-  endBlink?.()
-})
-
-function blink(id: string): Promise<void> {
-  endBlink?.()
-  blinking = id
-  return new Promise<void>((resolve) => {
-    const end = () => {
-      clearTimeout(blinkTimer)
-      if (endBlink === end) endBlink = null
-      blinking = null
-      resolve()
-    }
-    endBlink = end
-    blinkTimer = setTimeout(end, BLINK_MS)
-  })
-}
+const blinker = tileBlink()
+$effect(() => () => blinker.dispose())
 
 const launch = oneAtATime(async (entry: LauncherEntry | undefined): Promise<void> => {
   if (!entry) return
-  const blinkDone = blink(entry.id)
+  const blinkDone = blinker.blink(entry.id)
   sfx.play('granted')
   status = { text: `starting ${entry.name}…`, error: false }
   const result = await window.elecdex.launcher.launch(entry.id)
@@ -151,7 +107,7 @@ const launch = oneAtATime(async (entry: LauncherEntry | undefined): Promise<void
   if (result.ok)
     void blinkDone.then(() => {
       launched += 1
-      if (!gone) ondone?.()
+      if (!blinker.gone) ondone?.()
     })
   else sfx.play('alarm')
   setTimeout(() => {
@@ -175,12 +131,6 @@ function tooltip(entry: LauncherEntry): string {
   if (entry.launches > 0) parts.push(`started ${entry.launches}×`)
   return parts.join(' — ')
 }
-
-const initial = (name: string) =>
-  name
-    .replace(/[^\p{L}\p{N}]/gu, '')
-    .slice(0, 2)
-    .toUpperCase()
 </script>
 
 <div class="launcher" data-testid="launcher">
@@ -212,37 +162,27 @@ const initial = (name: string) =>
       {entries.length === 0 ? 'no applications found' : `nothing matches “${filter}”`}
     </p>
   {:else}
-    <ul class="grid" bind:this={grid}>
+    <AppGrid>
       {#each visible as entry, i (entry.id)}
-        {@const icon = launcherIcon(entry.id)}
         <li>
-          <button data-press="off"
-            type="button"
-            class="tile"
-            class:pinned={entry.source === 'user'}
-            class:first={i === 0 && filter !== ''}
-            class:blinking={blinking === entry.id}
+          <AppTile
+            name={entry.name}
+            icon={launcherIcons.get(entry.id)}
+            first={i === 0 && filter !== ''}
+            blinking={blinker.blinking === entry.id}
+            pinned={entry.source === 'user'}
             title={tooltip(entry)}
             onclick={() => void launch(entry)}
+            attach={launcherIcons.tile(entry.id)}
+            iconTestid="launcher-icon"
             data-id={entry.id}
             data-testid="launcher-entry"
             data-source={entry.source}
             data-launches={entry.launches}
-          >
-            <span class="icon">
-              {#if icon}
-                <span class="glyph" style:--icon={`url("${icon}")`} data-testid="launcher-icon">
-                  <img src={icon} alt="" />
-                </span>
-              {:else}
-                <span class="monogram">{initial(entry.name)}</span>
-              {/if}
-            </span>
-            <span class="name">{entry.name}</span>
-          </button>
+          />
         </li>
       {/each}
-    </ul>
+    </AppGrid>
   {/if}
 
   <p class="status" class:error={status?.error} data-testid="launcher-status">{status?.text ?? ''}</p>
@@ -294,160 +234,6 @@ const initial = (name: string) =>
 .edit:hover {
   color: var(--accent);
   border-color: var(--accent);
-}
-
-.grid {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(5.2rem, 1fr));
-  grid-auto-rows: 4.8rem;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  overflow-y: auto;
-  align-content: start;
-  scrollbar-width: thin;
-  scrollbar-color: var(--accent-dim) transparent;
-}
-
-.tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  width: 100%;
-  height: 100%;
-  padding: var(--space-1);
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.tile:hover,
-.tile:focus-visible,
-.tile.first {
-  border-color: var(--panel-border);
-  background: var(--accent-faint);
-  outline: none;
-}
-
-/* The filesystem pane's click feedback: a quick blink of the accent, held
-   for the length of the launch so the eye can follow it. */
-.tile:active,
-.tile.blinking {
-  animation: tile-blink 100ms linear infinite;
-}
-
-@keyframes tile-blink {
-  50% {
-    background: var(--accent);
-    color: var(--text-inverse);
-  }
-}
-
-/* The tinted icon would vanish into the accent; it blinks to the inverse colour with the tile. */
-.tile:active .glyph,
-.tile.blinking .glyph {
-  animation: glyph-blink 100ms linear infinite;
-}
-
-@keyframes glyph-blink {
-  50% {
-    background: var(--text-inverse);
-  }
-}
-
-.tile.pinned .monogram {
-  border-color: var(--accent);
-  color: var(--accent-strong);
-}
-
-.icon {
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-}
-
-/* Tinted: the icon's silhouette cut from the accent, shaded by the icon itself. */
-.glyph {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: var(--accent);
-  mask: var(--icon) center / contain no-repeat;
-  isolation: isolate;
-}
-
-.glyph img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  /* Lifted so dark outlines become a dim accent rather than vanishing into black. */
-  filter: grayscale(1) brightness(1.45) contrast(1.15);
-  mix-blend-mode: multiply;
-}
-
-/* Over a near-black accent a multiplied icon is a black shape: screened, it keeps its
-   shading in greys, black taking the ink (`iconLook`, shared/theme.ts). Before the
-   hover rules, which have the same weight and must win. */
-:global(:root[data-icons="ink"]) .glyph img {
-  filter: grayscale(1);
-  mix-blend-mode: screen;
-}
-
-.tile:hover .glyph,
-.tile:focus-visible .glyph {
-  background: transparent;
-}
-
-.tile:hover .glyph img,
-.tile:focus-visible .glyph img {
-  filter: none;
-  mix-blend-mode: normal;
-}
-
-/* A theme for everyday work shows icons in their own colours, as the Start Menu does. */
-:global(:root[data-icons="color"]) .glyph {
-  background: transparent;
-  mask: none;
-  animation: none;
-}
-
-:global(:root[data-icons="color"]) .glyph img {
-  filter: none;
-  mix-blend-mode: normal;
-}
-
-.monogram {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  border: 1px solid var(--panel-border);
-  font-family: var(--font-display);
-  font-size: var(--step--1);
-  color: var(--text-muted);
-}
-
-.name {
-  max-width: 100%;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-  text-align: center;
-  font-family: var(--font-ui);
-  font-size: var(--step--1);
-  line-height: 1.15;
-  word-break: break-word;
 }
 
 .empty {

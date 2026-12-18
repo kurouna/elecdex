@@ -52,6 +52,10 @@ const LEFT_OUT: Record<string, { count: number; why: string }> = {
   'widgets/common/NewPill.svelte': { count: 1, why: 'rise' },
   'widgets/common/SettingsButton.svelte': { count: 1, why: 'chrome: the settings icon' },
   'widgets/connections/CountryBus.svelte': { count: 1, why: 'none: a tag shown for its card' },
+  'widgets/common/AppTile.svelte': {
+    count: 1,
+    why: 'own: the launcher’s and the STEAM pane’s tile and its glyph blink',
+  },
   'widgets/docker/ContainerRow.svelte': { count: 2, why: 'link: the name copied, a port' },
   'widgets/elec/ElecWidget.svelte': {
     count: 3,
@@ -67,7 +71,6 @@ const LEFT_OUT: Record<string, { count: number; why: string }> = {
   'widgets/elec16/PlayDevice.svelte': { count: 2, why: 'own: the pads sink' },
   'widgets/elec16/SciDevice.svelte': { count: 2, why: 'own: the keys sink' },
   'widgets/filesystem/FilesystemWidget.svelte': { count: 5, why: 'own: the tiles blink' },
-  'widgets/launcher/LauncherWidget.svelte': { count: 1, why: 'own: the tile and its glyph blink' },
   'widgets/logwatch/LogStream.svelte': { count: 1, why: 'link: +N in a line' },
   'widgets/logwatch/LogWatchWidget.svelte': { count: 1, why: 'link: the file' },
   'widgets/markets/MarketsWidget.svelte': { count: 1, why: 'graphic: a bar of the chart' },
@@ -90,8 +93,9 @@ const LEFT_OUT: Record<string, { count: number; why: string }> = {
 
 /** The only panes that press their own way, for the buttons left out as `own` above. */
 const OWN_PRESS = new Set([
+  'widgets/common/AppIcon.svelte',
+  'widgets/common/AppTile.svelte',
   'widgets/filesystem/FilesystemWidget.svelte',
-  'widgets/launcher/LauncherWidget.svelte',
 ])
 
 /** A component's style, its comments taken out. */
