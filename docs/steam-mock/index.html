@@ -263,29 +263,31 @@ function visible() {
 }
 
 const DIAG_FOUND = `elecdex 0.1.14-beta.1 · linux · deb package · steam pane
-runs      steam → /usr/games/steam (from PATH)
+runs      steam → /usr/games/steam (fixed path; not on PATH)
+steam://  → Steam
 candidates
   settings                  (none)
-  ~/.steam/steam            → ~/.local/share/Steam  deb  ok
-  ~/.local/share/Steam      deb      duplicate of ~/.steam/steam
+  ~/.steam/steam            → ~/.local/share/Steam  native  ok
+  ~/.local/share/Steam      native      duplicate of ~/.steam/steam
   ~/.var/app/com.valvesoftware.Steam/.local/share/Steam   flatpak  absent
   ~/snap/steam/common/.local/share/Steam                  snap     absent
 libraries
-  ~/.local/share/Steam      deb   8 games
-  /mnt/games/SteamLibrary   deb   8 games
+  ~/.local/share/Steam      native   8 games
+  /mnt/games/SteamLibrary   native   8 games
 watching  ~/.local/share/Steam/steamapps · /mnt/games/SteamLibrary/steamapps
 vdf    libraryfolders: new format · manifests: 21 read, 12 with LastPlayed
 games  16 shown · hidden: 4 tools, 1 not fully installed, 0 broken, 0 too big, 0 duplicate
 art    layout: per-appid folders (3 in hash subfolders) · 15 icons · 1 none`
 const DIAG_MISSING = `elecdex 0.1.14-beta.1 · linux · deb package · steam pane
-runs      steam → (not on PATH)
+runs      steam → (not on PATH, not in /usr/games or /usr/bin)
+steam://  → (none)
 candidates
   settings                  (none)
   ~/.steam/steam            absent
-  ~/.local/share/Steam      deb      absent
+  ~/.local/share/Steam      native      absent
   ~/.var/app/com.valvesoftware.Steam/.local/share/Steam   flatpak  no libraryfolders.vdf
   ~/snap/steam/common/.local/share/Steam                  snap     absent
-steam not found: add its folder under steam.roots in settings.json`
+steam not found: choose its folder in settings → steam (steam.root)`
 
 function diagHtml(text, over) {
   const body = text.replace(/&/g, '&amp;').replace(/</g, '&lt;')

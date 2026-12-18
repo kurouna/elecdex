@@ -1,6 +1,6 @@
 # STEAM ペイン 設計
 
-> 設計案 第 5 版（2026-12-19）。まだ実装していない。利用者の設計メモを取り込み、Fable 5.2 と Opus 5.5 の
+> 設計案 第 6 版（2026-12-19）。まだ実装していない。利用者の設計メモを取り込み、Fable 5.2 と Opus 5.5 の
 > レビューを反映した（§18）。利用者の決定は §0 と §14。未決は無い。
 > 見た目のたたき台はモック [steam-mock/index.html](steam-mock/index.html)（ブラウザで開くだけで動く。
 > ゲームはすべて架空で、画像もモックの中で描いている。ほかのモックと同じく表示用のフォントだけ Google Fonts から読む）。
@@ -40,7 +40,7 @@ Steam Library」（zelon88）への答え。依頼者は Lubuntu 24（5 画面�
 - インストール済みの Steam ゲームが、ランチャーと同じ見た目のタイルで並ぶ（名前、画像、サイズ、最後に遊んだ日）
 - 名前で絞り込み、Enter かクリックで起動する（Steam 経由。Steam が起動していなければ Steam が立ち上がる）
 - 最近遊んだ順と名前順で並べ替えられる
-- Windows・Linux（deb・Flatpak・snap）・macOS で動く
+- Windows・Linux（配布パッケージ・Flatpak・snap）・macOS で動く
 - 見つからないとき、なぜ見つからないかが分かり、そのまま issue に貼れる
 
 **非目的（初版）**
@@ -82,7 +82,7 @@ src/main/steam/
   platform/
     types.ts     SteamPlatform インターフェース、Variant、Candidate、LaunchPlan、PlatformDeps
     windows.ts   候補（設定 → レジストリ 2 か所 → 既定のフォルダー）、起動の組み立て
-    linux.ts     候補（設定 → ~/.steam/steam → deb → Flatpak → snap）、版の判定、起動の組み立て
+    linux.ts     候補（設定 → ~/.steam/steam → ~/.local/share/Steam → Flatpak → snap）、版の判定、起動の組み立て
     darwin.ts    候補（設定 → ~/Library/Application Support/Steam）、起動の組み立て
     index.ts     process.platform で 3 つから 1 つを選ぶ。ここだけが platform を見る
   vdf.ts         KeyValues テキストのパーサー（純粋）
@@ -90,7 +90,12 @@ src/main/steam/
   art.ts         librarycache の画像の探索（fs を引数で受ける）と、選ぶ順番（純粋）
   locate.ts      候補を当たって Install（根と版）の一覧と診断を作る（fs を引数で受ける）
   service.ts     上を組み合わせる。カタログ、画像のメモリキャッシュ、監視（既存の DirWatches）、ボードの配信
-  launch.ts      LaunchPlan の実行（spawn の成否の判定）。spawn と openExternal は引数で受ける
+  launch.ts      LaunchPlan の実行（PATH → 固定のパス、spawn の成否の判定、steam:// を受けるアプリの確認）。
+                 spawn・openExternal・getApplicationNameForProtocol は引数で受ける
+  scan-queue.ts  走査の直列化（同時に 1 つ、走査中の要求は終わってから 1 回、世代の番号で古い結果を捨てる。純粋。
+                 service.ts が使う）
+  programs.ts    resolveProgram(name, fallbacks, { env, stat }): PATH → 固定の絶対パスの順で実体を探す（純粋。
+                 launch.ts と診断の runs の行が同じものを使う）
   stub.ts        テスト: ELECDEX_STEAM_STUB の偽の根で動く PlatformDeps と、起動を記録するだけの実行
 src/main/ipc/steam.ts       registerTable の表と PageSubscribers。Electron（shell.openExternal、child_process）を渡すのはここ
 src/shared/steam/
@@ -102,7 +107,8 @@ src/renderer/widgets/steam/
   SteamWidget.svelte  ペイン
   art.ts              lazyArt にゲームの画像の取り方を渡すだけ
   GameCard.svelte     詳細カード（HoverCard を使う。hover-card.test.ts の一覧に載せる）
-  DiagnosticsView.svelte  診断の表示（Escape で閉じる。data-owns-escape を持つ）
+  DiagnosticsView.svelte  診断の表示（Escape で閉じる。data-owns-escape を持つ）。ペインの中で格子と入れ替わる
+                          ただの表示で、ダイアログではない（`transition:crtPower` を使わない。dialogs の契約は該当なし）
   SteamSettings.svelte    設定ダイアログの STEAM の節（インストール先の CHOOSE…・CLEAR、画像の種類。§4.4）
 src/renderer/widgets/common/
   AppIcon.svelte      ランチャーから切り出すアイコンの描き方（§7）
@@ -118,7 +124,8 @@ Electron にも fs にも依存せず、file ペインの内部でもないの�
 ### 3.2 OS ごとの切り出し
 
 ```ts
-type Variant = 'windows' | 'mac' | 'deb' | 'flatpak' | 'snap' | 'manual'
+// native: Linux の配布パッケージの Steam（Valve の .deb、Arch・Fedora などのパッケージ）。どれも ~/.local/share/Steam を使う
+type Variant = 'windows' | 'mac' | 'native' | 'flatpak' | 'snap' | 'manual'
 
 interface Candidate {
   root: string          // その OS の表記のままのパス
@@ -128,7 +135,7 @@ interface Candidate {
 
 type LaunchPlan =
   | { kind: 'external'; url: string }          // shell.openExternal に渡す
-  | { kind: 'spawn'; argv: [string, ...string[]] } // シェルを挟まず起動
+  | { kind: 'spawn'; argv: [string, ...string[]]; fallbacks: readonly string[] } // シェルを挟まず起動。argv[0] が PATH に無ければ fallbacks の絶対パス
 
 interface PlatformDeps {
   home: string
@@ -141,7 +148,7 @@ interface SteamPlatform {
   /** 探す順の候補。存在の確認は locate.ts（共通）がする */
   candidates(deps: PlatformDeps): Promise<Candidate[]>
   /** 実体のパスから版を決める（Linux: Flatpak・snap の下か）。ほかの OS は固定。
-   *  'manual' は候補の出どころにだけ現れ、ここで必ず windows・mac・deb・flatpak・snap のどれかになる
+   *  'manual' は候補の出どころにだけ現れ、ここで必ず windows・mac・native・flatpak・snap のどれかになる
    *  （SteamGame.variant に 'manual' は出ない） */
   variantOf(realRoot: string, from: Variant): Exclude<Variant, 'manual'>
   /** appid（検証済みの数）と版から起動のしかたを決める。純粋（fs も根も見ない） */
@@ -168,8 +175,9 @@ interface SteamPlatform {
 | B. PowerShell の `Get-ItemProperty` | 1 回で 2 か所読める | PowerShell の起動は重い（decisions.md で 0.6 s 級）。スクリプトは環境変数で渡す決まり |
 | C. ネイティブのアドオン | プロセスなし | 依存が増え、ビルドが OS ごとに要る |
 | D. レジストリを読まない | 最も単純 | `D:\Steam` などに入れた人が設定を書くまで見つからない |
+| E. `reg.exe export` で一時ファイルへ | 出力が UTF-16LE に決まるので、コードページ（`OEMCP`）も `TextDecoder` の未確認点も無くなる | 一時ファイルを書いて消す処理が増える（失敗したときの後始末も）。キーの下をまるごと書き出す |
 
-案は A。`%SystemRoot%\System32\reg.exe` を絶対パスで、`query "HKCU\Software\Valve\Steam" /v SteamPath` と
+案は A（E との違いは文字コードの扱いだけ。`test:packaged` で `TextDecoder` が `shift_jis` を持たないと分かったら E に替える）。`%SystemRoot%\System32\reg.exe` を絶対パスで、`query "HKCU\Software\Valve\Steam" /v SteamPath` と
 `query "HKLM\SOFTWARE\WOW6432Node\Valve\Steam" /v InstallPath` の 2 回（並行）。
 
 - **いつ読むか**: 結果（「無い」も含む）は elecdex の起動中覚える。読み直すのは、候補がすべて外れた走査の
@@ -198,6 +206,7 @@ interface SteamPlatform {
 | `src/shared/channels.ts` | `CH.steam` の 9 つ（§11.3） |
 | `src/renderer/SettingsDialog.svelte` | general の節、ランチャーの `<h3>launcher</h3>` の下に `<SteamSettings />` を 1 行（中身は `widgets/steam/SteamSettings.svelte`。1,500 行を超えるダイアログに STEAM の作りを書き込まない） |
 | `src/shared/api.ts`、`src/preload/index.ts` | `window.elecdex.steam` の型と実装。購読は既存の `keyedSubscriptions` で数える（§5.4） |
+| `src/main/ipc/settings.ts` | `SettingsHandle` に main 専用の書き込み `write(change)` を足す。今は `current`・`onChange`・`file` だけで、書けるのはページの `settings.patch` の経路（`store.writeHeld` → `settings.changed` を配る → `notify`）だけ。型は `write(next: (current: Settings) => Settings)` で、返った値を `SettingsSchema` で検証してから、その経路をそのまま使い、`applySettingsPatch` を通さない（`steam.root` を書けるのは main だけにするため）。`notify()` は STEAM 自身の `onChange` も呼ぶが、それは意図どおりで、§5.4 の `steam.root` の比較が作り直しを決める。`steam.pickRoot`・`steam.clearRoot` が使う |
 | `src/shared/settings.ts` | `steam` 節（`root`・`look`）。`applySettingsPatch` には `look` だけを足し、`root` は足さない（§4.4） |
 | `src/shared/keybindings.ts`、`src/renderer/layout/summon.ts` | `steam.focus` 1 行ずつ |
 | `src/main/fs/dir-watches.ts` | まとめる時間（今は定数 200 ms）をコンストラクターの選択肢にする。既定は 200 ms のままで、file ペインは変わらない |
@@ -225,7 +234,8 @@ interface SteamPlatform {
 | `tests/unit/updates.test.ts` | `0.1.14` と `0.1.14-beta.1` |
 | `scripts/gen-screenshots.mjs` | `shootPane` に STEAM（架空のスタンドイン） |
 
-**文書**: CLAUDE.md の表と「Layout of the code」に `steam/`（§16 のほかの文書と同じコミット）。
+**文書**: CLAUDE.md の表と「Layout of the code」に `steam/`、`.claude/rules/tests.md` の `STUB_ENV` の一覧に
+`ELECDEX_STEAM_STUB`（既定は Steam なし）、`.claude/rules/publishing.md` にベータの例外（§13.4）。§16 のほかの文書と同じコミット。
 
 ランチャーのカタログ・IPC・使用回数は使わない。Steam のゲームはランチャーの一覧に混ぜず、ランチャーも
 Steam を知らない（Steam が作る `.desktop` やスタートメニューのショートカットは、今までどおりランチャーにも出る）。
@@ -237,28 +247,31 @@ Steam を知らない（Steam が作る `.desktop` やスタートメニュー�
 | OS | 候補（この順） |
 |---|---|
 | Windows | 設定の `steam.root`（空でなければ） → レジストリ `HKCU\Software\Valve\Steam` の `SteamPath` → `HKLM\SOFTWARE\WOW6432Node\Valve\Steam` の `InstallPath` → `%ProgramFiles(x86)%\Steam`（無ければ `C:\Program Files (x86)\Steam`） |
-| Linux | 設定の `steam.root`（空でなければ） → `~/.steam/steam` → `~/.steam/root` → `$XDG_DATA_HOME/Steam`（既定 `~/.local/share/Steam`、deb）→ `~/.var/app/com.valvesoftware.Steam/.local/share/Steam`（Flatpak）→ `~/.var/app/com.valvesoftware.Steam/data/Steam`（古い Flatpak。未確認）→ `~/snap/steam/common/.local/share/Steam`（snap） |
+| Linux | 設定の `steam.root`（空でなければ） → `~/.steam/steam` → `~/.steam/root` → `$XDG_DATA_HOME/Steam`（既定 `~/.local/share/Steam`、native）→ `~/.var/app/com.valvesoftware.Steam/.local/share/Steam`（Flatpak）→ `~/.var/app/com.valvesoftware.Steam/data/Steam`（古い Flatpak。未確認）→ `~/snap/steam/common/.local/share/Steam`（snap） |
 | macOS | 設定の `steam.root`（空でなければ） → `~/Library/Application Support/Steam` |
 
 ### 4.2 採用と統合
 
 - **最初の 1 つで止めない。** 全候補を当たり、`steamapps/libraryfolders.vdf` か `config/libraryfolders.vdf`
-  がある根をすべて採る（アンインストールの残骸、deb と Flatpak の併存がありうる）。
-- **実体で重複を除く。** `realpath` した根が同じものは 1 つにする。`~/.steam/steam` は普通 deb の根への
+  がある根をすべて採る（アンインストールの残骸、配布パッケージと Flatpak の併存がありうる）。
+- **実体で重複を除く。** `realpath` した根が同じものは 1 つにする。`~/.steam/steam` は普通 native の根への
   シンボリックリンクなので、版は**実体のパス**で決める（`variantOf`: `~/.var/app/com.valvesoftware.Steam/` の
-  下なら flatpak、`~/snap/steam/` の下なら snap、ほかは deb）。Windows は大文字小文字を区別せずに比べる。
+  下なら flatpak、`~/snap/steam/` の下なら snap、ほかは native）。Windows は大文字小文字を区別せずに比べる。
 - **表記ゆれを吸収する。**
   - レジストリの `SteamPath` は `c:/program files (x86)/steam` のようにスラッシュと小文字で入っていることがある
     → `path.win32.normalize` してから `fs.realpath.native`（実際の大文字小文字に戻る。割り当てたネットワーク
     ドライブは UNC になりうるので、比べるのは realpath どうし）
   - vdf の中の Windows のパスは `\\` でエスケープされている → パーサーが戻す
   - 古い Linux の環境では `SteamApps` と大文字で書かれていることがある → `steamapps` が無ければ `SteamApps` を見る
+- **`libraryfolders.vdf` が `steamapps/` と `config/` の両方にあるときは両方を読み、ライブラリの和集合を取る**
+  （古いほうが残っていても、片方だけに載ったライブラリを落とさない。実体で重複を除く）。存在しない
+  ライブラリは §5 で `missing` になるだけ
 - **vdf に書かれたパスは Steam から見たパス。** Flatpak と snap ではサンドボックスの外から見た場所と違う
   ことがありうる。存在を確かめ、無ければ診断に「無い」と出す（§8）。依頼者に確かめてもらう点（§12）。
 
 ### 4.3 同じゲームが 2 つの Steam にあるとき
 
-同じ appid が 2 つの根（たとえば deb と Flatpak）にあれば、**タイルは 1 つ**にし、起動はその 1 つで行う。
+同じ appid が 2 つの根（たとえば native と Flatpak）にあれば、**タイルは 1 つ**にし、起動はその 1 つで行う。
 選ぶのは `LastPlayed` が新しいほう、同じなら候補の順で先のほう。もう一方は診断に「重複」として出す。
 どちらを選んでもタイルの id は appid のままなので変わらない（§11.1）。Windows と macOS では起動を OS に
 任せる（§11.2）ので、どの Steam が起動するかは OS に登録された Steam で決まる（2 つの Steam を入れた
@@ -286,17 +299,20 @@ Windows はまれで、診断が重複を示す）。
 - **設定ダイアログの STEAM の節で変えられる**。ただし**ページからパスを受け取らない**:
   - 節には今のパス（ホームは `~`）と **CHOOSE…** と **CLEAR**（空に戻す）を置く
   - CHOOSE… は `steam.pickRoot` を呼び、**main が OS のフォルダー選択ダイアログを開く**（ダイアログの持ち主は
-    elecdex のウィンドウ。DISK MAP の「フォルダーを選ぶ」と同じ形: src/main/ipc/diskmap.ts の `pickFolder`）
+    elecdex のウィンドウ）。**ダイアログを開くところだけ** DISK MAP の `pickFolder`（src/main/ipc/diskmap.ts）と
+    同じ形。DISK MAP は選んだフォルダーを自分のカタログのファイルに入れるが、STEAM は `settings.json` に書く
+    （`SettingsHandle.write`。§3.4）
   - main は選ばれたフォルダーを確かめる: `realpath` して、`steamapps/libraryfolders.vdf` か
     `config/libraryfolders.vdf` がある（`SteamApps` も）。無ければ書かずに `{ problem: 'no Steam library here' }`
-    を返し、節に出す。あれば main が `settings.json` の `steam.root` に書き、ページは設定の変化として受け取る
+    を返し、節に出す。あれば main が `SettingsHandle.write` で `settings.json` の `steam.root` に書き、ページは設定の変化（`settings.changed`）として受け取る
   - CLEAR は `steam.clearRoot`（引数なし）で、main が空にする
   - なぜ: ランチャーの `items` と同じ理由（architecture.md のランチャーの項: ページが変えられるパスは、ページが
     読ませられるフォルダーになる）。パスを決めるのは、ページが偽れない OS のダイアログでの利用者の操作だけにする
 - `applySettingsPatch` には `root` を足さない（足していない値は `...current` のまま残ることを確認済み）。
   ユニットテストで固定する。`settings.json` を手で書き換えてもよい（読むときに zod で検証: 文字列、4,096 文字まで）
-- テストでは OS のダイアログを開かない: スタブのとき `steam.pickRoot` は `ELECDEX_STEAM_STUB` の偽の根を
-  選んだものとして答える（DISK MAP のスタブと同じ考え）
+- テストでは OS のダイアログを開かない。`steam.pickRoot` にスタブの分岐は**置かない**: e2e は DISK MAP と同じく、
+  テストの側から `dialog.showOpenDialog` を差し替える（tests/e2e/support/os.ts の `pickerAnswers(app, 偽の根)`。
+  ipc.spec.ts は既定ですべての選択を取り消しにしている）。こうすると本物の確かめと書き込みの経路を通る
 
 **画像の種類（`look`）**（利用者の決定 2026-12-19: 設定で変えられ、既定は A）
 
@@ -315,7 +331,7 @@ Windows はまれで、診断が重複を示す）。
 1. 各根の `libraryfolders.vdf` からライブラリのパスを得る（新旧 2 形式。根自身を含める）。同じ実体のライブラリは 1 つに
 2. 各ライブラリの `steamapps` を `readdir` し、`^appmanifest_(\d+)\.acf$` に合うものだけを読む
    （`.acf.tmp.save` などの一時ファイルは名前で外れる）
-3. acf から `appid`、`name`、`installdir`、`StateFlags`、`SizeOnDisk`、`LastPlayed` を取る。ファイル名の appid と
+3. acf から `appid`、`name`、`installdir`、`StateFlags`、`SizeOnDisk`、`LastPlayed`、`InstalledDepots`（あるかと空か）を取る。ファイル名の appid と
    中の `appid` が違えば壊れたものとして外す
 4. 除外（§5.2）、統合（§4.3）
 
@@ -326,8 +342,8 @@ Windows はまれで、診断が重複を示す）。
 
 | 規則 | 理由 |
 |---|---|
-| 初回のインストールが終わっていない: `StateFlags` に 4（完全にインストール済み）のビットが無く、**かつ** `LastUpdated` が 0 か `common/<installdir>` が無い | 初回のダウンロード中。起動できない。インストール済みのゲームは更新中に 4 のビットが消えることがある（たとえば 1026 = 更新が要る + 更新を開始。未確認）ので、ビットだけでは決めない |
-| ゲームでない道具: appid の表（Steamworks Common Redistributables、Steam Linux Runtime の各版、Proton の各版、Proton の EasyAntiCheat・BattlEye Runtime）と、名前の型（`^Proton( |$)`、`^Steam Linux Runtime`、`^Steamworks Common Redistributables$`） | Linux では Proton が何本も入る。表は実装時に公開情報で確かめ、`library.ts` の 1 か所に置く |
+| 初回のインストールが終わっていない: `StateFlags` に 4（完全にインストール済み）のビットが無く、**かつ** `InstalledDepots` が無いか空 | 初回のダウンロード中。起動できない。インストール済みのゲームは更新中に 4 のビットが消えることがある（たとえば 1026 = 更新が要る + 更新を開始。未確認）ので、ビットだけでは決めない。一度でもインストールが終わったゲームは `InstalledDepots` を持つはず（未確認）。「`common/<installdir>` が無い」は使わない: Steam はダウンロードの初めにそのフォルダーを作って容量を取るはずで（未確認）、初回のダウンロード中でもほとんど成り立たない。§12 の 7 で、ダウンロード中の acf を 1 つ取っておいてもらい確かめる（`BytesDownloaded` < `BytesToDownload` も見比べる） |
+| ゲームでない道具: `common/<installdir>/toolmanifest.vdf` があるもの（Proton・Steam Linux Runtime などの互換ツールが持つはず。未確認）、appid の表（Steamworks Common Redistributables の 228980 など、`toolmanifest.vdf` を持たないもの）、名前の型（`^Proton( |$)`、`^Steam Linux Runtime`、`^Steamworks Common Redistributables$`） | Linux では Proton が何本も入る。`toolmanifest.vdf` で分かれば、新しい版が出るたびに表を直さなくて済む。表は実装時に公開情報で確かめ、`library.ts` の 1 か所に置く。`stat` が 1 ゲームに 1 回増えるので、acf の mtime が変わったときだけ見る |
 | 名前の無いもの、appid が数でないもの | 壊れたファイル |
 
 除外した件数は理由ごとに数えて診断に出す。インストール済みで更新待ち・更新中・一時停止のビット（2、4 の欠け
@@ -365,6 +381,18 @@ Windows はまれで、診断が重複を示す）。
 | `settings.json` の `steam.root` が変わったとき（購読中） | 候補から作り直す |
 | 購読が 0 のとき | 読まない、見ない |
 
+**走査は同時に 1 つだけ**（`service.ts` が `scan-queue.ts` の純粋な直列化を使う。`ipc/steam.ts` は表と
+`PageSubscribers` だけ）。走査を始める契機（購読が 0 から 1、監視の通知、`steam.root` の変化、カタログに無い id での
+走査し直し）は重なりうる:
+
+- 走査中に来た要求は印を 1 つ立てるだけで、終わってから**1 回だけ**走査し直す（何度来ても 1 回）
+- 走査には世代の番号を付け、始めた後に `steam.root` が変わった走査の結果は捨てる（古い根の一覧で
+  新しい一覧を上書きしない）
+- カタログに無い id の `launch` は、走査中ならその走査の終わりを待ち、そうでなければ 1 回走査してから引く
+- 購読が 0 になったら、走っている走査は最後まで走らせ、結果はボードに入れるだけで配らない
+- `onChange` は設定の**どの変更でも**呼ばれる（テーマを変えても）。`steam.root` の値を前回と比べ、
+  変わったときだけ候補から作り直す。`steam.look` はページだけの話で、main は何もしない
+
 **監視は最適化で、保証は「見えるようになったときの読み直し」**。ネットワークや FUSE のマウントでは変化が
 届かないことがある。
 
@@ -375,6 +403,13 @@ Windows はまれで、診断が重複を示す）。
 - 通知にファイル名は来ないので、読み直しは**増分**にする: `readdir` + `stat` で acf の mtime と大きさを前回と
   比べ、変わったもの・増えたもの・消えたものだけを読む。ダウンロード中は Steam が acf を何度も書き直すが、
   そのたびに全部を読み直さない。`libraryfolders.vdf` が変わったときだけ全体を作り直す
+- **`config/` の通知は多い**: `config/` には `config.vdf` など Steam が頻繁に書き直すファイルが同居する。
+  根のフォルダーの通知では `libraryfolders.vdf`（`steamapps/` と `config/` の両方）の mtime と大きさを前回と
+  比べ、**変わったときだけ**全体を作り直す。変わっていなければ何もしない
+- **見つからないライブラリは監視しない**: 無いフォルダーを渡すと、`DirWatches.open` は失敗を黙って捨て
+  （dir-watches.ts の `open`）、`sync()` のたびに開こうとし直すだけになる（2 秒ごとの開き直し `REOPEN_MS` は、
+  開いていた監視が失敗したときの 1 回だけ）。無駄なので `missing` のライブラリは監視の対象から外し、次に
+  ペインが見えるようになったときの読み直しに任せる
 
 **ディスクに一覧を残さない**（ランチャーの `launcher-catalog.json` に当たるものを作らない）。ランチャーが残す
 のは Windows の走査が PowerShell 込みで 1.3 s かかるからで、Steam の走査はテキストを数十〜数百読むだけ。
@@ -405,6 +440,11 @@ librarycache の配置は**非公開の仕様**で、版によって違う。両
 - 正方形のアイコンは、分かっている限り **32×32 の不透明な JPEG**（黒地のものも多い。未確認）。ハッシュ名の
   JPEG が複数あることもありうるので、名前だけで決めず、**小さな正方形のもの**をアイコンとする。寸法は
   JPEG の頭（SOF のマーカー）から読む。画像を解かないので main は止まらない（純粋な関数で、テストできる）
+- **Linux では透過のある大きなアイコンがあるかもしれない**: Steam がデスクトップのショートカットを作ると、
+  `$XDG_DATA_HOME/icons/hicolor/<size>/apps/steam_icon_<appid>.png`（既定 `~/.local/share/…`。§4.1 と同じ扱い）も
+  置くはず（未確認。Flatpak・snap ではその中のホーム）。A 案では、あればこれを先に使い、`shape="mask"` でランチャーと同じ切り抜きで描く
+  （ぼやけない）。`linux.ts` が「画像を探してよい追加の場所」としてこのフォルダーを返し、ほかの OS は空。
+  名前は検証済みの appid と固定の形から組み立て、大きいほうの寸法から順に探す
 - 32×32 は 2rem のタイル（高 DPI で 56〜64 画素）では引き伸ばしになり、ぼやける。カバーの中央を正方形に
   切り出す代わりの案は、`nativeImage` での加工が要るので**初版では作らず**、依頼者の感想を聞いてから（§14）
 
@@ -416,13 +456,16 @@ librarycache の配置は**非公開の仕様**で、版によって違う。両
 ### 6.3 読み方と安全
 
 - パスは**検証済みの appid（数字だけ）と固定の名前**から組み立てる。ページから名前やパスは受けない
-- `realpath` した実体が `librarycache` の中にあることを確かめる（シンボリックリンクで外へ出ない）
-- **A 案なら縮めない**: アイコンは 32×32 の数 KB の JPEG なので、**バイトをそのまま読んで** `data:` URL で渡す
-  （上限 256 KB。超えたものは読まない）。main で画像を解かないので、`nativeImage` の同期の処理も、それを
-  分けて流す工夫も要らない。CSP（`img-src 'self' data:`）は変えない。ファイルの読み取りは `fs.promises`
-- B 案（カバー、600×900 で 100 KB 前後）や C 案（ロゴの PNG）を選んだときだけ、`nativeImage` でタイルの
-  大きさに縮める。そのときは main で同期に走るので、1 枚ずつ順に処理して 1 枚ごとに次のタスクへ譲り
-  （`setImmediate`）、1 枚あたりの時間を測って decisions.md に書く（上限は 4 MB）
+- `realpath` した実体が `librarycache` の中か、platform が返した追加の場所（Linux の `hicolor`。§6.1）の中に
+  あることを確かめる（シンボリックリンクで外へ出ない）
+- **型はファイルの先頭のバイトで決める**（拡張子で決めない）: `FF D8 FF` なら `image/jpeg`、PNG の署名
+  （ランチャーの icon-store.ts の `PNG_SIGNATURE` と同じ 8 バイト）なら `image/png`、どちらでもなければ捨てる
+- **どの案でも main では縮めない**: **バイトをそのまま読んで** `data:` URL で渡し、画像の解読と縮小は
+  Chromium が描く側で行う。main で `nativeImage` を使わないので、同期の処理も、1 枚ずつ流す工夫も、その
+  時間の計測も要らない。上限は A のアイコン 256 KB、B のカバーと C のロゴ 1 MB（カバーは 600×900 で
+  100 KB 前後）。超えたものは読まない。CSP（`img-src 'self' data:`）は変えない。ファイルの読み取りは `fs.promises`
+- 数百本を B で開いたときのページのメモリは、`lazyArt` のキャッシュに件数の上限（500）を付けて抑える
+  （古いものから捨て、見えたらまた求める）
 - 1 枚ずつ、タイルが見えたときに id で要求する（ランチャーと同じ。`IntersectionObserver` と下へペイン半分の先読み）
 - **キャッシュ**: main のメモリに data URL を、id と元のファイルの mtime・大きさの組で覚える（上限 1,000 件。
   購読が 0 になったら捨てる）。「画像なし」は次の `steam.update` までしか覚えない（Steam が後から画像を
@@ -449,8 +492,8 @@ librarycache の配置は**非公開の仕様**で、版によって違う。両
 | 部品 | 中身 |
 |---|---|
 | `widgets/common/AppIcon.svelte` | `<AppIcon src name shape testid />`。`.glyph`・マスク・グレースケール・`ink`・`color`・モノグラム |
-| `widgets/common/AppTile.svelte` | ボタン（`data-press="off"`、`data-app-tile`）、点滅の class、`AppIcon`、名前（2 行）、札のスニペット（`badge`）。**省略できる `title`**（ランチャーは今のツールチップをそのまま渡す）と、**省略できる詳細カードのスニペット**（STEAM が `GameCard` を渡す）。HoverCard を import するのは `GameCard.svelte` の側（hover-card.test.ts は `../common/HoverCard.svelte` を import するファイルを数えるため） |
-| `lib/lazy-art.svelte.ts` | `lazyArt(fetch: (id) => Promise<string \| null>)` が、ページ内で共有する `SvelteMap` と「見えたら求める」効果（`rootMargin` でペイン半分の先読み）を返す工場。ランチャーの `icons.svelte.ts` はその 1 つの実例 |
+| `widgets/common/AppTile.svelte` | ボタン（`data-press="off"`、`data-app-tile`）、点滅の class、`AppIcon`、名前（2 行）、札のスニペット（`badge`）。**`aspect`**（`'square'` 既定 / `'portrait'`: B 案の 2:3。画像の枠の縦横比と大きさを CSS 変数で変える。ランチャーは渡さない）。**省略できる `title`**（ランチャーは今のツールチップをそのまま渡す）と、**省略できる詳細カードのスニペット**（STEAM が `GameCard` を渡す）。HoverCard を import するのは `GameCard.svelte` の側（hover-card.test.ts は `../common/HoverCard.svelte` を import するファイルを数えるため） |
+| `lib/lazy-art.svelte.ts` | `lazyArt(fetch: (id) => Promise<string \| null>, { max })` が、ページ内で共有する `SvelteMap` と「見えたら求める」効果（`rootMargin` でペイン半分の先読み）を返す工場。ランチャーの `icons.svelte.ts` はその 1 つの実例 |
 | `lib/tile-blink.svelte.ts` | ランチャーの起動の点滅（600 ms、終わりを待てる約束、アンマウントで終える）。今は部品の `$state`（`blinking`・`endBlink`・`gone`）で書かれているので、runes のファイルの工場 `tileBlink()` が `{ blinking, blink(id), dispose }` を返す形にする。押下の点滅の `lib/blink.ts`（`CHOICE_BLINK_MS` = 300 ms）とは別のもの |
 
 **CSS のスコープ**: ホバー・フォーカス・押下・点滅はタイル（祖先）の状態なので、`AppIcon` の中で
@@ -483,9 +526,9 @@ librarycache の配置は**非公開の仕様**で、版によって違う。両
 | **C. ロゴ** | 透過のロゴ（PNG）→ 無ければアイコン | `mask`（ロゴ）/ `flat`（アイコン） | ランチャーと同じ切り抜き。ロゴは横長の文字なので、2rem のタイルでは小さく読みにくい |
 
 **3 つとも作り、設定 `steam.look` で選ぶ。既定は A**（利用者の決定 2026-12-19。§4.4）。A はランチャーと並べて
-違和感が無く、5 画面の HUD に何十本も並べる使い方に合う。B と C は main で `nativeImage` による縮小が要る（§6.3）
-ので、その分の実装とテスト（1 枚ずつ順に処理する、所要時間を測る）が増える。B はタイルが縦長（2:3）になり、
-格子の寸法が変わる（モックの B のとおり）。
+違和感が無く、5 画面の HUD に何十本も並べる使い方に合う。どの案も画像はバイトのまま渡す（§6.3）ので、
+B・C のために main の処理は増えない。B はタイルが縦長（2:3）になり、格子の寸法が変わる（モックの B のとおり）。
+そのため `AppTile` は**最初から** `aspect`（`'square'` 既定 / `'portrait'`）を引数に持つ（§7.2）。
 
 ## 8. 診断（依頼者が離れた場所から調べるため）
 
@@ -493,16 +536,18 @@ librarycache の配置は**非公開の仕様**で、版によって違う。両
 
 ```
 elecdex 0.1.14-beta.1 · linux · deb package · steam pane
-runs      steam → /usr/games/steam (from PATH)
+runs      steam → /usr/games/steam (fixed path; not on PATH)
+steam://  → Steam
 candidates
   settings      (none)
-  ~/.steam/steam            → ~/.local/share/Steam (deb)   ok
-  ~/.local/share/Steam      deb       duplicate of ~/.steam/steam
+  ~/.steam/steam            → ~/.local/share/Steam (native)   ok
+  ~/.local/share/Steam      native    duplicate of ~/.steam/steam
   ~/.var/app/com.valvesoftware.Steam/.local/share/Steam  flatpak  absent
   ~/snap/steam/common/.local/share/Steam                 snap     absent
 libraries
-  ~/.local/share/Steam      deb   38 games
-  /mnt/games/SteamLibrary   deb   missing (listed in libraryfolders.vdf)
+  ~/.local/share/Steam      native   38 games
+  /mnt/games/SteamLibrary   native   missing (listed in libraryfolders.vdf)
+watching  ~/.local/share/Steam/steamapps · ~/.local/share/Steam/config
 vdf   libraryfolders: new format · manifests: 43 read, 38 with LastPlayed
 games 38 shown · hidden: 4 tools, 1 not fully installed, 0 broken, 0 too big, 0 duplicate
 art   layout: per-appid folders (2 in hash subfolders) · 32 icons · 6 none
@@ -513,7 +558,7 @@ art   layout: per-appid folders (2 in hash subfolders) · 32 icons · 6 none
 - ライブラリごとの結果と本数、除外の理由ごとの件数
 - 遠くから調べるための手がかり: vdf の形式（新旧）、acf のうち `LastPlayed` を持つ数、librarycache の配置
   （平ら・appid ごと・ハッシュのサブフォルダーの数）と画像の有無の数、起動に使うプログラムの実際のパス
-  （PATH で見つけたもの。deb の版なのに snap の `steam` が当たっている、などが分かる）、elecdex の入れ方
+  （PATH で見つけたもの。native の版なのに snap の `steam` が当たっている、などが分かる）、elecdex の入れ方
   （deb・AppImage・インストーラー。AppImage は環境変数 `APPIMAGE` で分かるが、deb とそれ以外の見分け方は
   未確認: 実行ファイルの場所で見る案）
 - **画像の調べは ⓘ か COPY を押したときだけ**走る（ふだんの画像はタイルが見えたときに 1 枚ずつで、全体の
@@ -593,7 +638,7 @@ COPY は `navigator.clipboard.writeText`（PaneFault の COPY DETAILS と同じ�
 | Steam が見つからない | 診断（§8.2） |
 | ゲームが無い | `no games installed` と ⓘ |
 | 絞り込みで 0 件 | `nothing matches “…”` |
-| 起動に失敗 | 状態行に赤で理由（例: `flatpak: command not found`）。`alarm` の音。ポップアップが点滅の後に閉じた後で失敗が分かったとき（§11.2 の 1.5 秒）は、トースト（lib/fault-report.ts と同じ通知の場所。実装時に既存の通知の手段から選ぶ）で知らせる |
+| 起動に失敗 | 状態行に赤で理由（例: `flatpak: command not found`）。`alarm` の音。ポップアップが点滅の後に閉じた後で失敗が分かったとき（§11.2 の 1.5 秒）は、トーストで知らせる: `toasts.show({ title: 'steam: launch failed', body: <理由>, tone: 'danger' })`（stores/toasts.svelte.ts。故障の報告の lib/fault-report.ts は使わない: これは elecdex の故障ではない） |
 
 ### 10.3 操作の作法（既存の決まりのまま）
 
@@ -605,7 +650,9 @@ COPY は `navigator.clipboard.writeText`（PaneFault の COPY DETAILS と同じ�
 - クリックで 600 ms 点滅して起動、`granted` の音。タイルは自分の点滅を持つので `data-press="off"`
   （ランチャーと同じ。`AppTile` の中）。ほかのボタン（RECENT、A–Z、ⓘ、COPY）は共通の押下の点滅
 - **ポップアップは点滅が終わったら閉じる**（ランチャーと同じ時点。起動の成否の判定（§11.2 の最大 1.5 秒）は
-  待たない）。ENOENT はふつう点滅の間に分かるので状態行に出る。それより遅い失敗はトーストで知らせる
+  待たない）。ENOENT はふつう点滅の間に分かるので状態行に出る。それより遅い失敗はトーストで知らせる。
+  そのときポップアップの部品はもう無い: `steam.launch` の答えを待つ続きは、部品の `$state` に触れず、
+  モジュールの `toasts.show` だけを呼ぶ（部品が残っていれば状態行にも出す）
 - 絞り込みの文字はペインの移動で残す（`keepTyped`）
 - アニメーションは点滅（CSS）だけで、フレームのループは使わない
 - 並びが RECENT のとき、起動しても**その場では並べ替えない**（Steam が `LastPlayed` を書くのはゲームが
@@ -645,22 +692,38 @@ registerBuiltin({
 
 | 版 | LaunchPlan |
 |---|---|
-| windows・mac | `external`: `steam://rungameid/<appid>` を OS に渡す（OS に登録された Steam が受ける。根には結び付けない） |
-| deb | `spawn`: `steam steam://rungameid/<appid>` |
+| windows・mac | `external`: `steam://rungameid/<appid>` を OS に渡す（OS に登録された Steam が受ける。根には結び付けない）。先に受けるアプリがあるかを確かめる（下） |
+| native | `spawn`: `steam steam://rungameid/<appid>` |
 | flatpak | `spawn`: `flatpak run com.valvesoftware.Steam steam://rungameid/<appid>` |
 | snap | `spawn`: `snap run steam steam://rungameid/<appid>` |
 
-`manual` の根は `variantOf` で上のどれかに決まってから来る（決まらない Linux の根は deb）。
+`manual` の根は `variantOf` で上のどれかに決まってから来る（決まらない Linux の根は native）。
 
 - プログラム名は**固定**（`steam`、`flatpak`、`snap`）。設定・レジストリ・ファイルの中身から取らない。
   レジストリや vdf から読んだパスが実行されるプログラムになることは無い。Linux は PATH から探し、見つけた
   実際のパスを診断に出す
+- **PATH に無ければ固定の絶対パスも探す**: Debian・Ubuntu の `steam` は `/usr/games/steam` にあり、デスクトップ
+  から起動した elecdex の PATH に `/usr/games` があるとは限らない。`linux.ts` が版ごとに固定の候補を持つ
+  （`steam`: `/usr/games/steam`・`/usr/bin/steam`、`flatpak`: `/usr/bin/flatpak`、`snap`: `/usr/bin/snap`）。どれもコードに書いた定数なので、上の方針は崩れない。`LaunchPlan` の `spawn` は
+  `{ argv, fallbacks }` で、`launch.ts` は `resolveProgram`（`programs.ts`。PATH の探索に `env` と `stat` を受ける）で
+  見つけた実体を起動する。診断の `runs` の行も同じ関数を使う
+- **`steam://` を受けるアプリを先に確かめる**（Windows・macOS）: Steam を消した後の残骸を手動指定で読むと、
+  一覧にはゲームが出るのに `steam://` を受けるアプリが無い。そのまま `shell.openExternal` を呼ぶと OS の
+  「アプリを選ぶ」画面が出る。Electron の `app.getApplicationNameForProtocol('steam://')` が空なら開かずに
+  `no app handles steam://` で失敗にする（`launch.ts` は確かめる関数も引数で受ける）。結果は診断にも
+  1 行出す（`steam://  → Steam`）。Linux は固定のコマンドで起動するので確かめないが、診断には同じ関数の
+  結果を出す（Linux で xdg の登録を返すかは未確認。§12）。この関数は**同期**で、Linux では xdg-mime の子
+  プロセスを main で待つかもしれない（未確認）。Linux では ⓘ・COPY のときだけ呼び、所要時間を測って
+  decisions.md に書く（CLAUDE.md の「main の `spawn` は同期」の決まり）。テストでは `stub.ts` が代わりの関数を
+  渡す（機械の本当の登録を読まない）
 - Windows で、ゲームを見つけた Steam の `steam.exe` を直接起動する案（2 つの Steam を入れた PC で確実に
   その Steam を使う）も考えたが、レジストリや設定から読んだパスを実行することになるので採らない
 - `spawn` はシェルを挟まず、detached・`stdio: 'ignore'`。**失敗を見逃さない**:
   - `spawn` と `error` のどちらが先かを待つ（コマンドが無い: ENOENT）
   - さらに **1.5 秒以内に 0 以外で終わったら失敗**とする（`flatpak run` はアプリが無いと 1 で終わる）。
     1.5 秒を過ぎたら成功とみなし、その後の終わり方は見ない
+  - 終わり方を待つため `exit` を聞くが、子には `unref()` を呼び、elecdex の終了を妨げない（1.5 秒の
+    タイマーも `unref`）
 - Steam が動いていれば、`steam` コマンドは URL を動いている Steam に渡して終わる。動いていなければ Steam が
   起動してからゲームが始まる（数十秒かかることがある。状態行は `starting …` のまま、Steam 側の画面に任せる）
 - **Steam が動いていないとき、Linux では Steam は elecdex の子として始まり**、elecdex の環境を受け継ぐ。
@@ -686,20 +749,43 @@ registerBuiltin({
 
 ## 12. 実機で確かめる点（依頼者へのテスト手順の下書き）
 
-Windows（利用者の Steam のある PC）と Linux（依頼者: deb・Flatpak・snap のどれか）、macOS（確かめる人が
+Windows（利用者の Steam のある PC）と Linux（依頼者: 配布パッケージ・Flatpak・snap のどれか）、macOS（確かめる人が
 いれば）で:
 
 1. ペインを開くと一覧が出るか。本数は Steam のライブラリの「インストール済み」と合うか
 2. 画像が出るか（どの配置: `librarycache/<appid>_icon.jpg` か `librarycache/<appid>/…` か）
 3. クリックで起動するか。**Steam が動いているときと、動いていないとき**の両方（動いていないと Steam は
    elecdex の子として始まり、elecdex の環境を受け継ぐ。.deb 版と AppImage 版の elecdex の両方で）
-4. 別のドライブのライブラリのゲームが出るか（Flatpak・snap では特に。vdf のパスと外から見たパスが違わないか）
+4. 別のドライブのライブラリのゲームが出るか（Flatpak・snap では特に。vdf のパスと外から見たパスが違わないか）。
+   Flatpak なら、Steam の根が `~/.var/app/com.valvesoftware.Steam/.local/share/Steam` と `…/data/Steam` のどちらか
 5. ⓘ の診断の内容が実際と合うか。COPY して issue に貼れるか。ユーザー名が残っていないか
 6. 最近遊んだ順が Steam の「最近」と合うか（`LastPlayed` が acf にあるか）
 7. 更新待ち・更新中・**更新の一時停止中**のゲームが消えずに `UPDATE` 付きで出るか。初回のダウンロード中の
    ゲームは出ないか
 8. ゲームをインストール・アンインストールしたとき、開いたままのペインに反映されるか
-9. 画像がぼやけていないか（32×32 のアイコンの引き伸ばし。§6.1）
+9. 画像がぼやけていないか（32×32 のアイコンの引き伸ばし。§6.1）。Linux では
+   `~/.local/share/icons/hicolor/*/apps/steam_icon_<appid>.png` があるか
+10. **初回のダウンロード中のゲームの acf を 1 つ取っておいてもらう**（ゲーム名は消してよい）。`StateFlags`、
+    `InstalledDepots`、`BytesDownloaded`・`BytesToDownload`、`common/<installdir>` がもうあるか（§5.2）
+11. Proton・Steam Linux Runtime のフォルダーに `toolmanifest.vdf` があるか（§5.2）
+12. 診断の `steam://` の行に何が出るか（Linux で xdg の登録を返すか。§11.2）
+13. Debian・Ubuntu で、**デスクトップのメニューから**起動した elecdex の PATH に `/usr/games` があるか（診断の
+    `runs` の行。端末から起動すると PATH が違うので、メニューからの起動で見る）
+
+**未確認の点と、確かめる項目**（確かめたら本文の「未確認」を外す）
+
+| 未確認の点 | 本文 | 確かめる項目 |
+|---|---|---|
+| vdf・acf・librarycache の形と配置 | §2、§6.1 | 1、2 |
+| 古い Flatpak の根 `~/.var/app/…/data/Steam` | §4.1 | 4、5 |
+| 更新中に 4 のビットが消えること、`InstalledDepots`、`common/` が先に作られること | §5.2 | 7、10 |
+| `toolmanifest.vdf` で道具を見分けられること | §5.2 | 11 |
+| アイコンが 32×32 の JPEG であること、`hicolor` のアイコン | §6.1 | 2、9 |
+| elecdex の入れ方の見分け方 | §8.1 | 5 |
+| AppImage が子に渡す環境 | §11.2 | 3 |
+| Linux の `getApplicationNameForProtocol` | §11.2 | 12 |
+| main の `TextDecoder` が `shift_jis` を持つか | §3.3 | `test:packaged`（Windows・日本語のパス） |
+| `--generate-notes` がベータのタグを直前とみなすか | §13.4 | 0.1.14 を出すとき |
 
 ## 13. テスト版の配布（実装の完了後。**タグの push は利用者の承認を得てから**）
 
@@ -736,10 +822,16 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
 - **README のステータス行は変えない。** ステータス行は「最後にリリースした版」を名乗る決まりで、ベータは
   リリースとして数えない（0.1.13 のまま）。ガイドの STEAM の節は *unreleased* の印を付けたまま。正式版
   0.1.14 で印を外す。この扱いを publishing.md に「ベータの例外」として書き足す
+- **README のリリースのバッジにはベータが出る**: バッジは `?include_prereleases` 付き（README.md・ja・zh-CN の
+  6 行目）なので、ベータを出すと `v0.1.14-beta.1` と表示される。外すことはできない: release.yml はすべての
+  リリースを `--prerelease` で作るので、外すとバッジに何も出なくなる。バッジは「最新の配布物」を示すもので、
+  ステータス行（最後に正式に出した版）とは別のものとして、ベータの間は `v0.1.14-beta.1` と出ることを許す
+  （publishing.md のベータの例外に書く）
 - **正式版 0.1.14 のノートの範囲**: release.yml の `--generate-notes` は、GitHub が `v0.1.14-beta.1` を直前の
   タグとみなすと、0.1.14 の変更をベータ以降の分だけにしてしまうかもしれない（未確認）。0.1.14 を出すとき、
   ノートの「Full Changelog」と「What's changed」は `v0.1.13` からの範囲で手で直す（`gh release edit`。
-  release.yml は変えない）。これを publishing.md のベータの例外に書く
+  release.yml は変えない）。これを publishing.md のベータの例外に書く。将来 release.yml で自動にするなら、
+  `gh release create` の `--notes-start-tag v0.1.13` で範囲を指定できる（gh の help で確認済み）
 
 ## 14. 決めたこと
 
@@ -749,7 +841,7 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
 2. ショートカットは Ctrl+Shift+J
 3. 画像の描き方は A・B・C の 3 つを作り、設定 `steam.look` で選ぶ。既定は A（§4.4、§7.3）。A でアイコンが
    無いゲームはモノグラム。カバーの中央を正方形に切り出す代わりの案は、依頼者の感想を聞いてから
-4. 同じゲームが 2 つの Steam にある（ほぼ Linux で、deb から Flatpak に乗り換えて古いほうを残したとき）ときは、
+4. 同じゲームが 2 つの Steam にある（ほぼ Linux で、配布パッケージの Steam から Flatpak に乗り換えて古いほうを残したとき）ときは、
    タイルを 1 つにまとめ、最近遊んだほうの Steam で起動する。もう一方は診断に「重複」と出る（§4.3）
 5. ガイドは新しいページ `docs/guide/panes-games.md` を作る（§16）
 6. プリセットには入れない
@@ -773,7 +865,17 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
     appid の食い違い、除外の規則、`StateFlags`（4、6、1026、初回のダウンロード中）、2 つの Steam の同じ appid、
     増分の読み直し（mtime と大きさ）
   - `art.ts`: 新旧の配置、ハッシュ名の JPEG が複数あるとき、無いとき、上限超え、librarycache の外を指すリンク
-  - 起動の実行（`launch.ts`）: ENOENT、1.5 秒以内の 0 以外の終了、1.5 秒後の終了は見ない
+  - `programs.ts`: PATH にあるとき、無くて固定のパスにあるとき、どちらにも無いとき
+  - 起動の実行（`launch.ts`）: ENOENT、1.5 秒以内の 0 以外の終了、1.5 秒後の終了は見ない、`unref`、
+    PATH に無いとき固定のパスで起動、`steam://` を受けるアプリが無ければ開かずに失敗
+  - `scan-queue.ts`: 走査中の要求は 1 回にまとまる、`steam.root` が変わった後の古い結果を捨てる、
+    設定のほかの値の変化では走査しない
+  - `SettingsHandle.write`: `steam.root` を書ける、`settings.changed` が配られる、`applySettingsPatch` を通らない
+  - 画像の型: 先頭のバイトで JPEG・PNG を見分け、どちらでもなければ捨てる
+  - `hicolor` の場所: 実体がその中にあることの確かめ（外を指すリンク）、`$XDG_DATA_HOME` の扱い
+  - `libraryfolders.vdf` が `steamapps/` と `config/` で食い違うときの和集合、`missing` のライブラリを監視しない、
+    `config/` の通知で vdf が変わっていなければ作り直さない
+  - 除外: `InstalledDepots` の有無、`toolmanifest.vdf` のある道具
   - id: 不正な形の拒否、カタログに無い id は 1 回走査し直してから拒否、`steam://rungameid/` の組み立て（数字だけ）、
     2 つの Steam のどちらを選んでも id が変わらないこと
   - JPEG の頭から寸法を読む関数（壊れた・切れたファイル）
@@ -782,7 +884,7 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
   - ソースの検査: `process.platform` は `platform/index.ts` だけ
   - 設定: `steam.root` がページからの patch で変わらない（変えられるのは main のフォルダー選択だけ）、`steam.look` は patch で変わる、`steam.look` の不正な値は既定の icon に戻る
   - 更新確認: `compareVersions('0.1.14', '0.1.14-beta.1') > 0`
-- **コンポーネント**: `AppIcon.svelte`・`AppTile.svelte` の class と属性（`shape`、モノグラム、点滅の class、
+- **コンポーネント**: `AppIcon.svelte`・`AppTile.svelte` の class と属性（`shape`、`aspect="portrait"`、モノグラム、点滅の class、
   `data-press="off"`、testid）。ランチャーと Steam の両方のタイルで。jsdom はホバーと合成を描かないので、
   見た目は前後のスクリーンショットで守る（§7.2）
 - **e2e**（`tests/e2e/panes/steam.spec.ts`。`ELECDEX_STEAM_STUB` が指す偽の根: テストが一時フォルダーに
@@ -796,7 +898,12 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
   - 裏のタブにマウントしたペインは購読しない
   - ライフサイクル契約の行（見えている間だけ `watching()` が `['board']`、見えなくなったら `[]`。既定のスタブ
     「Steam なし」のままで成り立つ）
-  - IPC 契約の行（断る例を含む。`launch` は購読していないページからは断る）
+  - IPC 契約の行（断る例を含む。`launch` は購読していないページからは断る。`steam.pickRoot`・`steam.clearRoot`
+    は引数が無いので、`diskmap.pickFolder` と同じ例外の行）
+  - 設定の STEAM の節: CHOOSE…（`pickerAnswers` で偽の根 → `steam.root` に入り、開いたペインが作り直される）、
+    Steam でないフォルダーを選ぶと `no Steam library here` で書かれない、CLEAR で空に戻る、`look` の切り替えで
+    タイルが変わる
+  - 診断の `steam://` の行と `runs` の行が、スタブの答えになっている（機械の本当の登録を読まない）
 - **流す spec**: steam.spec、launcher.spec（共通化）、ショートカットを押す spec（keybindings.spec など）、
   契約（lifecycle、ipc、press、escape。dialogs は該当なし）、file ペインの spec（DirWatches の選択肢）、smoke
 
@@ -872,3 +979,40 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
 | id（根と appid のハッシュ）が、2 つの Steam のどちらを選ぶかで変わる | §11.1: id = appid |
 | 0.1.14 のノートの範囲がベータからになるかもしれない | §13.4 |
 | 細かい点: 診断の `launcher` の語、入れ方の見分け方、`manual` の行き先、ポップアップの閉じる時点、モックの診断と状態 | §8.1、§3.2、§10.3、モック |
+
+### 18.3 利用者のレビュー（2026-12-19、第 5 版に対して）
+
+コードで確かめたうえで、すべて取り込んだ。Steam 側の振る舞いでここで確かめられないものは「未確認」とし、
+§12 の確認項目に結び付けた。
+
+| 指摘 | 確かめたこと | 取り込んだところ |
+|---|---|---|
+| main が settings.json に書く手段が無い。DISK MAP の `pickFolder` はカタログに書く | 事実（`SettingsHandle` は `current`・`onChange`・`file` だけ） | §3.4 に `SettingsHandle.write`、§4.4 で DISK MAP との違い |
+| 走査が重なる。`onChange` はどの設定の変化でも呼ばれる | 事実（`notify` は patch・手での編集のたび） | §5.4 の直列化と世代、`scan-queue.ts` |
+| 版の名前 `deb` が実態と合わない。PATH に `/usr/games` が無いことがある | 妥当 | `native` に改名、§11.2 に固定の絶対パス |
+| 「`common/<installdir>` が無い」は初回のダウンロード中でも成り立たないかもしれない | 未確認（Steam の振る舞い） | §5.2 を `InstalledDepots` に、§12 の 10 |
+| `steam://` を受けるアプリを確かめていない | 事実（Electron 45 の型に `getApplicationNameForProtocol`） | §11.2、診断の 1 行 |
+| B・C でも `nativeImage` は要らない、型は先頭のバイトで | 妥当（ランチャーは `PNG_SIGNATURE` を見ている） | §6.3、§7.3 |
+| `toolmanifest.vdf` で道具を見分ける | 未確認 | §5.2、§12 の 11 |
+| `reg export` で文字コードの問題を避ける | 妥当 | §3.3 の表に E |
+| Linux の `hicolor` の大きなアイコン | 未確認 | §6.1、§6.3、§12 の 9 |
+| 2 つの `libraryfolders.vdf`、`missing` を監視しない、`config/` の通知 | 妥当。ただし理由は違った: 無いフォルダーは開けず、`sync()` のたびに開こうとし直すだけ（2 秒ごとの開き直しではない。Opus の再レビューで訂正） | §4.2、§5.4 |
+| `AppTile` に縦横比の引数が無い | 妥当 | §7.2 に `aspect` |
+| README のバッジにベータが出る | 事実（`?include_prereleases`）。外すとすべてプレリリースなので何も出ない | §13.4: 許す |
+| `--notes-start-tag` | 事実（gh の help） | §13.4 |
+| `unref`、トーストの手段、未確認と §12 の対応 | 妥当 | §11.2、§10.2（`toasts.show`）、§12 の表 |
+
+### 18.4 Opus 5.5 の再レビュー（2026-12-19、第 6 版に対して）
+
+阻むものは無し。直すべき点 7 と細かい点。コードで確かめて、すべて取り込んだ:
+
+| 指摘 | 取り込んだところ |
+|---|---|
+| `DirWatches` の開き直しの説明が違う（無いフォルダーは開けずに黙る。2 秒ごとの開き直しは開いていた監視の失敗のときだけ） | §5.4、§18.3 の行を訂正 |
+| `pickRoot` のスタブは DISK MAP の前例と違う（前例はテストから `pickerAnswers` で差し替える） | §4.4、§15（設定の節の e2e、IPC 契約の例外の行） |
+| 走査の直列化の置き場所が §3.1 と §5.4 で食い違う | `service.ts` が `scan-queue.ts` を使う |
+| `getApplicationNameForProtocol` は同期で、Linux では子プロセスかもしれない。スタブが無い | §11.2: Linux は ⓘ・COPY のときだけ、測る、`stub.ts` が渡す |
+| 規則のファイルの漏れ（tests.md の `STUB_ENV`、publishing.md） | §3.4 の文書 |
+| 遅れた失敗のトーストは部品が消えた後 | §10.3 |
+| プログラムの探索が 2 か所に要る。`/snap/bin/snap` は誤り | `programs.ts` の `resolveProgram`、§11.2 |
+| 細かい点: `write` の型、§8.1 の `watching` の行、`hicolor` と `$XDG_DATA_HOME`、古い Flatpak の確認項目、§15 の不足、`DiagnosticsView` はダイアログでない、§12 の 13 の言い方 | §3.4、§8.1、§6.1、§12、§15、§3.1 |
