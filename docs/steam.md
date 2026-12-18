@@ -1,6 +1,6 @@
 # STEAM ペイン 設計
 
-> 設計案 第 8 版（2026-12-19）。まだ実装していない。利用者の設計メモを取り込み、Fable 5.2 と Opus 5.5 の
+> 設計案 第 9 版（2026-12-19）。まだ実装していない。利用者の設計メモを取り込み、Fable 5.2 と Opus 5.5 の
 > レビューを反映した（§18）。利用者の決定は §0 と §14。未決は無い。
 > 見た目のたたき台はモック [steam-mock/index.html](steam-mock/index.html)（ブラウザで開くだけで動く。
 > ゲームはすべて架空で、画像もモックの中で描いている。ほかのモックと同じく表示用のフォントだけ Google Fonts から読む）。
@@ -91,6 +91,8 @@ src/main/steam/
   art.ts         librarycache の画像の探索（fs を引数で受ける）と、選ぶ順番（純粋）
   locate.ts      候補を当たって Install（根と版）の一覧と診断を作る（fs を引数で受ける）
   service.ts     上を組み合わせる。カタログ、画像のメモリキャッシュ、監視（既存の DirWatches）、ボードの配信
+  watch.ts       DirWatches に渡す watch: fs.watch を persistent: false で開き、error で閉じて onError、通知を
+                 isListFile(name)（純粋。acf と libraryfolders.vdf、Windows は大文字小文字を区別しない）で絞る
   launch.ts      LaunchPlan の実行（PATH → 固定のパス、spawn の成否の判定、steam:// を受けるアプリの確認）。
                  spawn・openExternal・getApplicationNameForProtocol は引数で受ける
   scan-queue.ts  走査の直列化（同時に 1 つ、走査中の要求は終わってから 1 回、世代の番号で古い結果を捨てる。純粋。
@@ -401,7 +403,11 @@ Windows はまれで、診断が重複を示す）。
 
 - 監視は file ペインの `DirWatches`（src/main/fs/dir-watches.ts）を**その場所のまま**使う。フォルダーごとに
   1 つの監視、まとめての通知、開いていた監視の失敗（ドライブを外した、Windows の EPERM）で閉じて 2 秒後に
-  開き直す、を既に持つ。生の `fs.watch` の `error` を拾い損ねて main が落ちることがない。まとめる時間は今は
+  開き直す、を既に持つ。**ただし `fs.watch` の `error` を拾うのは `DirWatches` ではなく、渡す側の `watch` の
+  実装**（file ペインは src/main/ipc/fs.ts の `watch`: `persistent: false` で開き、`watcher.on('error')` で閉じて
+  `onError()` を呼ぶ）。STEAM はファイル名で絞るために自分の `watch` を渡すので、同じ 2 つを自分で持つ
+  （`src/main/steam/watch.ts`。下の「ファイル名で絞る」）。拾い損ねると、ドライブを外したときなどに未処理の
+  `error` イベントで main が落ちる。まとめる時間は今は
   定数（200 ms）なので、コンストラクターの選択肢にして STEAM は 2 秒を渡す（file ペインは既定の 200 ms のまま）。
   `DirWatches` のまとめ方は**最初の通知から数える**（`changed`: タイマーが無いときだけ張る）ので、Steam が
   ダウンロード中に acf を書き続けても、通知は 2 秒に 1 回で、止まらずに届く
@@ -415,18 +421,26 @@ Windows はまれで、診断が重複を示す）。
   同居し、通知の大半が無駄になる。`config/libraryfolders.vdf` は、見えるようになったときの読み直しと、根の
   `steamapps` の通知のときに mtime と大きさを比べて読む。Steam がライブラリを足したとき `steamapps/` の側も
   書き直すかは未確認（§12 の 14）。書き直さなければ、新しいライブラリはペインが次に見えたときに出る
-- **ファイル名で絞る**: STEAM が `DirWatches` に渡す `watch`（`DirWatchDeps.watch` は差し込みなので
+- **ファイル名で絞る**（`src/main/steam/watch.ts`）: 判定は純粋な関数 `isListFile(name)` にしてユニット
+  テストし、`fs.watch` を包む部分は ipc/fs.ts の `watch` と同じ形にする（`persistent: false`、`error` で
+  `close()` して `onError()`）。STEAM が `DirWatches` に渡す `watch`（`DirWatchDeps.watch` は差し込みなので
   `DirWatches` は変えない）が `fs.watch` の通知のファイル名を見て、`appmanifest_<数字>.acf` と
   `libraryfolders.vdf` のときだけ `onChange` を呼ぶ。`steamapps/` の下の `downloading/`・`temp/`・
   `shadercache/`・`workshop/`・`compatdata/` などの出入り（ダウンロード中やゲーム中に多い）は捨てる。ファイル名の
-  来ない通知（`filename` が null の OS・ファイルシステム）は、念のため変化として扱う
+  来ない通知（`filename` が null の OS・ファイルシステム）は、念のため変化として扱う。Steam が一時ファイルに
+  書いてから名前を変える場合、通知は一時ファイルの名前と最終の名前の 2 つで来るが、最終の名前が合えば通る。
+  Windows では大文字小文字を区別せずに比べる（`AppManifest_…` も通す）
 - **再帰しない**: `common/` の下（ゲーム本体）は見ない。`fs.watch` は `recursive` なしで開く
 - **見つからないライブラリは見ない**: 無いフォルダーを渡すと、`DirWatches.open` は失敗を黙って捨て
   （dir-watches.ts の `open`）、`sync()` のたびに開こうとし直すだけになる（2 秒ごとの開き直し `REOPEN_MS` は、
   開いていた監視が失敗したときの 1 回だけ）。`missing` のライブラリは監視の対象から外し、次にペインが
   見えるようになったときの読み直しに任せる
+- **見ている間にライブラリが消えたとき**（ドライブを外した）: 監視が失敗すると `DirWatches` はすぐ `notify` し、
+  2 秒後に開き直そうとする。STEAM はその `notify` で読み直し、フォルダーが無ければそのライブラリを `missing`
+  にして `active()` から外す。2 秒後の開き直しは `active()` に無いので行われない（dir-watches.ts の `failed`）
 - **画像のフォルダーは見ない**: librarycache と `hicolor` は監視しない。「画像なし」は次の `steam.update` まで
-  しか覚えない（§6.3）ので、後から Steam が取ってきた画像は、次に一覧が変わったときか、次に見えたときに出る
+  しか覚えない（§6.3）。ページも、ボードを受けるたびに「画像なし」を忘れて求め直す（§6.3 の `forget`）ので、
+  後から Steam が取ってきた画像は、次に一覧が変わったときか、次に見えたときに出る
 - **購読が 0 なら 1 つも開かない**。ペインとポップアップ、2 つのウィンドウが同時に見ていても、main の
   監視は 1 組（`PageSubscribers` で数え、`DirWatches` の `active()` はライブラリの集合を返すだけ）
 - 監視の数は「見つかったライブラリの数」（多くて数個。上限 64）。診断の `watching` の行に並べる
@@ -488,7 +502,8 @@ librarycache の配置は**非公開の仕様**で、版によって違う。両
   JPEG の頭（SOF のマーカー）から読む。画像を解かないので main は止まらない（純粋な関数で、テストできる）
 - **Linux では透過のある大きなアイコンがあるかもしれない**: Steam がデスクトップのショートカットを作ると、
   `<データの場所>/icons/hicolor/<size>/apps/steam_icon_<appid>.png` も置くはず（未確認）。**場所は OS ではなく
-  Steam の版ごとに違う**ので、`SteamPlatform` に `artDirs(realRoot, variant): string[]` を足し、根と版ごとに返す:
+  Steam の版ごとに違う**ので、`SteamPlatform` に `artDirs(realRoot, variant, deps): string[]` を足し、根と版ごとに返す
+  （`deps` は §3.2 の `PlatformDeps`。ホームと `XDG_DATA_HOME` を読むため）:
 
   | 版 | 探す `hicolor`（この順。どれも未確認） |
   |---|---|
@@ -528,8 +543,19 @@ librarycache の配置は**非公開の仕様**で、版によって違う。両
 - **キャッシュ**: main のメモリに data URL を、id と元のファイルの mtime・大きさの組で覚える（上限 1,000 件。
   購読が 0 になったら捨てる）。「画像なし」は次の `steam.update` までしか覚えない（Steam が後から画像を
   取ってくる）。**ディスクには残さない**: ランチャーの `launcher-icons/` は PowerShell を避けるための
-  もので、ここでは元の画像がもう Steam のディスク上のキャッシュにある。ページ側は `lazyArt`（§7.2）で、
-  ページ内で 1 回だけ求める
+  もので、ここでは元の画像がもう Steam のディスク上のキャッシュにある
+- **ページのキャッシュ**（`lazyArt`、§7.2）: 画像のあるものはページ内で 1 回だけ求める。**「画像なし」
+  （`null`）は覚え続けない**: ページ全体で共有するキャッシュが `null` を持ったままだと、main が忘れても
+  ページはもう求めない（タイルは `unobserve` 済み、ペインを開き直しても `has(id)` が真）。そこで:
+  - `lazyArt` は `forget(filter)` を持つ（ランチャーの `forgetLauncherIcons` を一般化したもの。ランチャーは
+    `forget(() => true)` で今と同じ）。消した項目は、求め中の印も消す
+  - `forget` は、監視中・監視をやめたものを問わず、そのページで描かれている該当のタイルを
+    `IntersectionObserver` に**もう一度 `observe`** する（`observe` は最初の交差の通知をすぐ出すので、
+    見えているタイルはその場で求め直す）。そのため `lazyArt` は描かれているタイルの要素と id を覚える
+  - STEAM のペインは**ボードを受けるたびに** `forget((v) => v === null)` を呼ぶ（購読が 0 から 1 になったとき
+    も、main は手元のボードをすぐ送るので、これで足りる）
+  - 画像が差し替わった（Steam が別の画像を取ってきた）ものは、ページを読み直すまで古い画像のまま。
+    毎回 mtime を見るにはゲームごとに `stat` が要るので、初版ではこれを許す
 
 ## 7. アイコンのテーマ色（ランチャーと共通）
 
@@ -838,7 +864,8 @@ Windows（利用者の Steam のある PC）と Linux（依頼者: 配布パッ�
 14. Steam の設定でライブラリ（別のドライブ）を足したとき、開いたままのペインにそのライブラリのゲームが
     出るか（`steamapps/libraryfolders.vdf` も書き直されるか。§5.4）
 15. （macOS で確かめる人がいれば）外付けドライブ（`/Volumes/…`）のライブラリで、ペインを開いたときに
-    「リムーバブルボリューム上のファイルへのアクセス」の許可を求められるか。断ったとき診断に何が出るか
+    「リムーバブルボリューム上のファイルへのアクセス」の許可を求められるか。断ったとき診断に何が出るか。
+    elecdex をアップデートした後に、もう一度求められるか
 
 **未確認の点と、確かめる項目**（確かめたら本文の「未確認」を外す）
 
@@ -921,9 +948,11 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
 
 8. **macOS の外付けドライブ（`/Volumes/…`）のライブラリはそのまま読む**（案 A）。macOS が初めて読むときに
    許可のダイアログ（「リムーバブルボリューム上のファイルへのアクセス」。TCC。未確認、§12 の 15）を出すことが
-   あり、許可は 1 回で OS が覚える。断られたら EPERM になり、そのライブラリだけ診断に
+   あり、許可は OS が覚える。ただし署名の無い elecdex は、アップデートでアプリが入れ替わるたびに求め直される
+   かもしれない（未確認）。断られたら EPERM になり、そのライブラリだけ診断に
    `unreadable (macOS: allow elecdex in Privacy & Security → Files and Folders)` と出し、ほかのライブラリは出す。
-   ガイドの STEAM の節にも「外付けドライブのライブラリでは macOS が 1 回許可を求める」と書く。外付けを読まない
+   ガイドの STEAM の節にも「外付けドライブのライブラリでは macOS が許可を求めることがある（アップデートの後
+   にも）」と書き、「1 回だけ」とは言い切らない。外付けを読まない
    案 B（設定で読むようにする）は採らない
 
 ## 15. テスト
@@ -953,8 +982,10 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
   - `hicolor` の場所: 実体がその中にあることの確かめ（外を指すリンク）、`$XDG_DATA_HOME` の扱い
   - `libraryfolders.vdf` が `steamapps/` と `config/` で食い違うときの和集合、`missing` のライブラリを監視しない、
     `config/` は監視しない、監視するフォルダーの集合（実体で重複を除く、根の `steamapps` を 1 つに数える）
-  - STEAM の `watch` のファイル名の絞り込み（acf と `libraryfolders.vdf` は通す、`downloading/` などは捨てる、
-    `filename` が null なら通す）
+  - `watch.ts`: `isListFile`（acf と `libraryfolders.vdf` は通す、`downloading/`・`.tmp` などは捨てる、`filename` が
+    null なら通す、Windows では大文字小文字を区別しない、`.tmp` から `.acf` への名前の変更と `.acf` の削除で
+    最終の名前が通る）。`error` で閉じて `onError` を呼ぶこと（偽の watcher で）
+  - ライブラリが消えたとき: `notify` で `missing` になり、`active()` から外れ、開き直しを試さない
   - 進み具合だけの acf の書き直しでは `steam.update` を送らない、通知はそのライブラリだけを読み直す
   - `artDirs`: 版ごとの `hicolor` の場所（native の `$XDG_DATA_HOME`、Flatpak の `data/`、snap）
   - 除外: `InstalledDepots` の有無、`toolmanifest.vdf` のある道具
@@ -966,7 +997,8 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
   - ソースの検査: `process.platform` は `platform/index.ts` だけ
   - 設定: `steam.root` がページからの patch で変わらない（変えられるのは main のフォルダー選択だけ）、`steam.look` は patch で変わる、`steam.look` の不正な値は既定の icon に戻る
   - 更新確認: `compareVersions('0.1.14', '0.1.14-beta.1') > 0`
-- **コンポーネント**: `AppIcon.svelte`・`AppTile.svelte` の class と属性（`shape`、`aspect="portrait"`、モノグラム、点滅の class、
+- **コンポーネント**: `lazyArt` の `forget`（`null` を忘れると、見えているタイルが求め直し、画像が出る。
+  ランチャーの `forget(() => true)` は今の `forgetLauncherIcons` と同じに働く）。`AppIcon.svelte`・`AppTile.svelte` の class と属性（`shape`、`aspect="portrait"`、モノグラム、点滅の class、
   `data-press="off"`、testid）。ランチャーと Steam の両方のタイルで。jsdom はホバーと合成を描かないので、
   見た目は前後のスクリーンショットで守る（§7.2）
 - **e2e**（`tests/e2e/panes/steam.spec.ts`。`ELECDEX_STEAM_STUB` が指す偽の根: テストが一時フォルダーに
@@ -997,7 +1029,7 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
   `pane-steam.jpg`。新しいグループなので `docs/guide/index.md` の Panes の表にも 1 行（3 言語）
 - README の panes の表に 1 行（3 言語）
 - `keyboard.md`: ショートカット
-- `data-sources.md`: ローカルの Steam のファイルを読むこと、書き込まないこと、通信しないこと。macOS では外付けドライブのライブラリで OS が 1 回許可を求めること（§14 の 8。panes-games.md の STEAM の節にも）
+- `data-sources.md`: ローカルの Steam のファイルを読むこと、書き込まないこと、通信しないこと。macOS では外付けドライブのライブラリで OS が許可を求めることがあること（§14 の 8。panes-games.md の STEAM の節にも）
 - `themes-settings.md`: `steam.root`（既定は空）と `steam.look`（既定は `icon`）
 - *unreleased* の印
 - `docs/architecture.md` に節、`docs/decisions.md` に判断と実測（共通化したアイコン、OS ごとの構成、
@@ -1107,7 +1139,7 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
 |---|---|---|
 | `lazyArt` の上限で消した画像は二度と求められない | 事実（LauncherWidget.svelte の `observer.unobserve`） | §6.3、§7.2: 上限を付けない |
 | Flatpak の `hicolor` は `…/data/icons`。場所は版ごと | 妥当（未確認） | §3.2 に `artDirs(realRoot, variant)`、§6.1 の表、§12 の 9 |
-| macOS の外付けドライブで許可のダイアログ | 未確認 | §14 の 8（未決）、§12 の 15 |
+| macOS の外付けドライブで許可のダイアログ | 未確認 | §14 の 8（その後、案 A に決定）、§12 の 15 |
 | AppImage から Steam が動いていないときの起動 | 妥当（未確認） | §12 の 3、依頼者には .deb を勧める |
 | §9・§7.3 の書き残し | 事実 | §9 を決定に、§7.3 の A の行 |
 
@@ -1124,3 +1156,14 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
   - 通知のときは、そのライブラリだけを読み直す
 - 残る負荷: ダウンロード中、2 秒に 1 回、1 ライブラリの `readdir` と acf の数の `stat` と acf 1 つの読み取り。
   実装時に 300 本で測り、Windows で 20 ms を超えたら、ファイル名を `DirWatches` の通知まで通す形を考える
+
+### 18.6 利用者の 3 回目のレビュー（2026-12-19、第 8 版に対して）
+
+| 指摘 | 確かめたこと | 取り込んだところ |
+|---|---|---|
+| STEAM の `watch` が `error` を拾わないと main が落ちる | 事実（`error` を拾い `persistent: false` を付けるのは src/main/ipc/fs.ts の `watch` で、`DirWatches` ではない） | §5.4、§3.1 に `watch.ts`、§15 |
+| ページの `lazyArt` が「画像なし」を覚え続け、後から取ってきた画像が出ない | 事実（`unobserve` 済み、ページで共有する `SvelteMap` の `has(id)` が真のまま） | §6.3 の `forget` ともう一度の `observe`、§5.4、§15 |
+| 一時ファイルからの名前の変更、Windows の大文字小文字 | 妥当 | §5.4、§15 |
+| 見ている間にライブラリが消えたとき `active()` から外す | 妥当（`failed` は `active()` にあるときだけ開き直す） | §5.4、§15 |
+| macOS の許可はアップデートの後に求め直されるかもしれない | 未確認 | §14 の 8、§16、§12 の 15 |
+| §18.5 の「未決」、`artDirs` の引数の数 | 事実 | §18.5、§6.1 |
