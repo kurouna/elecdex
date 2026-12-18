@@ -12,6 +12,7 @@ import {
   readRegistryValue,
   regValue,
 } from '../../src/main/steam/platform/windows-registry.js'
+import { pathsIgnoreCaseOn } from '../../src/shared/steam/paths.js'
 
 /**
  * What differs between the systems (docs/steam.md §3.2, §4.1, §6.1, §11.2): all three tested on
@@ -155,6 +156,31 @@ describe('Linux', () => {
     expect(linuxPlatform.pathsIgnoreCase).toBe(false)
   })
 
+  it('tells Flatpak and snap by the home’s real path too, when /home is a link', () => {
+    const linked = deps({ realHome: '/mnt/data/home/ada' })
+    expect(
+      linuxPlatform.variantOf(
+        '/mnt/data/home/ada/.var/app/com.valvesoftware.Steam/.local/share/Steam',
+        'flatpak',
+        linked,
+      ),
+    ).toBe('flatpak')
+    expect(
+      linuxPlatform.variantOf(
+        '/mnt/data/home/ada/snap/steam/common/.local/share/Steam',
+        'snap',
+        linked,
+      ),
+    ).toBe('snap')
+    expect(
+      linuxPlatform.variantOf(
+        '/mnt/data/home/ada/.var/app/com.valvesoftware.Steam/.local/share/Steam',
+        'flatpak',
+        deps(),
+      ),
+    ).toBe('native')
+  })
+
   it('looks for hicolor icons where each Steam keeps its data', () => {
     expect(linuxPlatform.artDirs('/r', 'native', deps({ env: { XDG_DATA_HOME: '/x' } }))).toEqual([
       '/x/icons/hicolor',
@@ -240,5 +266,13 @@ describe('the STEAM sources', () => {
       .filter((file) => readFileSync(file, 'utf8').includes('process.platform'))
       .map((file) => path.relative(root, file).replace(/\\/g, '/'))
     expect(asking).toEqual(['platform/index.ts'])
+  })
+})
+
+describe('the page’s rule for case in paths', () => {
+  it('says what each platform says', () => {
+    expect(pathsIgnoreCaseOn('win32')).toBe(windowsPlatform.pathsIgnoreCase)
+    expect(pathsIgnoreCaseOn('darwin')).toBe(darwinPlatform.pathsIgnoreCase)
+    expect(pathsIgnoreCaseOn('linux')).toBe(linuxPlatform.pathsIgnoreCase)
   })
 })

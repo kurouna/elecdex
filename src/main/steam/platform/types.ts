@@ -26,6 +26,11 @@ export type LaunchPlan =
 
 export interface PlatformDeps {
   home: string
+  /**
+   * The home's real path, when it differs (a /home that is a link): a root's real path lies under
+   * this one, not under `home`.
+   */
+  realHome?: string
   env: Readonly<Record<string, string | undefined>>
   /** A registry value (Windows only), or null when there is none. */
   registry?: (key: string, value: string) => Promise<string | null>

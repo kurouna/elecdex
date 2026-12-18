@@ -45,11 +45,11 @@ export function diagnosticsText(d: SteamDiagnostics): string {
   const lines = [
     `elecdex ${d.version} · ${d.platform} · ${d.install} · steam pane`,
     ...runsLines(d),
-    `steam://  → ${d.protocol ?? '(none)'}`,
+    `steam://  → ${d.protocol === undefined ? '(asked when copied)' : (d.protocol ?? '(none)')}`,
     ...candidateLines(d),
     ...libraryLines(d),
     `watching  ${d.watching.length === 0 ? '(nothing)' : d.watching.join(' · ')}`,
-    `vdf    libraryfolders: ${d.vdf.format === 'none' ? 'none read' : `${d.vdf.format} format`} · manifests: ${d.vdf.manifests} read, ${d.vdf.withLastPlayed} with LastPlayed`,
+    `vdf    libraryfolders: ${d.vdf.format === 'none' ? 'none read' : `${d.vdf.format} format`}${d.vdf.skipped.length === 0 ? '' : ` (not read: ${d.vdf.skipped.join(', ')})`} · manifests: ${d.vdf.manifests} read, ${d.vdf.withLastPlayed} with LastPlayed`,
     `games  ${d.shown} shown · hidden: ${h.tools} tools, ${h.installing} not fully installed, ${h.broken} broken, ${h.tooBig} too big, ${h.duplicate} duplicate`,
     `art    layout: ${d.art.flat} flat, ${d.art.folders} per-appid folders (${d.art.hashFolders} in hash subfolders) · ${d.art.found} icons · ${d.art.none} none`,
   ]

@@ -3,7 +3,7 @@ import { type LazyArt, lazyArt } from '../../lib/lazy-art.svelte.ts'
 
 /**
  * The STEAM pane's pictures (docs/steam.md §6.3): one page-wide cache per look, so two panes, or
- * a pane and its popup, ask main once for each game, and switching the look keeps what the
+ * or a pane opened again, ask main once for each game, and switching the look keeps what the
  * other looks had. A picture found is kept for the page's life; "no picture" only until the next
  * board, Steam fetching pictures after the game is installed.
  */
@@ -27,5 +27,7 @@ let forgottenAt = -1
 export function forgetMissing(rev: number): void {
   if (rev === forgottenAt) return
   forgottenAt = rev
-  for (const cache of caches.values()) cache.forget((_id, art) => art === null)
+  // A request still out (undefined) is let go too: its answer may be a "no picture" from before
+  // the board, which main no longer holds either.
+  for (const cache of caches.values()) cache.forget((_id, art) => art === null || art === undefined)
 }

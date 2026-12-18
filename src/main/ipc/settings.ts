@@ -93,7 +93,14 @@ export function registerSettingsIpc(): SettingsHandle {
 
   const listeners = new Set<(settings: Settings) => void>()
   const notify = (): void => {
-    for (const listener of listeners) listener(settings)
+    for (const listener of listeners) {
+      // One module's fault leaves the others told, and the change made: it is said, not thrown.
+      try {
+        listener(settings)
+      } catch (error) {
+        console.error('[elecdex] a settings listener failed', error)
+      }
+    }
   }
 
   const broadcast = (channel: string, payload: unknown): void => {
@@ -107,6 +114,11 @@ export function registerSettingsIpc(): SettingsHandle {
     // Saved first: a refused write (the file could not be read when it was loaded) leaves what is
     // held, and shown, as it was. Read again then, the file is taken in place of the default.
     store.writeHeld(next, take)
+    announce(next)
+  }
+
+  /** Held, sent to the windows and told to main's modules: what follows a save. */
+  const announce = (next: Settings): void => {
     settings = next
     broadcast(CH.settings.changed, settings)
     notify()
@@ -209,11 +221,12 @@ export function registerSettingsIpc(): SettingsHandle {
       const parsed = SettingsSchema.safeParse(change(settings))
       if (!parsed.success) return null
       try {
-        commit(parsed.data)
+        store.writeHeld(parsed.data, take)
       } catch {
-        // commit saves before it holds: a refused save left the settings as they were.
+        // Saved before held: a refused save leaves the settings as they were.
         return null
       }
+      announce(parsed.data)
       return settings
     },
     dispose: () => {

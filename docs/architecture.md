@@ -1811,9 +1811,9 @@ Ctrl+Shift+P で開くダイアログ（palette/ActionPalette.svelte）。ショ
 - **一覧**（`library.ts`、`vdf.ts`）: `libraryfolders.vdf`（新旧）が挙げるライブラリの `appmanifest_*.acf` を、mtime と大きさが変わったものだけ読み直す。初回のダウンロード中・ツール・壊れたもの・1 MB 超・2 つ目の Steam の同じ appid を除く。上限はライブラリ 64、マニフェスト 5,000
 - **購読**（`service.ts`、`ipc/steam.ts`）: DOCKER と同じボード（`PageSubscribers` と preload の `keyedSubscriptions`）。見えている間だけ読み、各ライブラリの `steamapps` を `DirWatches`（2 秒）で見る。走査は `scan-queue.ts` で 1 つずつ、世代の古い結果は捨てる。ボードは一覧に出る値が変わったときだけ送り、**送るたびに `rev` を進め**、main はそのたびに「画像なし」を忘れる（ページの `forgetMissing` と対）
 - **起動**（`launch.ts`、`programs.ts`）: ページは appid だけを渡し、main が自分のカタログで引いて `steam://rungameid/<appid>` を組み立てる。Windows・macOS は `steam://` を受けるアプリがあるときだけ OS に渡し、Linux は版ごとの固定のコマンド（PATH の絶対パスの項目、次に固定のパス）を `spawn` して 1.5 秒以内の失敗を拾う。購読していないページからの起動は断る。`openExternalIfSafe` は広げない
-- **画像**（`art.ts`）: appid と固定の名前から組み立てたパスを、realpath が librarycache か `hicolor` の中にあるときだけ、上限（アイコン 256 KB、ほか 1 MB）までバイトのまま読み、型は先頭のバイトで決めて `data:` URL で渡す。ページは見え方ごとに `lazyArt` で持つ（ランチャーと共通の `AppGrid`・`AppTile`・`AppIcon`・`tileBlink`）
+- **画像**（`art.ts`、`art-cache.ts`）: appid と固定の名前から組み立てたパスを、realpath が librarycache か `hicolor` の中にあるときだけ、上限（アイコン 256 KB、ほか 1 MB）までバイトのまま読み、型は先頭のバイトで決めて `data:` URL で渡す。ページは見え方ごとに `lazyArt` で持つ（ランチャーと共通の `AppGrid`・`AppTile`・`AppIcon`・`tileBlink`）
 - **設定**: `steam.root` はページから patch できず、main のフォルダー選択（`steam.pickRoot`）で確かめてから `SettingsHandle.write` で書く。`steam.look`（icon・cover・logo）はページの patch で変わる
-- **診断**: main が作り、ホームを `~`、ユーザー名を `<user>` に置き換え、ゲームの名前は入れない（`redact.ts`）。ページは整形だけ（`shared/steam/diagnostics.ts`）
+- **診断**（`diagnose.ts`）: main が作り、ホームを `~`、ユーザー名を `<user>` に置き換え、ゲームの名前は入れない（`redact.ts`）。ページは整形だけ（`shared/steam/diagnostics.ts`）
 - **テスト**: 単体 `tests/unit/steam-*.test.ts`（メモリーのディスク、3 つの OS をどの OS でも、cp932 のレジストリ）、コンポーネント（`lazyArt`、`AppTile`、`forgetMissing`）、e2e `tests/e2e/panes/steam.spec.ts`（`ELECDEX_STEAM_STUB` が一時フォルダーの作り物の Steam だけを見る）、lifecycle・IPC・キーの契約の表に行
 
 設計と決定の記録は **[steam.md](steam.md)**、モックは [steam-mock/index.html](steam-mock/index.html)。

@@ -92,6 +92,22 @@ describe('SettingsHandle.write', () => {
     expect(sent).toEqual([])
   })
 
+  it('says saved when it was, though a module told of it fails, and tells the others', () => {
+    const handle = registerSettingsIpc()
+    running = handle
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const heard: string[] = []
+    handle.onChange(() => {
+      throw new Error('a module’s fault')
+    })
+    handle.onChange((settings) => heard.push(settings.steam.root))
+    const result = handle.write((now) => ({ ...now, steam: { ...now.steam, root: '/mnt/steam' } }))
+    expect(result?.steam.root).toBe('/mnt/steam')
+    expect(heard).toEqual(['/mnt/steam'])
+    expect(error).toHaveBeenCalled()
+    error.mockRestore()
+  })
+
   it('is the only way to the root: the page’s patch leaves it', () => {
     const handle = registerSettingsIpc()
     running = handle

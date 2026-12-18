@@ -73,6 +73,13 @@ test('lists the games, sorts and filters them, and starts the first with Enter',
       { ok: false, error: 'invalid id' },
     ])
     expect(await launches(app)).toHaveLength(2)
+    // ...and only a picture of an appid in a look of three.
+    const pictures = await page.evaluate(async () => [
+      await window.elecdex.steam.art('10/../1', 'icon'),
+      await window.elecdex.steam.art('10', 'poster' as never),
+      await window.elecdex.steam.art('10', 123 as never),
+    ])
+    expect(pictures).toEqual([null, null, null])
 
     // Resting on a tile opens its card: what the tile has no room for.
     await tiles(page).nth(1).hover()
@@ -118,8 +125,9 @@ test('with no Steam, the pane is the diagnostics, which copy', async () => {
   try {
     const text = page.getByTestId('steam-diagnostics-text')
     await expect(text).toContainText('steam not found: choose its folder in settings')
-    // What the stand-in answers, never what this machine has registered.
-    await expect(text).toContainText('steam://  → Steam (stub)')
+    // Launches here run Steam's command (the stand-in is Linux's), so which app takes steam:// is
+    // asked only when copied: the call may wait on xdg-mime.
+    await expect(text).toContainText('steam://  → (asked when copied)')
     await expect(text).toContainText('steam → /usr/games/steam (fixed path; not on PATH)')
     await page.evaluate(() => {
       const copied: string[] = []
@@ -134,6 +142,9 @@ test('with no Steam, the pane is the diagnostics, which copy', async () => {
     await expect(page.getByTestId('steam-diagnostics-copy')).toHaveText('copied')
     const copied = await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied)
     expect(copied[0]).toContain('steam pane')
+    // What the stand-in answers, never what this machine has registered.
+    expect(copied[0]).toContain('steam://  → Steam (stub)')
+    await expect(text).toContainText('steam://  → Steam (stub)')
   } finally {
     await close()
   }
@@ -169,6 +180,12 @@ test('the shortcut pops it up; a game started closes it, and one Escape puts it 
     await steamStub(app, { fail: '', answerAfterMs: 0 })
 
     await page.keyboard.press('Control+Shift+KeyJ')
+    await expect(popup.getByTestId('steam-filter')).toBeFocused()
+    // The diagnostics over the list take the first Escape, and hand the keyboard back.
+    await popup.getByTestId('steam-info').click({ delay: 20 })
+    await expect(popup.getByTestId('steam-diagnostics')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(popup.getByTestId('steam-diagnostics')).toHaveCount(0)
     await expect(popup.getByTestId('steam-filter')).toBeFocused()
     await page.keyboard.type('zzz')
     await page.keyboard.press('Escape')

@@ -81,6 +81,12 @@ onSummoned(
 
 let diagnosticsOpen = $state(false)
 
+/** Closed, the diagnostics hand the keyboard to the filter: what they took it from is gone with them. */
+function closeDiagnostics(): void {
+  diagnosticsOpen = false
+  filterInput?.focus()
+}
+
 /* ---- Starting a game ---- */
 
 let status = $state<{ text: string; error: boolean } | null>(null)
@@ -197,6 +203,8 @@ const hovered = $derived(
       </div>
     </div>
 
+    <!-- The list's room: the diagnostics lie over it exactly, whatever the bar and foot measure. -->
+    <div class="body">
     {#if phase === 'scanning'}
       <p class="empty">scanning steam library…</p>
     {:else if shown.length === 0}
@@ -235,8 +243,9 @@ const hovered = $derived(
     {/if}
 
     {#if diagnosticsOpen}
-      <DiagnosticsView over={true} onclose={() => (diagnosticsOpen = false)} />
+      <DiagnosticsView over={true} onclose={closeDiagnostics} />
     {/if}
+    </div>
 
     <div class="foot">
       <span class="status" class:error={status?.error} data-testid="steam-status">{status?.text ?? ''}</span>
@@ -266,6 +275,14 @@ const hovered = $derived(
   height: 100%;
   min-height: 0;
   padding: var(--space-1) var(--space-1) 0;
+}
+
+.body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .bar {

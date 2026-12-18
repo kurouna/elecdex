@@ -37,6 +37,11 @@ export function lazyArt(fetch: (id: string) => Promise<string | null>): LazyArt 
   const art = new SvelteMap<string, string | null>()
   /** The requests out, each by its own token: one forgotten meanwhile no longer matches. */
   const asking = new Map<string, object>()
+  /**
+   * Ids whose request failed: kept out of `art`, so a tile drawn again asks again (as the launcher
+   * always did), and offered to `forget` as "no picture", so a forgetting asks again too.
+   */
+  const failed = new Set<string>()
   /** Every tile drawn now, with its id, so a forgotten id's tiles can be observed again. */
   const tiles = new Map<HTMLElement, string>()
   /** One observer per grid, gone with its last tile. */
@@ -45,14 +50,14 @@ export function lazyArt(fetch: (id: string) => Promise<string | null>): LazyArt 
   const request = (id: string): void => {
     if (art.has(id) || asking.has(id)) return
     const token = {}
+    failed.delete(id)
     asking.set(id, token)
     fetch(id)
       .then((data) => {
         if (asking.get(id) === token) art.set(id, data)
       })
-      // A failed request is "no picture": it can be forgotten, and asked for again, like one.
       .catch(() => {
-        if (asking.get(id) === token) art.set(id, null)
+        if (asking.get(id) === token) failed.add(id)
       })
       .finally(() => {
         if (asking.get(id) === token) asking.delete(id)
@@ -118,11 +123,13 @@ export function lazyArt(fetch: (id: string) => Promise<string | null>): LazyArt 
     const gone = new Set([
       ...[...art].filter(([id, data]) => filter(id, data)).map(([id]) => id),
       ...[...asking.keys()].filter((id) => filter(id, undefined)),
+      ...[...failed].filter((id) => filter(id, null)),
     ])
     if (gone.size === 0) return
     for (const id of gone) {
       art.delete(id)
       asking.delete(id)
+      failed.delete(id)
     }
     // Observed again, a tile in view is reported at once and asks anew.
     for (const [element, id] of tiles) if (gone.has(id)) observeAgain(element)

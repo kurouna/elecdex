@@ -69,14 +69,23 @@ export interface SteamDiagnostics {
   install: string
   /** The programs a launch runs (Linux), each with where it was found. */
   runs: { program: string; path: string | null; via: 'PATH' | 'fixed path' | null }[]
-  /** The app the OS gives `steam://` to; null for none, undefined when not asked. */
-  protocol: string | null
+  /**
+   * The app the OS gives `steam://` to; null for none. Left out when not asked: on Linux, where
+   * launches do not use it and asking may wait on xdg-mime, only for ⓘ and COPY (§11.2).
+   */
+  protocol?: string | null
   /** Settings' `steam.root`, or null. */
   setting: string | null
   candidates: { root: string; from: string; variant: string; result: string; real: string | null }[]
   libraries: { path: string; variant: string; games: number; state: string }[]
   watching: string[]
-  vdf: { format: 'new' | 'old' | 'mixed' | 'none'; manifests: number; withLastPlayed: number }
+  vdf: {
+    format: 'new' | 'old' | 'mixed' | 'none'
+    /** libraryfolders.vdf files not read, each by why: 'too big', 'broken', 'unreadable'. */
+    skipped: string[]
+    manifests: number
+    withLastPlayed: number
+  }
   shown: number
   hidden: SteamHidden
   art: { flat: number; folders: number; hashFolders: number; found: number; none: number }

@@ -20,7 +20,14 @@ export interface Install {
   vdfs: string[]
 }
 
-export type CandidateResult = 'ok' | 'absent' | 'unreadable' | 'no libraryfolders.vdf' | 'duplicate'
+export type CandidateResult =
+  | 'ok'
+  | 'absent'
+  | 'unreadable'
+  | 'no libraryfolders.vdf'
+  | 'duplicate'
+  /** A settings root neither absolute nor under ~: never tried (service.ts). */
+  | 'not absolute'
 
 export interface CandidateReport {
   root: string

@@ -35,6 +35,12 @@ const TOOL_NAMES: readonly RegExp[] = [
 
 /** StateFlags' bit for a game fully installed. */
 const FULLY_INSTALLED = 4
+/**
+ * StateFlags' bits for an update waiting, running or paused: UpdateRequired 2, UpdateRunning 256,
+ * UpdatePaused 512, UpdateStarted 1024, Downloading 1048576. Not the others: a game running (64),
+ * being validated (131072) or with files missing (32) has no update to show (§5.2).
+ */
+const UPDATE_BITS = 2 | 256 | 512 | 1024 | 1048576
 
 /** A manifest read: a game, or why it is left out. */
 export type Manifest =
@@ -114,7 +120,8 @@ export async function readManifest(
     kind: 'game',
     appid,
     name,
-    updating: flags !== FULLY_INSTALLED,
+    // Past the first install, a missing "fully installed" bit is an update under way too.
+    updating: (flags & FULLY_INSTALLED) === 0 || (flags & UPDATE_BITS) !== 0,
     lastPlayed: lastPlayed ?? 0,
     hasLastPlayed,
     sizeOnDisk: integer(text(state, 'SizeOnDisk')) ?? 0,
@@ -269,17 +276,27 @@ export class LibraryReader {
   }
 }
 
-/** The libraries an install's vdf files name (the root itself first), and their form. */
+/** How a libraryfolders.vdf was read: its form, or why it was not (§5.1, for the diagnostics). */
+export type VdfForm = 'new' | 'old' | 'too big' | 'broken' | 'unreadable'
+
+/** The libraries an install's vdf files name (the root itself first), and how each file read. */
 export async function librariesOf(
   fs: SteamFs,
   install: Install,
-): Promise<{ paths: string[]; formats: ('new' | 'old')[] }> {
+): Promise<{ paths: string[]; formats: VdfForm[] }> {
   const paths = [install.root]
-  const formats: ('new' | 'old')[] = []
+  const formats: VdfForm[] = []
   for (const file of install.vdfs) {
     const read = await readText(fs, file)
-    const vdf = read !== null && read !== 'too big' ? parseVdf(read.text) : null
-    if (vdf === null) continue
+    if (read === null || read === 'too big') {
+      formats.push(read ?? 'unreadable')
+      continue
+    }
+    const vdf = parseVdf(read.text)
+    if (vdf === null) {
+      formats.push('broken')
+      continue
+    }
     const named = libraryPaths(vdf)
     formats.push(named.format)
     paths.push(...named.paths)

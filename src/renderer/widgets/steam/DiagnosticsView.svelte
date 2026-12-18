@@ -18,21 +18,42 @@ const { over, onclose }: Props = $props()
 
 let text = $state<string | null>(null)
 let failed = $state(false)
+/** Whether the text has every line: over the list (ⓘ) at once, as the pane only once copied. */
+let full = $state(false)
+let gone = false
+$effect(() => () => {
+  gone = true
+})
+
+/** Asks main; null for a pane no longer shown when it asked: nothing was read for it. */
+async function make(withAll: boolean): Promise<string | null> {
+  const d = await window.elecdex.steam.diagnostics(withAll)
+  if (d === null) return null
+  if (withAll) full = true
+  return diagnosticsText(d)
+}
+
 $effect(() => {
-  let stale = false
-  window.elecdex.steam.diagnostics().then(
-    (d) => {
-      // Null for a pane no longer shown when it asked: nothing was read for it.
-      if (!stale) text = d === null ? 'shown while the pane is seen' : diagnosticsText(d)
+  make(over).then(
+    (made) => {
+      if (!gone) text = made ?? 'shown while the pane is seen'
     },
     () => {
-      if (!stale) failed = true
+      if (!gone) failed = true
     },
   )
-  return () => {
-    stale = true
-  }
 })
+
+/** COPY: the whole text, the `steam://` line asked now if it was not. */
+async function copy(): Promise<void> {
+  if (text === null) return
+  if (!full) {
+    const made = await make(true).catch(() => null)
+    if (gone) return
+    if (made !== null) text = made
+  }
+  void copied.copy('diag', text)
+}
 
 const copied = new CopyFlag()
 $effect(() => () => copied.dispose())
@@ -68,7 +89,7 @@ function takeFocus(node: HTMLElement): void {
     <button
       type="button"
       disabled={text === null}
-      onclick={() => text !== null && void copied.copy('diag', text)}
+      onclick={() => void copy()}
       data-testid="steam-diagnostics-copy">{copied.key === 'diag' ? 'copied' : 'copy'}</button
     >
     {#if over}
@@ -89,7 +110,7 @@ function takeFocus(node: HTMLElement): void {
 
 .diag.over {
   position: absolute;
-  inset: 2rem var(--space-1) 1.6rem;
+  inset: 0;
   z-index: 2;
   background: var(--surface-2);
 }

@@ -1,10 +1,11 @@
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { MAX_ART_CACHE } from '../../src/main/steam/art-cache.js'
 import { MAX_LIBRARIES } from '../../src/main/steam/library.js'
 import { linuxPlatform } from '../../src/main/steam/platform/linux.js'
 import type { SteamPlatform } from '../../src/main/steam/platform/types.js'
 import type { ProgramDeps } from '../../src/main/steam/programs.js'
-import { MAX_ART_CACHE, SteamService, WATCH_DEBOUNCE_MS } from '../../src/main/steam/service.js'
+import { SteamService, WATCH_DEBOUNCE_MS } from '../../src/main/steam/service.js'
 import type { SteamBoard } from '../../src/shared/steam/types.js'
 import { acf, at, jpegOf, libraryFolders, MemoryFs, steamRoot } from './steam-helpers.js'
 
@@ -27,6 +28,7 @@ function harness(roots: string[] = [at('steam')], options: HarnessOptions = {}) 
   let now = 0
   const timers: { at: number; fn: () => void }[] = []
   let registryReads = 0
+  let protocolAsks = 0
   const platform: SteamPlatform = {
     ...linuxPlatform,
     candidates: async (deps) => [
@@ -70,7 +72,10 @@ function harness(roots: string[] = [at('steam')], options: HarnessOptions = {}) 
       if (i >= 0) timers.splice(i, 1)
     },
     about: { version: '0.0.0', platform: 'test', install: 'test' },
-    protocolApp: () => 'Steam',
+    protocolApp: () => {
+      protocolAsks += 1
+      return 'Steam'
+    },
     programs: options.programs ?? { env: {}, stat: async () => Promise.reject(new Error('none')) },
   })
   const advance = (ms: number) => {
@@ -99,6 +104,7 @@ function harness(roots: string[] = [at('steam')], options: HarnessOptions = {}) 
     settle,
     setRoot: (r: string) => (root = r),
     registryReads: () => registryReads,
+    protocolAsks: () => protocolAsks,
   }
 }
 
@@ -362,7 +368,15 @@ describe('SteamService', () => {
     h.service.setSubscribed(true)
     await h.settle()
     const d = await h.service.diagnostics()
-    expect(d.candidates).toEqual([])
+    expect(d.candidates).toEqual([
+      {
+        root: 'relative/Steam',
+        from: 'settings',
+        variant: 'manual',
+        result: 'not absolute',
+        real: null,
+      },
+    ])
     expect(d.setting).toBe('relative/Steam')
   })
 
@@ -407,5 +421,59 @@ describe('SteamService', () => {
     h.service.setSubscribed(true)
     await h.settle()
     expect((await h.service.diagnostics()).libraries).toHaveLength(MAX_LIBRARIES)
+  })
+
+  it('shows a library under the home’s real path with ~ too, when the home is a link', async () => {
+    const h = harness([at('home', 'Steam')])
+    steamRoot(h.fs, at('real-home', 'Steam'), [acf(10, 'Hollow Lantern')])
+    h.fs.link(at('home'), at('real-home'))
+    h.service.setSubscribed(true)
+    await h.settle()
+    expect(h.boards.at(-1)?.games[0]?.library).toBe(path.join('~', 'Steam'))
+    const d = await h.service.diagnostics()
+    expect(JSON.stringify(d)).not.toContain('real-home')
+  })
+
+  it('starts nothing of the old root, and watches none of it, once the root changed', async () => {
+    const h = harness([])
+    steamRoot(h.fs, at('old'), [acf(10, 'Old Game')])
+    steamRoot(h.fs, at('new'), [acf(11, 'New Game')])
+    h.setRoot(at('old'))
+    h.service.settingsChanged()
+    h.service.setSubscribed(true)
+    await h.settle()
+    expect(h.open()).toEqual([steamapps(at('old'))])
+    h.service.setSubscribed(false)
+    h.setRoot(at('new'))
+    h.service.settingsChanged()
+    expect(await h.service.planFor(10)).toBeNull()
+    h.service.setSubscribed(true)
+    expect(h.service.watched()).not.toContain(steamapps(at('old')))
+    expect(h.open()).not.toContain(steamapps(at('old')))
+    await h.settle()
+    expect(h.open()).toEqual([steamapps(at('new'))])
+  })
+
+  it('asks which app takes steam:// on Linux only for ⓘ and COPY, as launches there never do', async () => {
+    const h = harness()
+    steamRoot(h.fs, at('steam'), [acf(10, 'Hollow Lantern')])
+    h.service.setSubscribed(true)
+    await h.settle()
+    expect((await h.service.diagnostics(false)).protocol).toBeUndefined()
+    expect(h.protocolAsks()).toBe(0)
+    expect((await h.service.diagnostics(true)).protocol).toBe('Steam')
+    expect(h.protocolAsks()).toBe(1)
+  })
+
+  it('says why a libraryfolders.vdf was not read', async () => {
+    const h = harness()
+    steamRoot(h.fs, at('steam'), [acf(10, 'Hollow Lantern')])
+    h.fs.file(at('steam', 'config', 'libraryfolders.vdf'), '"libraryfolders" { "0" ')
+    h.service.setSubscribed(true)
+    await h.settle()
+    expect((await h.service.diagnostics()).vdf).toMatchObject({
+      format: 'new',
+      skipped: ['broken'],
+    })
   })
 })

@@ -110,7 +110,6 @@ export const NO_ARGUMENT = [
   'nowPlaying.watching',
   'docker.watching',
   'steam.watching',
-  'steam.diagnostics',
   'steam.clearRoot',
   'github.watching',
   'aws.profiles',
@@ -569,6 +568,12 @@ export const IPC_ROWS: IpcRow[] = [
       ['10', 'poster'],
       ['10', 123],
     ],
+    refused: { resolves: null },
+  },
+  {
+    method: 'steam.diagnostics',
+    // Not subscribed: nothing is read for a page that shows no list, whatever it asks.
+    bad: [['yes'], [1], [{ full: true }]],
     refused: { resolves: null },
   },
   {

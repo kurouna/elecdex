@@ -1,4 +1,5 @@
 <script lang="ts">
+import { pathsIgnoreCaseOn } from '@shared/steam/paths'
 import type { SteamLook, SteamRootProblem } from '@shared/steam/types'
 import { oneAtATime } from '../../lib/one-at-a-time.ts'
 import { appearance } from '../../stores/appearance.svelte.ts'
@@ -23,7 +24,7 @@ const root = $derived(appearance.settings.steam.root)
 $effect(() => {
   let gone = false
   void window.elecdex.system.info().then((info) => {
-    if (!gone) home = { path: info.host.home, ignoreCase: info.platform === 'win32' }
+    if (!gone) home = { path: info.host.home, ignoreCase: pathsIgnoreCaseOn(info.platform) }
   })
   return () => {
     gone = true

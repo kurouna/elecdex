@@ -24,6 +24,11 @@ const snapHome = (deps: PlatformDeps) => p.join(deps.home, 'snap', 'steam')
 
 const inside = (dir: string, file: string) => file === dir || file.startsWith(`${dir}/`)
 
+/** Whether a real path lies under a folder of the home, by the home as written or its real path. */
+const underHome = (deps: PlatformDeps, folder: (d: PlatformDeps) => string, real: string) =>
+  inside(folder(deps), real) ||
+  (deps.realHome !== undefined && inside(folder({ ...deps, home: deps.realHome }), real))
+
 /** The fixed places each program may be when it is not on PATH (Debian keeps steam in /usr/games). */
 export const PROGRAM_FALLBACKS: Readonly<Record<string, readonly string[]>> = {
   steam: ['/usr/games/steam', '/usr/bin/steam'],
@@ -60,8 +65,8 @@ export const linuxPlatform: SteamPlatform = {
     return found
   },
   variantOf(realRoot, _from, deps): SteamVariant {
-    if (inside(flatpakHome(deps), realRoot)) return 'flatpak'
-    if (inside(snapHome(deps), realRoot)) return 'snap'
+    if (underHome(deps, flatpakHome, realRoot)) return 'flatpak'
+    if (underHome(deps, snapHome, realRoot)) return 'snap'
     return 'native'
   },
   artDirs(_realRoot, variant, deps): string[] {

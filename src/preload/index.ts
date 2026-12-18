@@ -1136,7 +1136,8 @@ const api: ElecdexApi = {
     subscribe: (handler) => subscribeSteam('board', handler),
     art: (id, look) => ipcRenderer.invoke(CH.steam.art, id, look) as Promise<string | null>,
     launch: (id) => ipcRenderer.invoke(CH.steam.launch, id) as Promise<SteamLaunchResult>,
-    diagnostics: () => ipcRenderer.invoke(CH.steam.diagnostics) as Promise<SteamDiagnostics | null>,
+    diagnostics: (full: boolean) =>
+      ipcRenderer.invoke(CH.steam.diagnostics, full) as Promise<SteamDiagnostics | null>,
     watching: () => ipcRenderer.invoke(CH.steam.watching) as Promise<string[]>,
     pickRoot: () => ipcRenderer.invoke(CH.steam.pickRoot) as Promise<SteamPickResult>,
     clearRoot: () => ipcRenderer.invoke(CH.steam.clearRoot) as Promise<SteamRootProblem | null>,

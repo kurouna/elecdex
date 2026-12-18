@@ -194,7 +194,7 @@ describe('the diagnostics as text', () => {
     ],
     libraries: [{ path: '/mnt/games/SteamLibrary', variant: 'native', games: 2, state: 'ok' }],
     watching: ['~/.local/share/Steam/steamapps'],
-    vdf: { format: 'new', manifests: 3, withLastPlayed: 2 },
+    vdf: { format: 'new', skipped: [], manifests: 3, withLastPlayed: 2 },
     shown: 2,
     hidden: { tools: 1, installing: 0, broken: 0, tooBig: 0, duplicate: 0 },
     art: { flat: 0, folders: 2, hashFolders: 1, found: 2, none: 0 },
@@ -219,6 +219,14 @@ describe('the diagnostics as text', () => {
     })
     expect(text).toContain('steam://  → (none)')
     expect(text).toContain('steam not found: choose its folder in settings → steam (steam.root)')
+  })
+  it('says which libraryfolders.vdf files were not read, and why', () => {
+    const text = diagnosticsText({ ...d, vdf: { ...d.vdf, format: 'none', skipped: ['too big'] } })
+    expect(text).toContain('libraryfolders: none read (not read: too big)')
+  })
+  it('says the steam:// line is asked when copied, when it was not asked', () => {
+    const { protocol: _asked, ...unasked } = d
+    expect(diagnosticsText(unasked)).toContain('steam://  → (asked when copied)')
   })
 })
 

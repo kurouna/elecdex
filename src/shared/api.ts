@@ -1084,8 +1084,11 @@ export interface SteamApi {
   art(id: string, look: SteamLook): Promise<string | null>
   /** Starts a game of the board, through Steam. Only from a page that shows the board. */
   launch(id: string): Promise<SteamLaunchResult>
-  /** Null for a page that does not show the board: nothing is read for it. */
-  diagnostics(): Promise<SteamDiagnostics | null>
+  /**
+   * Null for a page that does not show the board: nothing is read for it. `full` for ⓘ and COPY:
+   * the `steam://` line is asked then on every system (on Linux only then).
+   */
+  diagnostics(full: boolean): Promise<SteamDiagnostics | null>
   /** Diagnostics: `['board']` while some page is subscribed, else none. */
   watching(): Promise<string[]>
   /** Opens the OS's folder dialog; the folder chosen, if it holds a Steam, becomes `steam.root`. */

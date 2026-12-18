@@ -98,6 +98,20 @@ describe('the libraries an install names', () => {
 describe('readManifest', () => {
   const noTool = async () => false
 
+  it('marks only an update as updating, not a game running, validated or missing files', async () => {
+    for (const flags of [68, 131076, 36, 12]) {
+      expect(await readManifest(acf(10, 'Rust Bloom', { flags }), 10, noTool)).toMatchObject({
+        kind: 'game',
+        updating: false,
+      })
+    }
+    for (const flags of [516, 1284, 1048580]) {
+      expect(await readManifest(acf(10, 'Rust Bloom', { flags }), 10, noTool)).toMatchObject({
+        updating: true,
+      })
+    }
+  })
+
   it('shows an installed game, and one with an update waiting as updating', async () => {
     expect(
       await readManifest(acf(10, 'Hollow Lantern', { lastPlayed: 1700000000 }), 10, noTool),

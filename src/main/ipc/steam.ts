@@ -156,8 +156,9 @@ export function registerSteamIpc(settings: SettingsHandle): { dispose: () => voi
         if (plan === null) return { ok: false, error: 'not in the steam library' }
         return launch(plan)
       },
-      [CH.steam.diagnostics]: (event): Promise<SteamDiagnostics> | null =>
-        subscribers.has(event.sender) ? service.diagnostics() : null,
+      // `full`: for ⓘ and COPY, which ask which app takes steam:// on every system.
+      [CH.steam.diagnostics]: (event, full): Promise<SteamDiagnostics> | null =>
+        subscribers.has(event.sender) ? service.diagnostics(full === true) : null,
       // Diagnostics: `['board']` while some page is subscribed (§5.4).
       [CH.steam.watching]: () => (subscribers.size > 0 ? ['board'] : []),
       [CH.steam.pickRoot]: async (event): Promise<SteamPickResult> => {
