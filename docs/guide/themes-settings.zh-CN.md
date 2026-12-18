@@ -124,7 +124,7 @@ elecdex 是面向 Windows、macOS 和 Linux 的科幻风格终端模拟器兼系
 
 | 分区 | 内容 |
 | --- | --- |
-| general | appearance（主题、themes folder、动效）、clock（表盘）、sound、terminal（起始文件夹、字号、粘贴多行前询问、响铃）、reading type（ai chat、elec system、translate、rss article）、network（echo host）、git（打开文件的方式）、chip-8（显示核心、蜂鸣器音量）、elec-16（蜂鸣器音量、新窗格的皮肤）、layouts（切换布局前询问）、launcher（列出已安装的应用）、web panes（按主题颜色给页面着色、退出所有网站的登录） |
+| general | appearance（主题、themes folder、动效）、clock（表盘）、sound、terminal（起始文件夹、字号、粘贴多行前询问、响铃）、reading type（ai chat、elec system、translate、rss article）、network（echo host）、git（打开文件的方式）、chip-8（显示核心、蜂鸣器音量）、elec-16（蜂鸣器音量、新窗格的皮肤）、layouts（切换布局前询问）、launcher（列出已安装的应用）、steam（*unreleased*：Steam 文件夹、图片）、web panes（按主题颜色给页面着色、退出所有网站的登录） |
 | window | elecdex 打开在哪个显示器上。窗口之外的图标、最小化和关闭到图标、全局显示/隐藏快捷键、登录时启动和在后台启动，各项只在机器能提供时显示（[键盘与布局](keyboard.zh-CN.md#在后台运行)） |
 | keyboard | 所有快捷键，可重新绑定（[键盘与布局](keyboard.zh-CN.md#重新绑定快捷键)） |
 | alerts | 地震和海啸：数据源、警报、阈值、系统通知、提示音 |
@@ -173,6 +173,8 @@ elecdex 是面向 Windows、macOS 和 Linux 的科幻风格终端模拟器兼系
 | `terminal.win32InputMode` | `true` | Windows：当 ConPTY 请求时，按键以 Windows 键盘事件发送（win32-input-mode），使 Ctrl+Space 等以原本的按键到达控制台程序 |
 | `launcher.showSystem` | `true` | 列出平台自己的应用 |
 | `launcher.items` | `[]` | 手动添加的启动器条目（`name`、`target`，可选 `args`；最多 200 个）；只能在此文件中编辑 |
+| `steam.root` | `""` | （*unreleased*）STEAM 窗格最先尝试的 Steam 文件夹；为空时只在 Steam 的常用位置查找。在 *设置 → steam* 中用 **CHOOSE…** 选择（文件夹中须有 Steam），或在此编辑（[游戏窗格](panes-games.zh-CN.md#设置)） |
+| `steam.look` | `"icon"` | （*unreleased*）STEAM 窗格的图片：`icon`、`cover` 或 `logo` |
 | `keybindings` | `{}` | 快捷键覆盖：操作 id → 按键，或 `null` 表示不绑定（见[键盘与布局](keyboard.zh-CN.md#重新绑定快捷键)） |
 | `window.trayIcon` | `false` | 在窗口之外显示图标 |
 | `window.minimizeToTray` | `false` | 最小化时把窗口隐藏到通知区域 |

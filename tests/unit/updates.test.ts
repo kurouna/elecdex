@@ -7,6 +7,8 @@ describe('compareVersions', () => {
     expect(compareVersions('v1.2.3', '1.2.3')).toBe(0)
     expect(compareVersions('1.10.0', '1.9.9')).toBeGreaterThan(0)
     expect(compareVersions('1.0.0-beta.2', '1.0.0')).toBeLessThan(0)
+    // The STEAM test build (docs/steam.md §13.2): its testers are told of 0.1.14 when it comes.
+    expect(compareVersions('0.1.14', '0.1.14-beta.1')).toBeGreaterThan(0)
     expect(compareVersions('1.0.0-beta.10', '1.0.0-beta.2')).toBeGreaterThan(0)
     expect(compareVersions('1.0.0-alpha', '1.0.0-beta')).toBeLessThan(0)
     expect(compareVersions('nonsense', '1.0.0')).toBe(0)

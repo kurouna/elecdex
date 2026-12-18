@@ -247,6 +247,7 @@ export const STUB_ENV: Record<string, string> = {
   // A stand-in Docker engine: never this machine's containers, and none started or
   // stopped (src/main/docker/stub.ts). Specs change it through globalThis.__elecdexDocker.
   ELECDEX_DOCKER_STUB: '1',
+  ELECDEX_STEAM_STUB: '1',
   // A stand-in gh and aws: never this machine's CLIs, accounts or the network
   // (src/main/cloud-cli/stub-*.ts). Specs change the mode through globalThis.__elecdexCloud.
   ELECDEX_CLOUD_STUB: '1',

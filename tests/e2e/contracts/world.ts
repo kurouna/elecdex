@@ -109,6 +109,7 @@ export function idle(rows: PaneRow[] = PANES): Footprint {
     logwatch: [],
     diskmap: [],
     translate: [],
+    steam: [],
     quakes: false,
     capture: false,
   }

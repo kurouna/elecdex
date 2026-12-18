@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CHANGE_DEBOUNCE_MS, DirWatches, REOPEN_MS } from '../../src/main/fs/dir-watches.js'
 
 /** The file pane's directory watches, against a made-up watcher and clock. */
-function harness() {
+function harness(options: { debounceMs?: number } = {}) {
   let now = 0
   const timers: { at: number; fn: () => void }[] = []
   const opened: string[] = []
@@ -10,30 +10,33 @@ function harness() {
   const handlers = new Map<string, { change: () => void; error: () => void; closed: boolean }>()
   const active = new Set<string>()
   const gone = new Set<string>()
-  const watches = new DirWatches({
-    watch: (dir, change, error) => {
-      if (gone.has(dir)) throw new Error('ENOENT')
-      opened.push(dir)
-      const handler = { change, error, closed: false }
-      handlers.set(dir, handler)
-      return {
-        close: () => {
-          handler.closed = true
-        },
-      }
+  const watches = new DirWatches(
+    {
+      watch: (dir, change, error) => {
+        if (gone.has(dir)) throw new Error('ENOENT')
+        opened.push(dir)
+        const handler = { change, error, closed: false }
+        handlers.set(dir, handler)
+        return {
+          close: () => {
+            handler.closed = true
+          },
+        }
+      },
+      notify: (dir) => notified.push(dir),
+      active: () => [...active],
+      setTimer: (fn, ms) => {
+        const timer = { at: now + ms, fn }
+        timers.push(timer)
+        return timer
+      },
+      clearTimer: (timer) => {
+        const i = timers.indexOf(timer as (typeof timers)[number])
+        if (i >= 0) timers.splice(i, 1)
+      },
     },
-    notify: (dir) => notified.push(dir),
-    active: () => [...active],
-    setTimer: (fn, ms) => {
-      const timer = { at: now + ms, fn }
-      timers.push(timer)
-      return timer
-    },
-    clearTimer: (timer) => {
-      const i = timers.indexOf(timer as (typeof timers)[number])
-      if (i >= 0) timers.splice(i, 1)
-    },
-  })
+    options,
+  )
   const advance = (ms: number) => {
     const until = now + ms
     for (;;) {
@@ -50,6 +53,20 @@ function harness() {
 }
 
 describe('directory watches', () => {
+  it('gather for 200 ms by default, or as long as asked, counted from the first change', () => {
+    const h = harness({ debounceMs: 2000 })
+    h.active.add('/w')
+    h.watches.sync()
+    h.handlers.get('/w')?.change()
+    h.advance(CHANGE_DEBOUNCE_MS)
+    expect(h.notified).toEqual([])
+    // A steady stream (a download rewriting its manifest) is still told once a period.
+    h.handlers.get('/w')?.change()
+    h.advance(2000 - CHANGE_DEBOUNCE_MS)
+    expect(h.notified).toEqual(['/w'])
+    expect(CHANGE_DEBOUNCE_MS).toBe(200)
+  })
+
   it('report a burst of changes once', () => {
     const h = harness()
     h.active.add('/w')

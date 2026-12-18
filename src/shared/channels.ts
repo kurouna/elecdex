@@ -652,6 +652,20 @@ export const CH = {
     /** main -> renderer: a background rescan found a different application list. */
     changed: 'launcher:changed',
   },
+  /** The STEAM pane (docs/steam.md §11.3): one board, read only while a pane is seen. */
+  steam: {
+    /** renderer -> main, fire and forget: keep the board current. */
+    subscribe: 'steam:subscribe',
+    unsubscribe: 'steam:unsubscribe',
+    /** main -> renderer: a SteamBoard. */
+    update: 'steam:update',
+    art: 'steam:art',
+    launch: 'steam:launch',
+    diagnostics: 'steam:diagnostics',
+    watching: 'steam:watching',
+    pickRoot: 'steam:pick-root',
+    clearRoot: 'steam:clear-root',
+  },
   fs: {
     readDir: 'fs:read-dir',
     drives: 'fs:drives',

@@ -264,6 +264,12 @@ const WORKSPACE_CHECKS: Record<InWorld<'workspace'>, (w: World) => Promise<void>
     await press()
     await expect(page.getByTestId('popup-pane')).toHaveAttribute('data-widget', 'launcher')
   },
+  'steam.focus': async ({ page, press }) => {
+    // No STEAM pane in the layout: it pops up, the filter taking the keyboard.
+    await focus(page, 'solo')
+    await press()
+    await expect(page.getByTestId('popup-pane')).toHaveAttribute('data-widget', 'steam')
+  },
   'utility.focus': async ({ page, press }) => {
     await focus(page, 'solo')
     await press()

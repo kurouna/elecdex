@@ -40,6 +40,7 @@ alone tends to break a promise the code quietly depends on. The design is in
 | CLUSTER | [cluster.md](.claude/rules/cluster.md) | §5.20; docs/cluster.md |
 | LOG WATCH | [logwatch.md](.claude/rules/logwatch.md) | §5.21; docs/logwatch.md |
 | DISK MAP | [diskmap.md](.claude/rules/diskmap.md) | §5.30; docs/diskmap.md, diskmap-mock |
+| STEAM | [steam.md](.claude/rules/steam.md) | §5.31; docs/steam.md, steam-mock |
 | Web panes | [web-panes.md](.claude/rules/web-panes.md) | §5.4 |
 | Plugins | [plugins.md](.claude/rules/plugins.md) | docs/plugins.md |
 | AI chat | [ai-chat.md](.claude/rules/ai-chat.md) | §5.7 |
@@ -111,7 +112,7 @@ src/main/        main process: window, ipc/ (handlers, table.ts), store/ (json f
                  one folder per service (weather/, markets/, feeds/, quakes/, orbits/, clipboard/,
                  media/, ai/, agents/, git/, chip8/, elec16/, launcher/, audio/, plugins/, web/,
                  background/, reminders/, updates/, awake/, docker/, logwatch/, secrets/,
-                 translate/, diskmap/, cloud-cli/ (the CLI panes' runner, scheduler, stand-ins, public
+                 translate/, diskmap/, steam/ (platform/: one file a system), cloud-cli/ (the CLI panes' runner, scheduler, stand-ins, public
                  status), aws/, github/),
                  metrics/ (the broker between the collector and pages),
                  boundary-timer.ts (readings on the wall clock's grid)

@@ -63,6 +63,12 @@ export interface SettingsHandle {
   onChange: (handler: (settings: Settings) => void) => void
   /** Absolute path of settings.json. */
   file: string
+  /**
+   * Main's own change, past `applySettingsPatch` (which keeps the page from setting it): the STEAM
+   * pane's `steam.root`, chosen in the OS's folder dialog (docs/steam.md §4.4). Checked against
+   * the schema, then saved and sent as a page's patch is. Null when the result is not valid.
+   */
+  write: (next: (current: Settings) => Settings) => Settings | null
 }
 
 export function registerSettingsIpc(): SettingsHandle {
@@ -92,6 +98,16 @@ export function registerSettingsIpc(): SettingsHandle {
     for (const win of appWindows()) {
       if (!win.webContents.isDestroyed()) win.webContents.send(channel, payload)
     }
+  }
+
+  /** A change made here, from the page or from main: saved, sent to every window, and told. */
+  const commit = (next: Settings): void => {
+    // Saved first: a refused write (the file could not be read when it was loaded) leaves what is
+    // held, and shown, as it was. Read again then, the file is taken in place of the default.
+    store.writeHeld(next, take)
+    settings = next
+    broadcast(CH.settings.changed, settings)
+    notify()
   }
 
   let retry: NodeJS.Timeout | undefined
@@ -166,13 +182,7 @@ export function registerSettingsIpc(): SettingsHandle {
 
       [CH.settings.patch]: (_event, raw: unknown): Settings => {
         const next = applySettingsPatch(settings, raw)
-        if (next === null) return settings
-        // Saved first: a refused write (the file could not be read when it was loaded) leaves what is
-        // held, and shown, as it was. Read again then, the file is taken in place of the default.
-        store.writeHeld(next, take)
-        settings = next
-        broadcast(CH.settings.changed, settings)
-        notify()
+        if (next !== null) commit(next)
         return settings
       },
 
@@ -193,6 +203,12 @@ export function registerSettingsIpc(): SettingsHandle {
       listeners.add(handler)
     },
     file: settingsFile,
+    write: (change) => {
+      const parsed = SettingsSchema.safeParse(change(settings))
+      if (!parsed.success) return null
+      commit(parsed.data)
+      return settings
+    },
     dispose: () => {
       for (const watcher of watchers) watcher.close()
       unwatchFile(settingsFile)

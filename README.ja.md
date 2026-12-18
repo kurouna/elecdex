@@ -89,6 +89,7 @@ elecdex は、組み込みの 45 種のペインを分割とタブで 1 つの�
 | AI | AI chat、ELEC system、TRANSLATE | [AI のペイン](docs/guide/panes-ai.ja.md) |
 | デスク | Calculator、Notes、Tasks、Timer、Clipboard、Calendar、Utility | [デスクのペイン](docs/guide/panes-desk.ja.md) |
 | メディア | Spectrum、Browser、YouTube、X、Mixer、Now playing | [メディアのペイン](docs/guide/panes-media.ja.md) |
+| ゲーム | STEAM（*unreleased*） | [ゲームのペイン](docs/guide/panes-games.ja.md) |
 | レトロ | CHIP-8、ELEC-16（POCKET、HANDHELD、PLAY-320、SCI-128） | [レトロのペイン](docs/guide/panes-retro.ja.md) |
 
 <p align="center">

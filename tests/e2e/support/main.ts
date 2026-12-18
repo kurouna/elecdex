@@ -17,6 +17,7 @@ export const WATCHING_MODULES = [
   'logwatch',
   'translate',
   'diskmap',
+  'steam',
 ] as const
 export type WatchingModule = (typeof WATCHING_MODULES)[number]
 

@@ -13,6 +13,7 @@ import {
 } from './logwatch/types.js'
 import { PLUGIN_ID, type PluginSettings, PluginSettingsSchema } from './plugins.js'
 import { INTENSITIES, MAGNITUDES } from './quakes.js'
+import { SteamLookSchema, SteamSettingsSchema } from './steam/schemas.js'
 import { DEFAULT_THEME_ID } from './theme.js'
 import { TRANSLATE_DEFAULTS, TranslateSettingsSchema } from './translate/settings.js'
 
@@ -162,6 +163,11 @@ export const SettingsSchema = z.object({
       items: z.array(LauncherItemSchema).max(200).default([]),
     })
     .default({ showSystem: true, items: [] }),
+  /**
+   * The STEAM pane (docs/steam.md §4.4): `root`, Steam's folder looked in first (empty: only the
+   * usual places), written by main alone from the OS's folder dialog; `look`, the tiles' pictures.
+   */
+  steam: SteamSettingsSchema,
   /**
    * Shortcut overrides by action id: a chord such as "Ctrl+Shift+KeyA", or null
    * for none. Actions not listed keep their default. An unusable chord, or an
@@ -486,6 +492,8 @@ export interface SettingsPatch {
   sound?: Partial<Settings['sound']>
   motion?: Settings['motion']
   launcher?: { showSystem?: boolean }
+  /** Only the look: the root is main's to write (§4.4). */
+  steam?: { look?: Settings['steam']['look'] }
   terminal?: Partial<Settings['terminal']>
   reading?: Partial<Settings['reading']>
   /** Replaces the whole override map. */
@@ -541,6 +549,12 @@ const patchedDisplayUsable = (window: unknown): boolean =>
   (window as { display: unknown }).display === null ||
   displayNumber.safeParse((window as { display: unknown }).display).success
 
+function patchedSteamLook(current: Settings['steam'], value: unknown): Settings['steam'] {
+  if (typeof value !== 'object' || value === null || !('look' in value)) return current
+  const look = SteamLookSchema.safeParse((value as { look: unknown }).look)
+  return look.success ? { ...current, look: look.data } : current
+}
+
 /** Applies a patch and validates the result; null if the result is invalid. */
 export function applySettingsPatch(current: Settings, patch: unknown): Settings | null {
   if (typeof patch !== 'object' || patch === null) return null
@@ -580,6 +594,9 @@ export function applySettingsPatch(current: Settings, patch: unknown): Settings 
       typeof p.launcher === 'object' && p.launcher !== null && 'showSystem' in p.launcher
         ? { ...current.launcher, showSystem: (p.launcher as { showSystem: unknown }).showSystem }
         : current.launcher,
+    // Only the look. The root names a folder main reads, so the page never sets it: it is chosen
+    // in the OS's own dialog (steam.pickRoot), as the launcher's entries are kept to settings.json.
+    steam: patchedSteamLook(current.steam, p.steam),
   }
   const parsed = SettingsSchema.safeParse(merged)
   return parsed.success ? parsed.data : null

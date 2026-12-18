@@ -49,7 +49,7 @@ beforeEach(() => {
   stubElecdex({
     system: {
       platform: 'win32',
-      info: async () => ({ version: '0.0.0' }),
+      info: async () => ({ version: '0.0.0', platform: 'linux', host: { home: '/home/ada' } }),
       openExternal: async () => {},
       displays: async () => {
         asked++

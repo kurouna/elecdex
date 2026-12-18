@@ -21,7 +21,7 @@
  * as PNG into release/social, which is not committed: the ELEC system pane alone,
  * so nothing of the machine is in them.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -59,6 +59,7 @@ import {
   noGamepads,
   padOf,
 } from './demo-play-kit.mjs'
+import { STEAM_SHOT_GAMES } from './gen-steam-art.mjs'
 import { starHistory } from './github-stars.mjs'
 import { deskFiles, mediaStandIn, presetTrees, withState } from './preset-shots.mjs'
 
@@ -790,6 +791,8 @@ async function shoot(
       ELECDEX_BATTERY_STUB: 'demo',
       // Made-up drives scanned in memory (DISK MAP): never this machine's disks or folder names.
       ELECDEX_DISKMAP_STUB: 'demo',
+      // Steam is looked for only in the made-up folder a shot names: never this machine's games.
+      ELECDEX_STEAM_STUB: '1',
       // A stand-in power-save blocker: a shot never keeps this machine awake.
       ELECDEX_AWAKE_STUB: '1',
       ...agents.env,
@@ -1300,6 +1303,35 @@ async function shootPane(widget, size, { state, name, theme = 'tron', ...options
   const { target, layout } = aloneLayout(widget, size, state)
   await shoot(theme, file, { ...options, layout, paneOnly: target })
 }
+/**
+ * A made-up Steam for the STEAM pane's shot: the made-up games of gen-steam-art.mjs with their
+ * icons, played at made-up times, one with an update waiting, in a folder of its own.
+ */
+function shotSteam() {
+  const root = path.join(mkdtempSync(path.join(tmpdir(), 'elecdex-steam-shot-')), 'Steam')
+  const apps = path.join(root, 'steamapps')
+  const cache = path.join(root, 'appcache', 'librarycache')
+  mkdirSync(apps, { recursive: true })
+  mkdirSync(cache, { recursive: true })
+  const escaped = root.replaceAll('\\', '\\\\')
+  writeFileSync(
+    path.join(apps, 'libraryfolders.vdf'),
+    `"libraryfolders"\n{\n\t"0"\n\t{\n\t\t"path"\t\t"${escaped}"\n\t}\n}\n`,
+  )
+  STEAM_SHOT_GAMES.forEach((game, i) => {
+    const flags = i === 3 ? 6 : 4
+    const played = i < 7 ? 1_765_000_000 - i * 86_400 : 0
+    writeFileSync(
+      path.join(apps, `appmanifest_${game.appid}.acf`),
+      `"AppState"\n{\n\t"appid"\t\t"${game.appid}"\n\t"name"\t\t"${game.name}"\n\t"StateFlags"\t\t"${flags}"\n\t"installdir"\t\t"g${game.appid}"\n\t"LastPlayed"\t\t"${played}"\n\t"SizeOnDisk"\t\t"${(i + 2) * 1_300_000_000}"\n\t"InstalledDepots"\n\t{\n\t\t"${game.appid + 1}"\n\t\t{\n\t\t}\n\t}\n}\n`,
+    )
+    copyFileSync(
+      path.resolve('tests/fixtures/steam', `${game.appid}_icon.png`),
+      path.join(cache, `${game.appid}_icon.jpg`),
+    )
+  })
+  return root
+}
 async function calculating(page) {
   const input = page.getByTestId('calc-input')
   for (const line of ['1280 * 1.1', '365 * 24 * 60', 'sqrt(2) * 100', '0xff + 0b1010', '2 ^ 16']) {
@@ -1380,6 +1412,10 @@ if (only.length === 0 || only.includes('panes') || only.some((n) => n.startsWith
     })
   }
   await shootPane('docker', 'medium', { extra: offCards })
+  await shootPane('steam', 'low', {
+    settings: { steam: { root: shotSteam() } },
+    extra: offCards,
+  })
   await shootPane('github', 'wide', { prepare: starHistory, extra: offCards })
   await shootPane('aws', 'wide', {
     state: { regions: ['ap-northeast-1', 'us-east-1'] },

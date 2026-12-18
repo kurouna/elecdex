@@ -1,0 +1,231 @@
+import path from 'node:path'
+import type { SteamLook } from '@shared/steam/types'
+import { type SteamFs, statOrNull } from './fs.js'
+
+/**
+ * A game's picture (docs/steam.md §6): looked for in Steam's librarycache, in both layouts (flat
+ * `<appid>_icon.jpg`; per appid `<appid>/…`, sometimes one hashed folder deeper), and on Linux in
+ * the hicolor icons Steam leaves for desktop shortcuts. None of it is a published format: every
+ * place is a guess to be checked on real machines (§12).
+ *
+ * Every path is built from the checked appid and fixed names; the file's real path must stay
+ * inside the folder it was looked for in (a link leads nowhere else). The bytes go to the page as
+ * they are, as a data URL typed by their first bytes, never by the name: nothing is decoded or
+ * scaled in main (§6.3).
+ */
+
+/** Largest picture read: an icon is a few kilobytes, a 600x900 cover about 100 KB. */
+export const MAX_ART_BYTES: Readonly<Record<SteamLook, number>> = {
+  icon: 256 * 1024,
+  cover: 1024 * 1024,
+  logo: 1024 * 1024,
+}
+
+/** The hicolor sizes looked for, largest first. */
+const HICOLOR_SIZES = [256, 128, 96, 64, 48, 32]
+
+/** A square icon is small: anything larger is some other picture with a hashed name. */
+const MAX_ICON_SIDE = 256
+
+const HASHED_JPEG = /^[0-9a-f]{40}\.jpg$/i
+
+export const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+
+/** The picture's type from its first bytes: JPEG, PNG, or null for anything else. */
+export function sniffMime(bytes: Uint8Array): 'image/jpeg' | 'image/png' | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)
+    return 'image/jpeg'
+  if (bytes.length >= 8 && PNG_SIGNATURE.every((b, i) => bytes[i] === b)) return 'image/png'
+  return null
+}
+
+/** Start-of-frame markers, which carry the size (not DHT, JPG or DAC, which share the range). */
+const isFrameMarker = (marker: number) =>
+  marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc
+
+/** Markers with no length: fill, start of image, TEM and the restarts. */
+const bare = (marker: number) =>
+  marker === 0xff || marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)
+
+const word = (bytes: Uint8Array, at: number) =>
+  ((bytes[at] as number) << 8) | (bytes[at + 1] as number)
+
+/** The size a start-of-frame segment at `i` carries. */
+function frameSize(bytes: Uint8Array, i: number): { width: number; height: number } | null {
+  if (i + 9 > bytes.length) return null
+  const height = word(bytes, i + 5)
+  const width = word(bytes, i + 7)
+  return width > 0 && height > 0 ? { width, height } : null
+}
+
+/** A JPEG's width and height from its header, without decoding it; null for a broken one. */
+export function jpegSize(bytes: Uint8Array): { width: number; height: number } | null {
+  if (sniffMime(bytes) !== 'image/jpeg') return null
+  let i = 2
+  while (i + 4 <= bytes.length) {
+    if (bytes[i] !== 0xff) return null
+    const marker = bytes[i + 1] as number
+    if (bare(marker)) {
+      i += marker === 0xff ? 1 : 2
+      continue
+    }
+    const length = word(bytes, i + 2)
+    if (length < 2) return null
+    if (isFrameMarker(marker)) return frameSize(bytes, i)
+    i += 2 + length
+  }
+  return null
+}
+
+export interface ArtPlace {
+  /** `<root>/appcache/librarycache` of the game's Steam (its real path, or as built). */
+  librarycache: string
+  /** The platform's other folders (Linux's hicolor). */
+  artDirs: readonly string[]
+  ignoreCase: boolean
+}
+
+export interface FoundArt {
+  file: string
+  /** The folder it must stay inside. */
+  within: string
+}
+
+async function isFile(fs: SteamFs, file: string): Promise<boolean> {
+  return (await statOrNull(fs, file))?.isFile === true
+}
+
+/** A folder's entries, or none. */
+async function list(fs: SteamFs, dir: string): Promise<string[]> {
+  try {
+    return await fs.readdir(dir)
+  } catch {
+    return []
+  }
+}
+
+/** `<appid>/` and the folders one level under it, where the per-appid layout keeps its files. */
+async function appFolders(fs: SteamFs, librarycache: string, appid: number): Promise<string[]> {
+  const top = path.join(librarycache, String(appid))
+  if (!(await statOrNull(fs, top))?.isDirectory) return []
+  const folders = [top]
+  for (const name of await list(fs, top)) {
+    const dir = path.join(top, name)
+    if ((await statOrNull(fs, dir))?.isDirectory) folders.push(dir)
+  }
+  return folders
+}
+
+/** The first of `names` in the flat layout or any per-appid folder. */
+async function named(
+  fs: SteamFs,
+  place: ArtPlace,
+  appid: number,
+  flat: string,
+  inFolder: string,
+): Promise<FoundArt | null> {
+  const flatFile = path.join(place.librarycache, `${appid}_${flat}`)
+  if (await isFile(fs, flatFile)) return { file: flatFile, within: place.librarycache }
+  for (const dir of await appFolders(fs, place.librarycache, appid)) {
+    const file = path.join(dir, inFolder)
+    if (await isFile(fs, file)) return { file, within: place.librarycache }
+  }
+  return null
+}
+
+/** The square icon: the flat `<appid>_icon.jpg`, or the smallest square hashed JPEG. */
+async function squareIcon(fs: SteamFs, place: ArtPlace, appid: number): Promise<FoundArt | null> {
+  const flatFile = path.join(place.librarycache, `${appid}_icon.jpg`)
+  if (await isFile(fs, flatFile)) return { file: flatFile, within: place.librarycache }
+  let best: { file: string; side: number } | null = null
+  for (const dir of await appFolders(fs, place.librarycache, appid)) {
+    for (const name of (await list(fs, dir)).filter((n) => HASHED_JPEG.test(n))) {
+      const file = path.join(dir, name)
+      const side = await squareSide(fs, file)
+      if (side !== null && (best === null || side < best.side)) best = { file, side }
+    }
+  }
+  return best === null ? null : { file: best.file, within: place.librarycache }
+}
+
+/** A small square JPEG's side, or null for anything else (several hashed JPEGs may be there). */
+async function squareSide(fs: SteamFs, file: string): Promise<number | null> {
+  const stat = await statOrNull(fs, file)
+  if (!stat?.isFile || stat.size > MAX_ART_BYTES.icon) return null
+  const size = jpegSize(await fs.readFile(file).catch(() => Buffer.alloc(0)))
+  if (size === null || size.width !== size.height || size.width > MAX_ICON_SIDE) return null
+  return size.width
+}
+
+/** Linux's hicolor icon, largest first. */
+async function hicolorIcon(fs: SteamFs, place: ArtPlace, appid: number): Promise<FoundArt | null> {
+  for (const dir of place.artDirs) {
+    for (const side of HICOLOR_SIZES) {
+      const file = path.join(dir, `${side}x${side}`, 'apps', `steam_icon_${appid}.png`)
+      if (await isFile(fs, file)) return { file, within: dir }
+    }
+  }
+  return null
+}
+
+const icon = async (fs: SteamFs, place: ArtPlace, appid: number) =>
+  (await hicolorIcon(fs, place, appid)) ?? (await squareIcon(fs, place, appid))
+
+/** Where the picture for a look is, in the order of §7.3, or null. */
+export async function findArt(
+  fs: SteamFs,
+  place: ArtPlace,
+  appid: number,
+  look: SteamLook,
+): Promise<FoundArt | null> {
+  if (look === 'cover') return named(fs, place, appid, 'library_600x900.jpg', 'library_600x900.jpg')
+  if (look === 'logo')
+    return (await named(fs, place, appid, 'logo.png', 'logo.png')) ?? icon(fs, place, appid)
+  return (await icon(fs, place, appid)) ?? named(fs, place, appid, 'logo.png', 'logo.png')
+}
+
+const inside = (dir: string, file: string, ignoreCase: boolean): boolean => {
+  const [d, f] = ignoreCase ? [dir.toLowerCase(), file.toLowerCase()] : [dir, file]
+  return f.startsWith(d.endsWith(path.sep) ? d : d + path.sep)
+}
+
+/**
+ * The found picture as a data URL: inside its folder by real path, within the look's size, and a
+ * JPEG or a PNG by its bytes. Null otherwise.
+ */
+export async function readArt(
+  fs: SteamFs,
+  found: FoundArt,
+  look: SteamLook,
+  ignoreCase: boolean,
+): Promise<string | null> {
+  try {
+    const [real, within] = await Promise.all([fs.realpath(found.file), fs.realpath(found.within)])
+    if (!inside(within, real, ignoreCase)) return null
+    const stat = await fs.stat(real)
+    if (!stat.isFile || stat.size > MAX_ART_BYTES[look]) return null
+    const bytes = await fs.readFile(real)
+    const mime = sniffMime(bytes)
+    return mime === null ? null : `data:${mime};base64,${bytes.toString('base64')}`
+  } catch {
+    return null
+  }
+}
+
+/** How a game's pictures are laid out, for the diagnostics (§8.1). */
+export async function artLayout(
+  fs: SteamFs,
+  place: ArtPlace,
+  appid: number,
+): Promise<{ flat: boolean; folder: boolean; hashed: boolean; found: boolean }> {
+  const folders = await appFolders(fs, place.librarycache, appid)
+  const flat =
+    (await isFile(fs, path.join(place.librarycache, `${appid}_icon.jpg`))) ||
+    (await isFile(fs, path.join(place.librarycache, `${appid}_library_600x900.jpg`)))
+  return {
+    flat,
+    folder: folders.length > 0,
+    hashed: folders.length > 1,
+    found: (await icon(fs, place, appid)) !== null,
+  }
+}

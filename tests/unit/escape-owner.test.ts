@@ -17,6 +17,8 @@ const WIDGETS = path.resolve(import.meta.dirname, '../../src/renderer/widgets')
 const NO_MARK: Record<string, string> = {
   'launcher/LauncherWidget.svelte':
     'its Escape empties the filter on the way out: a launcher called up by its key is put away by one Escape, typed or not (launcher.spec)',
+  'steam/SteamWidget.svelte':
+    'as the launcher: its filter is emptied on the way out, so a STEAM pane called up by its key goes with one Escape (steam.spec); the diagnostics own theirs (DiagnosticsView.svelte)',
 }
 
 function svelteFiles(dir: string): string[] {

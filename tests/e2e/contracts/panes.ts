@@ -32,6 +32,7 @@ export interface Footprint {
   logwatch: string[]
   translate: string[]
   diskmap: string[]
+  steam: string[]
   /** The earthquake list is being kept current (`quakes.observe`'s `active`). */
   quakes: boolean
   /** The hidden capture window of the spectrum is open. */
@@ -255,6 +256,7 @@ export const PANES: PaneRow[] = [
   },
   { widget: 'agents', seen: { modules: ['agents'] }, popup: true, zoom: 'full' },
   { widget: 'docker', seen: { modules: ['docker'] }, popup: true, zoom: 'full' },
+  { widget: 'steam', seen: { modules: ['steam'] }, popup: true, zoom: 'full' },
   { widget: 'github', seen: { modules: ['github', 'cloud'] }, popup: true, zoom: 'full' },
   { widget: 'aws', seen: { modules: ['aws', 'cloud'] }, popup: true, zoom: 'full' },
   // Seen, it follows the engine's board. A translation being written goes on unseen (main holds it;

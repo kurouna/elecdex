@@ -124,7 +124,7 @@ Its sections, in order:
 
 | Section | What is in it |
 | --- | --- |
-| general | appearance (theme, themes folder, motion), clock (face), sound, terminal (start folder, type size, ask before pasting several lines, bell), reading type (ai chat, elec system, translate, rss article), network (echo host), git (open files with), chip-8 (show the core, buzzer volume), elec-16 (buzzer volume, skin of a new pane), layouts (ask before switching layout), launcher (list installed applications), web panes (tint pages in the theme's colour, sign out of all sites) |
+| general | appearance (theme, themes folder, motion), clock (face), sound, terminal (start folder, type size, ask before pasting several lines, bell), reading type (ai chat, elec system, translate, rss article), network (echo host), git (open files with), chip-8 (show the core, buzzer volume), elec-16 (buzzer volume, skin of a new pane), layouts (ask before switching layout), launcher (list installed applications), steam (*unreleased*: the Steam folder, pictures), web panes (tint pages in the theme's colour, sign out of all sites) |
 | window | The display elecdex opens on. The icon outside the window, minimising and closing to it, the system-wide show/hide shortcut, launching at sign-in and starting in the background, each only where the machine offers it ([Keyboard and layouts](keyboard.md#running-in-the-background)) |
 | keyboard | Every shortcut, rebindable ([Keyboard and layouts](keyboard.md#rebinding-shortcuts)) |
 | alerts | Earthquakes and tsunamis: source, alerts, thresholds, system notification, alert sound |
@@ -173,6 +173,8 @@ The keys and their defaults (from `src/shared/settings.ts`):
 | `terminal.win32InputMode` | `true` | Windows: send keys as Windows key events when ConPTY asks (win32-input-mode), so Ctrl+Space and the like reach console programs as themselves |
 | `launcher.showSystem` | `true` | List the platform's own applications |
 | `launcher.items` | `[]` | Launcher entries added by hand (`name`, `target`, optional `args`; up to 200); edited in this file only |
+| `steam.root` | `""` | (*unreleased*) The Steam folder the STEAM pane tries first; empty to look only in Steam's usual places. Chosen in *Settings → steam* with **CHOOSE…** (the folder must hold a Steam), or edited here ([Games panes](panes-games.md#settings)) |
+| `steam.look` | `"icon"` | (*unreleased*) The STEAM pane's pictures: `icon`, `cover` or `logo` |
 | `keybindings` | `{}` | Shortcut overrides: action id → chord, or `null` for none ([Keyboard and layouts](keyboard.md#rebinding-shortcuts)) |
 | `window.trayIcon` | `false` | Show the icon outside the window |
 | `window.minimizeToTray` | `false` | Minimising hides the window to the notification area |

@@ -109,6 +109,9 @@ export const NO_ARGUMENT = [
   'nowPlaying.art',
   'nowPlaying.watching',
   'docker.watching',
+  'steam.watching',
+  'steam.diagnostics',
+  'steam.clearRoot',
   'github.watching',
   'aws.profiles',
   'aws.watching',
@@ -181,6 +184,7 @@ export const HANDLER_ONLY = [
   'snippets.onChange',
   'nowPlaying.subscribe',
   'docker.subscribe',
+  'steam.subscribe',
   'cloud.onAlert',
   'translate.subscribe',
   'utility.awake.onChange',
@@ -227,6 +231,10 @@ export const IPC_REASONS: IpcReason[] = [
     method: 'logwatch.pick',
     reason:
       "its one flag only chooses the picker's title; main opens its own picker whatever it is (logwatch.spec drives it)",
+  },
+  {
+    method: 'steam.pickRoot',
+    reason: 'takes nothing: main opens its own folder picker (steam.spec drives it)',
   },
   {
     method: 'diskmap.pickFolder',
@@ -547,6 +555,27 @@ export const IPC_ROWS: IpcRow[] = [
     // A path is not an id: main launches only what its own catalog names (CLAUDE.md, Security).
     bad: [[WIN_PATH], ['C:\\elecdex-e2e-nowhere\\calc.exe'], ['/elecdex-e2e-nowhere/xterm']],
     refused: { resolves: { ok: false, error: 'not in the launcher' } },
+  },
+
+  /* ---- steam ---- */
+  {
+    method: 'steam.art',
+    // An appid is digits; the look one of three. Nothing else names a file (docs/steam.md §6.3).
+    bad: [
+      [123, 'icon'],
+      [WIN_PATH, 'icon'],
+      [UP, 'icon'],
+      ['10/../1', 'icon'],
+      ['10', 'poster'],
+      ['10', 123],
+    ],
+    refused: { resolves: null },
+  },
+  {
+    method: 'steam.launch',
+    // Not subscribed: nothing is started for a page that shows no list; a path is never an id.
+    bad: [[123], [WIN_PATH], ['steam://uninstall/10'], ['10']],
+    refused: { resolves: { ok: false, error: 'not shown' } },
   },
 
   /* ---- clipboard and snippets ---- */

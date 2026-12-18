@@ -214,6 +214,7 @@ describe('every detail card', () => {
       'ClusterCard.svelte',
       'ContainerCard.svelte',
       'FileCard.svelte',
+      'GameCard.svelte',
       'GitCommitCard.svelte',
       'GitFileCard.svelte',
       'GithubWidget.svelte',

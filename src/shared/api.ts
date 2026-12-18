@@ -94,6 +94,13 @@ import type { QuakeAlert, QuakeState } from './quakes.js'
 import type { LayoutTree } from './schemas/layout.js'
 import type { Settings, SettingsPatch } from './settings.js'
 import type { SnippetAdded, SnippetDraft, SnippetView } from './snippets.js'
+import type {
+  SteamBoard,
+  SteamDiagnostics,
+  SteamLaunchResult,
+  SteamLook,
+  SteamPickResult,
+} from './steam/types.js'
 import type { NewTask, Task, TaskList, TaskPatch, TaskReminder, TasksFile } from './tasks.js'
 import type { Theme, ThemeProblem } from './theme.js'
 import type { EngineSourceKind, LicencePage, TranslateBoard } from './translate/board.js'
@@ -1065,6 +1072,26 @@ export interface LauncherApi {
   onChange(handler: () => void): () => void
 }
 
+/**
+ * The STEAM pane (docs/steam.md §11): games by appid, read from Steam's own files on this computer.
+ * The page never gives main a path, a URL or a command.
+ */
+export interface SteamApi {
+  /** Keeps the board current while subscribed: at once, then after each change. */
+  subscribe(handler: (board: SteamBoard) => void): () => void
+  /** A game's picture for a look, as a data URL, or null. */
+  art(id: string, look: SteamLook): Promise<string | null>
+  /** Starts a game of the board, through Steam. Only from a page that shows the board. */
+  launch(id: string): Promise<SteamLaunchResult>
+  diagnostics(): Promise<SteamDiagnostics>
+  /** Diagnostics: `['board']` while some page is subscribed, else none. */
+  watching(): Promise<string[]>
+  /** Opens the OS's folder dialog; the folder chosen, if it holds a Steam, becomes `steam.root`. */
+  pickRoot(): Promise<SteamPickResult>
+  /** Empties `steam.root`. */
+  clearRoot(): Promise<void>
+}
+
 /** Web panes (docs/architecture.md section 5.4): a view main owns, per pane id. */
 export interface WebApi {
   /**
@@ -1222,6 +1249,7 @@ export interface ElecdexApi {
   settings: SettingsApi
   themes: ThemesApi
   launcher: LauncherApi
+  steam: SteamApi
   markets: MarketsApi
   feeds: FeedsApi
   clipboard: ClipboardApi

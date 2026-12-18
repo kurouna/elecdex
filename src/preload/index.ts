@@ -73,6 +73,12 @@ import type { QuakeAlert, QuakeState } from '@shared/quakes'
 import type { LayoutTree } from '@shared/schemas/layout'
 import type { Settings } from '@shared/settings'
 import type { SnippetAdded, SnippetDraft, SnippetView } from '@shared/snippets'
+import type {
+  SteamBoard,
+  SteamDiagnostics,
+  SteamLaunchResult,
+  SteamPickResult,
+} from '@shared/steam/types'
 import type { NewTask, Task, TaskList, TaskPatch, TaskReminder, TasksFile } from '@shared/tasks'
 import type { TranslateBoard } from '@shared/translate/board'
 import type { UpdateStatus } from '@shared/updates'
@@ -362,6 +368,14 @@ const subscribeDocker = keyedSubscriptions<DockerBoard>({
   subscribe: CH.docker.subscribe,
   unsubscribe: CH.docker.unsubscribe,
   event: CH.docker.update,
+  keyOf: () => 'board',
+})
+
+/** The one STEAM board, shared by every pane showing it (docs/steam.md §5.4). */
+const subscribeSteam = keyedSubscriptions<SteamBoard>({
+  subscribe: CH.steam.subscribe,
+  unsubscribe: CH.steam.unsubscribe,
+  event: CH.steam.update,
   keyOf: () => 'board',
 })
 
@@ -1116,6 +1130,15 @@ const api: ElecdexApi = {
     icon: (id) => ipcRenderer.invoke(CH.launcher.icon, id) as Promise<string | null>,
     launch: (id) => ipcRenderer.invoke(CH.launcher.launch, id) as Promise<LaunchResult>,
     onChange: (handler) => listen<void>(CH.launcher.changed, () => handler()),
+  },
+  steam: {
+    subscribe: (handler) => subscribeSteam('board', handler),
+    art: (id, look) => ipcRenderer.invoke(CH.steam.art, id, look) as Promise<string | null>,
+    launch: (id) => ipcRenderer.invoke(CH.steam.launch, id) as Promise<SteamLaunchResult>,
+    diagnostics: () => ipcRenderer.invoke(CH.steam.diagnostics) as Promise<SteamDiagnostics>,
+    watching: () => ipcRenderer.invoke(CH.steam.watching) as Promise<string[]>,
+    pickRoot: () => ipcRenderer.invoke(CH.steam.pickRoot) as Promise<SteamPickResult>,
+    clearRoot: () => ipcRenderer.invoke(CH.steam.clearRoot) as Promise<void>,
   },
   themes: {
     list: () => ipcRenderer.invoke(CH.themes.list) as Promise<ThemeCatalog>,

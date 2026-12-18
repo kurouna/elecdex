@@ -1,0 +1,319 @@
+import path from 'node:path'
+import type { SteamHidden } from '@shared/steam/types'
+import { errorCode, readText, type SteamFs, statOrNull } from './fs.js'
+import type { Install } from './locate.js'
+import { steamappsOf } from './locate.js'
+import { child, parseVdf, text, type VdfObject } from './vdf.js'
+
+/**
+ * The installed games (docs/steam.md §5): each install's libraries from its libraryfolders.vdf
+ * files, each library's appmanifest_<appid>.acf files, what is left out (§5.2), and one tile per
+ * appid however many Steams have it (§4.3).
+ *
+ * A library is read again only as far as it changed: its folder listed, each manifest's time and
+ * size compared with the last reading, and only a new or changed one read (§5.4). A manifest
+ * rewritten only for a download's progress changes nothing a tile shows, so the board stays.
+ */
+
+/** Libraries read at most (§5.1). */
+export const MAX_LIBRARIES = 64
+/** Manifests read at most in one library. */
+export const MAX_MANIFESTS = 5000
+
+const MANIFEST = /^appmanifest_(\d{1,10})\.acf$/
+
+/** Steam's own tools, by appid, that carry no toolmanifest.vdf (§5.2). */
+const TOOL_APPIDS: ReadonlySet<number> = new Set([
+  228980, // Steamworks Common Redistributables
+])
+/** …and by name, for the ones not caught otherwise. */
+const TOOL_NAMES: readonly RegExp[] = [
+  /^Proton( |$)/,
+  /^Steam Linux Runtime/,
+  /^Steamworks Common Redistributables$/,
+]
+
+/** StateFlags' bit for a game fully installed. */
+const FULLY_INSTALLED = 4
+
+/** A manifest read: a game, or why it is left out. */
+export type Manifest =
+  | {
+      kind: 'game'
+      appid: number
+      name: string
+      /** Installed with an update waiting, running or paused (§5.2). */
+      updating: boolean
+      lastPlayed: number
+      hasLastPlayed: boolean
+      sizeOnDisk: number
+    }
+  | { kind: 'hidden'; reason: keyof SteamHidden; hasLastPlayed: boolean }
+
+/** The library folders a libraryfolders.vdf names, and which of its two forms it has (§2). */
+export function libraryPaths(vdf: VdfObject): { paths: string[]; format: 'new' | 'old' } {
+  const top = child(vdf, 'libraryfolders') ?? {}
+  const paths: string[] = []
+  let format: 'new' | 'old' = 'new'
+  for (const [key, value] of Object.entries(top)) {
+    // Only the numbered entries are libraries: TimeNextStatsReport and the like are not.
+    if (!/^\d+$/.test(key)) continue
+    if (typeof value === 'string') {
+      format = 'old'
+      paths.push(value)
+    } else {
+      const folder = text(value, 'path')
+      if (folder) paths.push(folder)
+    }
+  }
+  return { paths, format }
+}
+
+const integer = (value: string | undefined): number | null =>
+  value !== undefined && /^\d+$/.test(value.trim()) ? Number(value.trim()) : null
+
+/** Whether `installdir` names one folder under common/, and nothing else. */
+const isFolderName = (name: string) =>
+  name !== '' && name !== '.' && name !== '..' && !/[\\/]/.test(name)
+
+/** A game whose first install is not done: no "fully installed" bit, and no depots yet (§5.2). */
+function stillInstalling(state: VdfObject, flags: number): boolean {
+  if ((flags & FULLY_INSTALLED) !== 0) return false
+  const depots = child(state, 'InstalledDepots')
+  return depots === undefined || Object.keys(depots).length === 0
+}
+
+/**
+ * An acf's text read into a game or a reason to leave it out. `isTool` asks whether its folder
+ * has a toolmanifest.vdf (asked only for a game that would be shown).
+ */
+export async function readManifest(
+  source: string,
+  fileAppid: number,
+  isTool: (installdir: string) => Promise<boolean>,
+): Promise<Manifest> {
+  const state = child(parseVdf(source) ?? {}, 'AppState')
+  const appid = integer(text(state, 'appid'))
+  const name = text(state, 'name')?.trim() ?? ''
+  const lastPlayed = integer(text(state, 'LastPlayed'))
+  const hasLastPlayed = lastPlayed !== null
+  if (state === undefined || appid !== fileAppid || name === '') {
+    return { kind: 'hidden', reason: 'broken', hasLastPlayed }
+  }
+  const flags = integer(text(state, 'StateFlags')) ?? 0
+  if (stillInstalling(state, flags)) return { kind: 'hidden', reason: 'installing', hasLastPlayed }
+  const installdir = text(state, 'installdir') ?? ''
+  if (
+    TOOL_APPIDS.has(appid) ||
+    TOOL_NAMES.some((pattern) => pattern.test(name)) ||
+    (isFolderName(installdir) && (await isTool(installdir)))
+  ) {
+    return { kind: 'hidden', reason: 'tools', hasLastPlayed }
+  }
+  return {
+    kind: 'game',
+    appid,
+    name,
+    updating: flags !== FULLY_INSTALLED,
+    lastPlayed: lastPlayed ?? 0,
+    hasLastPlayed,
+    sizeOnDisk: integer(text(state, 'SizeOnDisk')) ?? 0,
+  }
+}
+
+/** One library as last read. */
+export interface LibraryState {
+  /** Its real path (or the path as written, when it is missing). */
+  path: string
+  /** The install whose libraryfolders.vdf named it first. */
+  install: Install
+  /** 'ok', 'missing', 'unreadable' */
+  state: string
+  /** Its steamapps folder, the one watched. */
+  steamapps: string | null
+  /** By the manifest's path. */
+  manifests: Map<string, Manifest>
+  /** Left out before being read: too big. */
+  tooBig: number
+}
+
+interface Remembered {
+  mtimeMs: number
+  size: number
+  manifest: Manifest | 'too big'
+}
+
+/** Refused by the system (macOS asks before an external drive is read; §14 item 8). */
+const denied = (error: unknown) => ['EACCES', 'EPERM'].includes(errorCode(error))
+
+/** A game of the catalog: what the page sees, and where main finds it. */
+export interface CatalogGame {
+  appid: number
+  name: string
+  updating: boolean
+  lastPlayed: number
+  sizeOnDisk: number
+  library: string
+  install: Install
+}
+
+export interface Catalog {
+  games: Map<number, CatalogGame>
+  hidden: SteamHidden
+  manifests: number
+  withLastPlayed: number
+}
+
+/**
+ * Reads libraries, remembering each manifest by its file's time and size so a reading again
+ * reads only what changed.
+ */
+export class LibraryReader {
+  readonly #fs: SteamFs
+  /** By the manifest's path. */
+  readonly #seen = new Map<string, Remembered>()
+
+  constructor(fs: SteamFs) {
+    this.#fs = fs
+  }
+
+  /** Forgets every manifest (the roots changed). */
+  clear(): void {
+    this.#seen.clear()
+  }
+
+  async read(folder: string, install: Install): Promise<LibraryState> {
+    const library: LibraryState = {
+      path: folder,
+      install,
+      state: 'ok',
+      steamapps: null,
+      manifests: new Map(),
+      tooBig: 0,
+    }
+    let real: string
+    try {
+      real = await this.#fs.realpath(folder)
+    } catch (error) {
+      library.state = denied(error) ? 'unreadable' : 'missing'
+      return library
+    }
+    library.path = real
+    const steamapps = await steamappsOf(this.#fs, real)
+    if (steamapps === null) {
+      library.state = 'missing'
+      return library
+    }
+    library.steamapps = steamapps
+    let names: string[]
+    try {
+      names = await this.#fs.readdir(steamapps)
+    } catch {
+      library.state = 'unreadable'
+      return library
+    }
+    const present = new Set<string>()
+    for (const name of names.filter((n) => MANIFEST.test(n)).slice(0, MAX_MANIFESTS)) {
+      const file = path.join(steamapps, name)
+      present.add(file)
+      const read = await this.#manifest(file, Number(MANIFEST.exec(name)?.[1]), steamapps)
+      if (read === 'too big') library.tooBig += 1
+      else if (read !== null) library.manifests.set(file, read)
+    }
+    for (const file of this.#seen.keys()) {
+      if (path.dirname(file) === steamapps && !present.has(file)) this.#seen.delete(file)
+    }
+    return library
+  }
+
+  async #manifest(
+    file: string,
+    appid: number,
+    steamapps: string,
+  ): Promise<Manifest | 'too big' | null> {
+    const stat = await statOrNull(this.#fs, file)
+    if (stat === null) return null
+    const before = this.#seen.get(file)
+    if (before !== undefined && before.mtimeMs === stat.mtimeMs && before.size === stat.size) {
+      return before.manifest
+    }
+    const read = await readText(this.#fs, file)
+    if (read === null) return null
+    const manifest =
+      read === 'too big'
+        ? 'too big'
+        : await readManifest(read.text, appid, async (installdir) =>
+            Boolean(
+              (
+                await statOrNull(
+                  this.#fs,
+                  path.join(steamapps, 'common', installdir, 'toolmanifest.vdf'),
+                )
+              )?.isFile,
+            ),
+          )
+    this.#seen.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, manifest })
+    return manifest
+  }
+}
+
+/** The libraries an install's vdf files name (the root itself first), and their form. */
+export async function librariesOf(
+  fs: SteamFs,
+  install: Install,
+): Promise<{ paths: string[]; formats: ('new' | 'old')[] }> {
+  const paths = [install.root]
+  const formats: ('new' | 'old')[] = []
+  for (const file of install.vdfs) {
+    const read = await readText(fs, file)
+    const vdf = read !== null && read !== 'too big' ? parseVdf(read.text) : null
+    if (vdf === null) continue
+    const named = libraryPaths(vdf)
+    formats.push(named.format)
+    paths.push(...named.paths)
+  }
+  return { paths, formats }
+}
+
+/**
+ * One tile per appid: the copy last played, the earlier install on a tie (§4.3). The others count
+ * as duplicates.
+ */
+export function catalogOf(
+  libraries: readonly LibraryState[],
+  show: (folder: string) => string,
+): Catalog {
+  const catalog: Catalog = {
+    games: new Map(),
+    hidden: { tools: 0, installing: 0, broken: 0, tooBig: 0, duplicate: 0 },
+    manifests: 0,
+    withLastPlayed: 0,
+  }
+  for (const library of libraries) {
+    catalog.hidden.tooBig += library.tooBig
+    catalog.manifests += library.tooBig
+    const where = show(library.path)
+    for (const manifest of library.manifests.values())
+      add(catalog, manifest, where, library.install)
+  }
+  return catalog
+}
+
+function add(catalog: Catalog, manifest: Manifest, library: string, install: Install): void {
+  catalog.manifests += 1
+  if (manifest.hasLastPlayed) catalog.withLastPlayed += 1
+  if (manifest.kind === 'hidden') {
+    catalog.hidden[manifest.reason] += 1
+    return
+  }
+  const { appid, name, updating, lastPlayed, sizeOnDisk } = manifest
+  const game: CatalogGame = { appid, name, updating, lastPlayed, sizeOnDisk, library, install }
+  const before = catalog.games.get(appid)
+  if (before !== undefined) catalog.hidden.duplicate += 1
+  if (before === undefined || wins(game, before)) catalog.games.set(appid, game)
+}
+
+const wins = (game: CatalogGame, before: CatalogGame): boolean =>
+  game.lastPlayed !== before.lastPlayed
+    ? game.lastPlayed > before.lastPlayed
+    : game.install.order < before.install.order

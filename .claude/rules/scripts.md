@@ -23,6 +23,7 @@ npm run gen:sky        # SKY star chart: stars.bin and the sky's furniture (HYG 
 npm run gen:chip8      # CHIP-8 library + previews: resources/chip8/programs.json (--archive <dir> to update chip8Archive)
 npm run gen:llama-licenses # the llama.cpp build's licences and its built-in code's: resources/translate/llama.cpp-licenses.txt (run when ENGINE_BUILD changes)
 npm run gen:elec16     # ELEC-16 ROM: BASIC (e16c) -> basic.s, rom/*.s -> rom.json; soft/ -> soft.json
+npm run gen:steam-art  # STEAM shot: made-up games' icons drawn from shapes -> tests/fixtures/steam/
 npm run gen:screenshots # README screenshots in a demo profile (Windows; build first)
 npm run demo:elec      # drives the ELEC pane for a screen recording (Windows; build first; --alone)
 npm run demo:full      # the whole app for a screen recording, windowed (Windows; build first; --probe)

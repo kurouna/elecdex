@@ -39,6 +39,9 @@ the files above is read or edited.
     every 3 s - `=charging`, `=none`);
   - `ELECDEX_DISKMAP_STUB=1`: made-up drives scanned in memory, never this machine's disks
     (`=slow`, `=denied`, `=crash`, `=grow` - a checkpoint more from the second scan on);
+  - `ELECDEX_STEAM_STUB=1`: Steam found only in a made-up folder a test names (`steam.root`, or
+    `globalThis.__elecdexSteam.root`), never this machine's Steam, registry or home; a launch is
+    only noted (`__elecdexSteam.launches`, `fail`, `protocol`);
   - `ELECDEX_PING_HOST=127.0.0.1`: the network panes' internet echo stays on this machine (only a
     loopback address is taken, and then `network.pingHost` in settings.json only if it is loopback too);
   - TRANSLATE: closed ports for `ELECDEX_HF_BASE_URL` and `ELECDEX_LLAMA_RELEASES_URL` (no model

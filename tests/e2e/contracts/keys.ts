@@ -69,6 +69,7 @@ export const KEY_ROWS = {
   'layout.preset.cloud': { world: 'presets' },
   'layout.preset.blank': { world: 'presets' },
   'launcher.focus': { world: 'workspace' },
+  'steam.focus': { world: 'workspace' },
   'utility.focus': { world: 'workspace' },
   'translate.focus': { world: 'workspace' },
   'shell.focus': { world: 'workspace' },

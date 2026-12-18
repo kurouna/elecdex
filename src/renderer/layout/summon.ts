@@ -16,6 +16,7 @@ import { popupPaneId } from './popup.js'
  */
 export const SUMMONS = {
   'launcher.focus': 'launcher',
+  'steam.focus': 'steam',
   'utility.focus': 'utility',
   'translate.focus': 'translate',
 } as const satisfies Partial<Record<KeybindingAction, string>>

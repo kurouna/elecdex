@@ -25,7 +25,7 @@ interface Props extends Omit<HTMLButtonAttributes, 'children'> {
   blinking?: boolean
   pinned?: boolean
   iconTestid?: string | undefined
-  badge?: Snippet
+  badge?: Snippet | undefined
   attach?: Attachment<HTMLElement>
 }
 

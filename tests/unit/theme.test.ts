@@ -184,6 +184,7 @@ describe('settings', () => {
       },
       reading: { aichat: 100, elec: 100, translate: 100, rss: 100 },
       launcher: { showSystem: true, items: [] },
+      steam: { root: '', look: 'icon' },
       keybindings: {},
       window: {
         trayIcon: false,

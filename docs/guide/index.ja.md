@@ -25,6 +25,7 @@ elecdex は、Windows・macOS・Linux 向けの SF 風のターミナルエミ�
 | [AI のペイン](panes-ai.ja.md) | AI chat、ELEC system、TRANSLATE |
 | [デスクのペイン](panes-desk.ja.md) | Calculator、Notes、Tasks、Timer、Clipboard、Calendar、Utility |
 | [メディアのペイン](panes-media.ja.md) | Spectrum、Browser、YouTube、X、Mixer、Now playing |
+| [ゲームのペイン](panes-games.ja.md) | STEAM（*unreleased*） |
 | [レトロのペイン](panes-retro.ja.md) | CHIP-8、ELEC-16（POCKET、HANDHELD、PLAY-320、SCI-128） |
 
 ## 拡張、プライバシー、開発

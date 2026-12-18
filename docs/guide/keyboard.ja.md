@@ -82,6 +82,7 @@ elecdex は Windows・macOS・Linux 向けの SF 風ターミナルエミュレ�
 | --- | --- | --- | --- |
 | Ctrl+Shift+P | Find an action | `palette.open` | アクションパレット: ショートカットのアクション・保存レイアウト・プリセット・テーマ・ペイン・設定のセクションを、文字で探して実行。それぞれのキーつき。取り消せないものは Enter 2 回 |
 | Ctrl+Shift+L | Search the launcher | `launcher.focus` | ランチャーを検索（レイアウトになければワークスペースの上にポップアップ） |
+| Ctrl+Shift+J | Search the Steam library | `steam.focus` | （*unreleased*）STEAM ペインを検索（レイアウトのペイン、無ければポップアップ。ゲームを起動すると閉じる） |
 | Ctrl+Shift+U | Open the utility pane | `utility.focus` | Utility ペインへ（複数あれば押すたびに次へ）。レイアウトになければポップアップし、もう一度押すと閉じる |
 | Ctrl+Shift+Y | Translate the clipboard | `translate.focus` | TRANSLATE ペイン へクリップボードの文を持って行き、すぐ訳す（複数あれば押すたびに次へ。レイアウトになければポップアップ）。クリップボードに文がなければ、空の原文で開く |
 | Ctrl+Shift+. | Open settings | `settings.open` | 設定ダイアログ |
@@ -276,6 +277,6 @@ Linux の IBus がこのキーを Unicode のコード入力に使う環境で�
 - ペインの追加ピッカーで **▣ pop up** を選ぶと、ウィジェットをレイアウトに入れず、× だけの枠でワークスペースの上に表示します。レイアウトは変わらず保存もされません。Escape、×、枠の外のクリックで閉じます。
 - シェル、タイマー（閉じるとカウントダウンが鳴らせないため）、ファイル以外の組み込みペインはすべてポップアップできます。Web ページとプラグインはできません。
 - ポップアップで選んだ表示などは、アプリを終了するまで次に開いたときも残ります。
-- Ctrl+Shift+L もレイアウトにランチャーがなければ同じように開き、ランチャーは何かを起動すると閉じます。Ctrl+Shift+U は Utility ペインを同じように開きます。
+- Ctrl+Shift+L もレイアウトにランチャーがなければ同じように開き、ランチャーは何かを起動すると閉じます。Ctrl+Shift+U は Utility ペインを、Ctrl+Shift+J（*unreleased*）は STEAM ペインを同じように開き、STEAM ペインはゲームを起動すると閉じます。
 
 関連: [テーマと設定](themes-settings.ja.md) · [プラグイン](plugins-use.ja.md) · [開発](develop.ja.md)

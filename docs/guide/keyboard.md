@@ -82,6 +82,7 @@ The type size is kept as `terminal.fontSize` in `settings.json`: 13 px by defaul
 | --- | --- | --- | --- |
 | Ctrl+Shift+P | Find an action | `palette.open` | The action palette: every shortcut's action, saved layout, preset, theme, pane and settings section, found by typing, each with its key. What cannot be undone takes Enter twice |
 | Ctrl+Shift+L | Search the launcher | `launcher.focus` | Searches the launcher; pops one up over the workspace if the layout has none |
+| Ctrl+Shift+J | Search the Steam library | `steam.focus` | (*unreleased*) Searches the STEAM pane: the one in the layout, or popped up if the layout has none; it goes once a game has started |
 | Ctrl+Shift+U | Open the utility pane | `utility.focus` | The utility pane: the next one in the layout, or popped up if the layout has none; pressed again, put away |
 | Ctrl+Shift+Y | Translate the clipboard | `translate.focus` | The TRANSLATE pane with the clipboard's text, translated at once: the next one in the layout, or popped up if the layout has none; with no text on the clipboard, it opens on an empty source |
 | Ctrl+Shift+. | Open settings | `settings.open` | The settings dialog |
@@ -276,6 +277,6 @@ Eleven presets sit under the list in the layouts dialog, each drawn as a small m
 - **▣ pop up** in the add-pane picker shows a widget over the workspace instead, framed with only a ×, and leaves the layout as it was. It is not saved; Escape, the × or a click beside it puts it away.
 - Every built-in pane can be popped up except the shell, the timer (a countdown put away could not ring) and the file browser; no web page or plugin can.
 - What you choose in a popped-up pane is there when you pop it up again, until the app quits.
-- Ctrl+Shift+L does the same for the launcher when the layout has none, and the launcher goes once it has started something. Ctrl+Shift+U does it for the utility pane.
+- Ctrl+Shift+L does the same for the launcher when the layout has none, and the launcher goes once it has started something. Ctrl+Shift+U does it for the utility pane, and Ctrl+Shift+J (*unreleased*) for the STEAM pane, which goes once a game has started.
 
 See also: [Themes and settings](themes-settings.md) · [Plugins](plugins-use.md) · [Develop](develop.md)

@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest'
+import { findArt, jpegSize, MAX_ART_BYTES, readArt, sniffMime } from '../../src/main/steam/art.js'
+import { at, jpegOf, MemoryFs } from './steam-helpers.js'
+
+/** A game's picture in Steam's librarycache and Linux's hicolor (docs/steam.md §6). Made-up bytes. */
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
+const lc = at('root', 'appcache', 'librarycache')
+const place = (artDirs: string[] = []) => ({ librarycache: lc, artDirs, ignoreCase: false })
+const HASH = 'a'.repeat(40)
+const HASH2 = 'b'.repeat(40)
+
+describe('the picture’s type and size, from its bytes', () => {
+  it('knows a JPEG and a PNG by their first bytes, and nothing else', () => {
+    expect(sniffMime(jpegOf(32, 32))).toBe('image/jpeg')
+    expect(sniffMime(PNG)).toBe('image/png')
+    expect(sniffMime(Buffer.from('GIF89a'))).toBeNull()
+    expect(sniffMime(Buffer.alloc(0))).toBeNull()
+  })
+
+  it('reads a JPEG’s size from its frame header, and nothing from a broken or cut one', () => {
+    expect(jpegSize(jpegOf(32, 32))).toEqual({ width: 32, height: 32 })
+    expect(jpegSize(jpegOf(600, 900))).toEqual({ width: 600, height: 900 })
+    expect(jpegSize(jpegOf(32, 32).subarray(0, 12))).toBeNull()
+    expect(jpegSize(Buffer.from([0xff, 0xd8, 0xff, 0x00, 0x00]))).toBeNull()
+    expect(jpegSize(PNG)).toBeNull()
+  })
+})
+
+describe('findArt', () => {
+  it('finds the flat layout’s files', async () => {
+    const fs = new MemoryFs()
+      .file(`${lc}/10_icon.jpg`, jpegOf(32, 32))
+      .file(`${lc}/10_library_600x900.jpg`, jpegOf(600, 900))
+      .file(`${lc}/10_logo.png`, PNG)
+    expect((await findArt(fs, place(), 10, 'icon'))?.file).toContain('10_icon.jpg')
+    expect((await findArt(fs, place(), 10, 'cover'))?.file).toContain('10_library_600x900.jpg')
+    expect((await findArt(fs, place(), 10, 'logo'))?.file).toContain('10_logo.png')
+  })
+
+  it('finds the per-appid layout’s, one hashed folder deeper too, and takes the small square JPEG for the icon', async () => {
+    const fs = new MemoryFs()
+      .file(`${lc}/10/${HASH}.jpg`, jpegOf(460, 215))
+      .file(`${lc}/10/${HASH2}.jpg`, jpegOf(32, 32))
+      .file(`${lc}/10/${'c'.repeat(32)}/library_600x900.jpg`, jpegOf(600, 900))
+      .file(`${lc}/10/logo.png`, PNG)
+    expect((await findArt(fs, place(), 10, 'icon'))?.file).toContain(HASH2)
+    expect((await findArt(fs, place(), 10, 'cover'))?.file).toContain('library_600x900.jpg')
+    expect((await findArt(fs, place(), 10, 'logo'))?.file).toContain('logo.png')
+  })
+
+  it('prefers Linux’s hicolor icon for A, largest first, and falls back from a logo to the icon for C', async () => {
+    const hicolor = at('share', 'icons', 'hicolor')
+    const fs = new MemoryFs()
+      .file(`${hicolor}/32x32/apps/steam_icon_10.png`, PNG)
+      .file(`${hicolor}/128x128/apps/steam_icon_10.png`, PNG)
+      .file(`${lc}/10_icon.jpg`, jpegOf(32, 32))
+    expect((await findArt(fs, place([hicolor]), 10, 'icon'))?.file).toContain('128x128')
+    expect((await findArt(fs, place([hicolor]), 10, 'logo'))?.file).toContain('128x128')
+    expect(await findArt(fs, place([hicolor]), 10, 'cover')).toBeNull()
+    expect(await findArt(fs, place(), 11, 'icon')).toBeNull()
+  })
+})
+
+describe('readArt', () => {
+  it('sends the bytes as they are, typed by them, within the look’s size', async () => {
+    const fs = new MemoryFs()
+      .file(`${lc}/10_icon.jpg`, jpegOf(32, 32))
+      .file(`${lc}/10_logo.png`, jpegOf(8, 8))
+    const icon = await readArt(fs, { file: `${lc}/10_icon.jpg`, within: lc }, 'icon', false)
+    expect(icon).toBe(`data:image/jpeg;base64,${jpegOf(32, 32).toString('base64')}`)
+    // Named .png, a JPEG inside: the bytes decide.
+    expect(await readArt(fs, { file: `${lc}/10_logo.png`, within: lc }, 'logo', false)).toMatch(
+      /^data:image\/jpeg/,
+    )
+  })
+
+  it('reads nothing too big, of another type, or leading out of its folder', async () => {
+    const fs = new MemoryFs()
+      .file(`${lc}/10_icon.jpg`, Buffer.concat([jpegOf(32, 32), Buffer.alloc(MAX_ART_BYTES.icon)]))
+      .file(`${lc}/11_icon.jpg`, Buffer.from('GIF89a'))
+      .file(at('elsewhere', 'secret.jpg'), jpegOf(32, 32))
+      .link(`${lc}/12_icon.jpg`, at('elsewhere', 'secret.jpg'))
+    expect(await readArt(fs, { file: `${lc}/10_icon.jpg`, within: lc }, 'icon', false)).toBeNull()
+    expect(await readArt(fs, { file: `${lc}/11_icon.jpg`, within: lc }, 'icon', false)).toBeNull()
+    expect(await readArt(fs, { file: `${lc}/12_icon.jpg`, within: lc }, 'icon', false)).toBeNull()
+  })
+
+  it('keeps a hicolor icon to its own folder too', async () => {
+    const hicolor = at('share', 'icons', 'hicolor')
+    const fs = new MemoryFs()
+      .file(at('outside.png'), PNG)
+      .link(`${hicolor}/32x32/apps/steam_icon_10.png`, at('outside.png'))
+    const found = await findArt(fs, place([hicolor]), 10, 'icon')
+    expect(found).not.toBeNull()
+    expect(await readArt(fs, found as never, 'icon', false)).toBeNull()
+  })
+})

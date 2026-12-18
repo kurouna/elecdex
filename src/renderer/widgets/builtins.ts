@@ -40,6 +40,7 @@ import QuakesWidget from './quakes/QuakesWidget.svelte'
 import { registerBuiltin } from './registry.ts'
 import RssWidget from './rss/RssWidget.svelte'
 import SkyWidget from './sky/SkyWidget.svelte'
+import SteamWidget from './steam/SteamWidget.svelte'
 import TerminalWidget from './terminal/TerminalWidget.svelte'
 import TimerWidget from './timer/TimerWidget.svelte'
 import TodoWidget from './todo/TodoWidget.svelte'
@@ -323,6 +324,17 @@ registerBuiltin({
   description:
     'Start applications: the Start Menu (or /Applications, .desktop files) plus your own entries.',
   component: LauncherWidget,
+  minSize: { w: 200, h: 120 },
+  zoom: 'full',
+  popup: true,
+})
+
+registerBuiltin({
+  id: 'steam',
+  title: 'steam',
+  description:
+    'Installed Steam games, started with a click. Read from Steam’s own files on this computer; nothing goes online.',
+  component: SteamWidget,
   minSize: { w: 200, h: 120 },
   zoom: 'full',
   popup: true,

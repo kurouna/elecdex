@@ -30,6 +30,7 @@ import { registerPluginsIpc } from './ipc/plugins.js'
 import { type PtyIpc, registerPtyIpc } from './ipc/pty.js'
 import { registerQuakesIpc } from './ipc/quakes.js'
 import { registerSettingsIpc } from './ipc/settings.js'
+import { registerSteamIpc } from './ipc/steam.js'
 import { registerSystemIpc } from './ipc/system.js'
 import { registerTasksIpc } from './ipc/tasks.js'
 import { registerTranslateIpc } from './ipc/translate.js'
@@ -97,6 +98,7 @@ let feedsIpc: { dispose: () => void } | null = null
 let clipboardIpc: ReturnType<typeof registerClipboardIpc> | null = null
 let nowPlayingIpc: { dispose: () => void } | null = null
 let dockerIpc: { dispose: () => void } | null = null
+let steamIpc: { dispose: () => void } | null = null
 let cloudIpc: { dispose: () => void } | null = null
 let chip8Ipc: { dispose: () => void } | null = null
 let elec16Ipc: { dispose: () => void } | null = null
@@ -167,6 +169,7 @@ app.whenReady().then(() => {
   clipboardIpc = registerClipboardIpc()
   nowPlayingIpc = registerNowPlayingIpc()
   dockerIpc = registerDockerIpc()
+  steamIpc = registerSteamIpc(settings)
   cloudIpc = registerCloudIpc(settings)
   chip8Ipc = registerChip8Ipc()
   elec16Ipc = registerElec16Ipc(settings, () => aiLinks)
@@ -266,6 +269,8 @@ app.on('will-quit', () => {
   nowPlayingIpc = null
   dockerIpc?.dispose()
   dockerIpc = null
+  steamIpc?.dispose()
+  steamIpc = null
   cloudIpc?.dispose()
   cloudIpc = null
   chip8Ipc?.dispose()

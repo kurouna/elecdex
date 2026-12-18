@@ -31,6 +31,7 @@ sufficiently verified by hand.
 | [AI panes](panes-ai.md) | AI chat, ELEC system, TRANSLATE |
 | [Desk panes](panes-desk.md) | Calculator, Notes, Tasks, Timer, Clipboard, Calendar, Utility |
 | [Media panes](panes-media.md) | Spectrum, Browser, YouTube, X, Mixer, Now playing |
+| [Games panes](panes-games.md) | STEAM (*unreleased*) |
 | [Retro panes](panes-retro.md) | CHIP-8, ELEC-16 (POCKET, HANDHELD, PLAY-320, SCI-128) |
 
 ## Extending, privacy and development

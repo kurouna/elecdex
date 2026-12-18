@@ -82,6 +82,7 @@ elecdex 是面向 Windows、macOS 和 Linux 的科幻风格终端模拟器兼系
 | --- | --- | --- | --- |
 | Ctrl+Shift+P | Find an action | `palette.open` | 操作面板：输入文字查找并执行所有快捷键操作、已保存布局、预设、主题、窗格和设置分区，并显示各自的按键；无法撤销的操作需按两次 Enter |
 | Ctrl+Shift+L | Search the launcher | `launcher.focus` | 搜索启动器（若布局中没有，则在工作区上方弹出一个） |
+| Ctrl+Shift+J | Search the Steam library | `steam.focus` | （*unreleased*）搜索 STEAM 窗格：布局中的那个，若没有则弹出一个；启动游戏后关闭 |
 | Ctrl+Shift+U | Open the utility pane | `utility.focus` | 实用工具窗格（有多个时每按一次切换到下一个）；布局中没有时弹出，再按一次关闭 |
 | Ctrl+Shift+Y | Translate the clipboard | `translate.focus` | 带着剪贴板中的文本前往 TRANSLATE 窗格 并立即翻译（有多个时每按一次切换到下一个；布局中没有时弹出）；剪贴板中没有文本时，以空的原文打开 |
 | Ctrl+Shift+. | Open settings | `settings.open` | 设置对话框 |
@@ -276,6 +277,6 @@ elecdex 是面向 Windows、macOS 和 Linux 的科幻风格终端模拟器兼系
 - 在添加窗格的选择器中选 **▣ pop up**，组件会以只带 × 的框显示在工作区上方，而不放进布局：布局保持不变，也不会保存；按 Escape、点 × 或点框外即可关闭。
 - 除 shell、计时器（关闭后倒计时无法响铃）和文件浏览器外，所有内置窗格都可以弹出；网页和插件不行。
 - 在弹出窗格中所做的选择，在应用退出前再次弹出时仍会保留。
-- 布局中没有启动器时，Ctrl+Shift+L 也会这样打开它，启动器在启动了程序之后自动关闭。Ctrl+Shift+U 也会这样打开实用工具窗格。
+- 布局中没有启动器时，Ctrl+Shift+L 也会这样打开它，启动器在启动了程序之后自动关闭。Ctrl+Shift+U 也会这样打开实用工具窗格，Ctrl+Shift+J（*unreleased*）则打开 STEAM 窗格，它在启动游戏后关闭。
 
 另见：[主题与设置](themes-settings.zh-CN.md) · [插件](plugins-use.zh-CN.md) · [开发](develop.zh-CN.md)

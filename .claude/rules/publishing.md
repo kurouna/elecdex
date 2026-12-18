@@ -64,5 +64,8 @@ the files above is read or edited.
      the CI run: a failure is fixed, committed and pushed, and released as a new version's tag.
   5. Once the release workflow is done, read the release and its notes (`gh release view`):
      the assets for every platform, and the notes in English and Japanese.
+  - A test build for a request (`v<next>-beta.N`, docs/steam.md §13) goes the same way but is
+    never promoted: the READMEs' status line keeps the last real release, and nothing *unreleased*
+    loses its mark until the real release carries it.
 - **The builds are unsigned**: the README's *If a warning appears* (per OS) and release.yml's
   notes (English and Japanese) say the same; change both.

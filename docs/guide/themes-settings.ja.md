@@ -124,7 +124,7 @@ elecdex は Windows・macOS・Linux 向けの SF 風ターミナルエミュレ�
 
 | セクション | 内容 |
 | --- | --- |
-| general | appearance（テーマ、themes folder、モーション）、clock（文字盤）、sound、terminal（開始フォルダー、文字の大きさ、複数行の貼り付けの確認、ベル）、reading type（ai chat、elec system、translate、rss article）、network（echo host）、git（ファイルを開くコマンド）、chip-8（コアの表示、ブザーの音量）、elec-16（ブザーの音量、新しいペインのスキン）、layouts（レイアウト切り替えの確認）、launcher（インストール済みアプリの一覧）、web panes（ページにテーマの色を付ける、すべてのサイトからサインアウト） |
+| general | appearance（テーマ、themes folder、モーション）、clock（文字盤）、sound、terminal（開始フォルダー、文字の大きさ、複数行の貼り付けの確認、ベル）、reading type（ai chat、elec system、translate、rss article）、network（echo host）、git（ファイルを開くコマンド）、chip-8（コアの表示、ブザーの音量）、elec-16（ブザーの音量、新しいペインのスキン）、layouts（レイアウト切り替えの確認）、launcher（インストール済みアプリの一覧）、steam（*unreleased*: Steam のフォルダー、画像）、web panes（ページにテーマの色を付ける、すべてのサイトからサインアウト） |
 | window | elecdex を開くディスプレイ。ウィンドウの外のアイコン、そこへの最小化と格納、システム全体の表示 / 非表示ショートカット、サインイン時の起動とバックグラウンドでの開始。後者はそれぞれマシンが提供できるときだけ表示されます（[キーボードとレイアウト](keyboard.ja.md#バックグラウンド実行)） |
 | keyboard | すべてのショートカット。割り当てを変えられます（[キーボードとレイアウト](keyboard.ja.md#ショートカットの割り当て変更)） |
 | alerts | 地震と津波: ソース、速報、しきい値、システム通知、警告音 |
@@ -173,6 +173,8 @@ elecdex は Windows・macOS・Linux 向けの SF 風ターミナルエミュレ�
 | `terminal.win32InputMode` | `true` | Windows: ConPTY が求めたとき、キーを Windows のキーイベントとして送る（win32-input-mode）。Ctrl+Space などがそのキーのままコンソールのプログラムに届く |
 | `launcher.showSystem` | `true` | プラットフォームのアプリを一覧に出す |
 | `launcher.items` | `[]` | 手で加えるランチャーの項目（`name`、`target`、任意の `args`。200 個まで）。このファイルでだけ編集します |
+| `steam.root` | `""` | （*unreleased*）STEAM ペインが最初に試す Steam のフォルダー。空なら Steam のいつもの場所だけを探します。*設定 → steam* の **CHOOSE…** で選ぶ（Steam のあるフォルダーに限る）か、ここで書き換えます（[ゲームのペイン](panes-games.ja.md#設定)） |
+| `steam.look` | `"icon"` | （*unreleased*）STEAM ペインの画像: `icon`、`cover`、`logo` |
 | `keybindings` | `{}` | ショートカットの上書き: アクションの id → キー、または割り当てなしの `null`（[キーボードとレイアウト](keyboard.ja.md#ショートカットの割り当て変更)） |
 | `window.trayIcon` | `false` | ウィンドウの外にアイコンを出す |
 | `window.minimizeToTray` | `false` | 最小化で通知領域にしまう |

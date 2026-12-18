@@ -33,13 +33,23 @@ interface Entry {
   timer: unknown
 }
 
+export interface DirWatchOptions {
+  /**
+   * How long changes are gathered before `notify`, counted from the first: a steady stream of
+   * them is still reported once a period. The STEAM pane waits 2 s (docs/steam.md §5.4).
+   */
+  debounceMs?: number
+}
+
 export class DirWatches {
   private readonly deps: DirWatchDeps
+  private readonly debounceMs: number
   private readonly entries = new Map<string, Entry>()
   private readonly reopening = new Map<string, unknown>()
 
-  constructor(deps: DirWatchDeps) {
+  constructor(deps: DirWatchDeps, options: DirWatchOptions = {}) {
     this.deps = deps
+    this.debounceMs = options.debounceMs ?? CHANGE_DEBOUNCE_MS
   }
 
   /** Opens what is watched and not open, closes what is open and no longer watched. */
@@ -92,7 +102,7 @@ export class DirWatches {
     entry.timer = this.deps.setTimer(() => {
       entry.timer = null
       this.deps.notify(dir)
-    }, CHANGE_DEBOUNCE_MS)
+    }, this.debounceMs)
   }
 
   private failed(dir: string): void {

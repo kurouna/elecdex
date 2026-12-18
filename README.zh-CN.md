@@ -88,6 +88,7 @@ elecdex 是一款桌面应用，用分屏和标签页把 45 种内置窗格排�
 | AI | AI chat、ELEC system、TRANSLATE | [AI 窗格](docs/guide/panes-ai.zh-CN.md) |
 | 桌面 | Calculator、Notes、Tasks、Timer、Clipboard、Calendar、Utility | [桌面窗格](docs/guide/panes-desk.zh-CN.md) |
 | 媒体 | Spectrum、Browser、YouTube、X、Mixer、Now playing | [媒体窗格](docs/guide/panes-media.zh-CN.md) |
+| 游戏 | STEAM（*unreleased*） | [游戏窗格](docs/guide/panes-games.zh-CN.md) |
 | 复古 | CHIP-8、ELEC-16（POCKET、HANDHELD、PLAY-320、SCI-128） | [复古窗格](docs/guide/panes-retro.zh-CN.md) |
 
 <p align="center">

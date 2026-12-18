@@ -56,6 +56,7 @@ export const KEYBINDING_ACTIONS = [
   { id: 'layout.preset.cloud', label: 'Go to the cloud preset', chord: 'Ctrl+Shift+F10' },
   { id: 'layout.preset.blank', label: 'Go to the blank preset', chord: 'Ctrl+Shift+F11' },
   { id: 'launcher.focus', label: 'Search the launcher', chord: 'Ctrl+Shift+KeyL' },
+  { id: 'steam.focus', label: 'Search the Steam library', chord: 'Ctrl+Shift+KeyJ' },
   // IBus on a Linux desktop may keep Ctrl+Shift+U for typing a character by its
   // code, so there the key can be taken before elecdex sees it: rebind it.
   { id: 'utility.focus', label: 'Open the utility pane', chord: 'Ctrl+Shift+KeyU' },
