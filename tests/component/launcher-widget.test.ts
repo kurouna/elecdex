@@ -70,6 +70,52 @@ describe('LauncherWidget', () => {
     expect(launch).toHaveBeenCalledTimes(1)
   })
 
+  it('goes, popped up, only once the last started tile has blinked through (found in review)', async () => {
+    vi.useFakeTimers()
+    try {
+      list.mockResolvedValue([entry('Alpha'), entry('Beta')])
+      const ondone = vi.fn()
+      render(LauncherWidget, { props: { paneId: 'p', ondone } as never })
+      await settle()
+      const [alpha, beta] = screen.getAllByTestId('launcher-entry')
+      await fireEvent.click(alpha as HTMLElement)
+      await settle()
+      vi.advanceTimersByTime(300)
+      await fireEvent.click(beta as HTMLElement)
+      await settle()
+      // Alpha's blink was cut short by Beta's: that is no reason to go yet.
+      expect(ondone).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(600)
+      await settle()
+      expect(ondone).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps a later launch’s line its full four seconds: an earlier one’s timer once cleared it', async () => {
+    vi.useFakeTimers()
+    try {
+      list.mockResolvedValue([entry('Alpha'), entry('Beta')])
+      render(LauncherWidget, { props: { paneId: 'p' } as never })
+      await settle()
+      const [alpha, beta] = screen.getAllByTestId('launcher-entry')
+      await fireEvent.click(alpha as HTMLElement)
+      await settle()
+      vi.advanceTimersByTime(3000)
+      await fireEvent.click(beta as HTMLElement)
+      await settle()
+      vi.advanceTimersByTime(1500)
+      await settle()
+      expect(screen.getByTestId('launcher-status').textContent).toBe('started Beta')
+      vi.advanceTimersByTime(2500)
+      await settle()
+      expect(screen.getByTestId('launcher-status').textContent).toBe('')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('asks again when main reports a changed list, keeping the tiles until the answer', async () => {
     let answer: (entries: LauncherEntry[]) => void = () => {}
     list

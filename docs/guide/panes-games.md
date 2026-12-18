@@ -71,7 +71,7 @@ At most 64 libraries and 5,000 manifests are read; a manifest is read again only
 | Linux, snap | `snap run steam steam://rungameid/<appid>` |
 
 - The page names a game by its appid only; the main process looks it up in its own list and builds the address itself, so no path, command or other `steam://` address can be sent from the page.
-- A tile blinks for 0.6 seconds as it starts. Once Steam has taken it, the status line says `sent to Steam: <game>`: Steam itself may still be starting, and the game after it. Another game can be pressed while one is on its way; the same one twice starts it once. A start that fails within 1.5 seconds (the command not found, an exit with an error) is said in red in the status line; a popped-up pane goes when the blink ends, and a failure known only after that is a toast.
+- A tile blinks for 0.6 seconds as it starts. Once Steam has taken it, the status line says `sent to Steam: <game>`: Steam itself may still be starting, and the game after it. Another game can be pressed while one is on its way; the same one twice starts it once. The line says the success of the game pressed last only, and any failure. A start that fails within 1.5 seconds (the command not found, an exit with an error) is said in red in the status line; a popped-up pane goes when the blink of the game pressed last ends, and a failure known only after that is a toast.
 - Steam decides the rest: it may ask to update the game first, or start itself.
 
 ## Diagnostics

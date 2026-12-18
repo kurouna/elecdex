@@ -496,10 +496,13 @@ describe('SteamService', () => {
     steamRoot(h.fs, at('b'), [], [at('lib')])
     steamRoot(h.fs, at('lib'), [acf(10, 'Hollow Lantern')])
     const readdir = vi.spyOn(h.fs, 'readdir')
+    const realpath = vi.spyOn(h.fs, 'realpath')
     h.service.setSubscribed(true)
     await h.settle()
     const lib = path.join(at('lib'), 'steamapps')
     expect(readdir.mock.calls.filter(([dir]) => dir === lib)).toHaveLength(1)
+    // Its path made real once a root names it, never again inside the reading.
+    expect(realpath.mock.calls.filter(([dir]) => dir === at('lib'))).toHaveLength(2)
     expect((await h.service.diagnostics()).libraries).toHaveLength(3)
   })
 

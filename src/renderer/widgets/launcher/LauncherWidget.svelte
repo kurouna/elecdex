@@ -91,7 +91,12 @@ $effect(() => {
  * ends: re-ordering at once slid another app under the blink.
  */
 const blinker = tileBlink()
-$effect(() => () => blinker.dispose())
+/** One timer for the status line: each launch's line is kept its full time, then cleared. */
+let statusTimer: ReturnType<typeof setTimeout> | undefined
+$effect(() => () => {
+  blinker.dispose()
+  clearTimeout(statusTimer)
+})
 
 const launch = oneAtATime(async (entry: LauncherEntry | undefined): Promise<void> => {
   if (!entry) return
@@ -105,12 +110,13 @@ const launch = oneAtATime(async (entry: LauncherEntry | undefined): Promise<void
   // Done once the blink is seen: a launcher popped up for this goes then - unless
   // it has gone already, when `ondone` could close what was popped up since.
   if (result.ok)
-    void blinkDone.then(() => {
+    void blinkDone.then((through) => {
       launched += 1
-      if (!blinker.gone) ondone?.()
+      if (through) ondone?.()
     })
   else sfx.play('alarm')
-  setTimeout(() => {
+  clearTimeout(statusTimer)
+  statusTimer = setTimeout(() => {
     status = null
   }, 4000)
 })

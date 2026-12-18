@@ -75,24 +75,26 @@ let notFound = $state<{ focus: () => void } | null>(null)
 // With no Steam found there is no filter: LOOK AGAIN takes it, so nothing typed goes elsewhere.
 // Called up while still scanning, the filter shown then may go with the first board, so the
 // keyboard is placed again until one has come.
-let summoned = $state(false)
+// Counted, not a flag: a second press while still scanning places the keyboard again.
+let summons = $state(0)
 onSummoned(
   () => paneId,
   () => {
-    summoned = true
+    summons += 1
   },
 )
-let placed: { focus: () => void } | null = null
+let placed: { target: { focus: () => void }; summon: number } | null = null
+let answered = 0
 $effect(() => {
-  if (!summoned) return
+  if (summons === answered) return
   const target = filterInput ?? notFound
-  if (target !== null && target !== placed) {
-    placed = target
+  if (target !== null && (placed?.target !== target || placed.summon !== summons)) {
+    placed = { target, summon: summons }
     target.focus()
     if (target === filterInput) filterInput.select()
   }
   if (phase !== 'scanning') {
-    summoned = false
+    answered = summons
     placed = null
   }
 })
@@ -125,6 +127,11 @@ $effect(() => () => {
 
 /** Games on their way: main answers a launch only after up to 1.5 s (§11.2). */
 const starting = new Set<string>()
+/**
+ * The game pressed last: the status line says how it went, never an earlier one's success, which
+ * may answer after it. A failure is always said: lost, it would be a game that silently did not start.
+ */
+let lastPressed: string | null = null
 
 /**
  * Starts a game. Main answers only after up to 1.5 s, so another game may be pressed meanwhile;
@@ -133,6 +140,7 @@ const starting = new Set<string>()
 function launch(game: SteamGame | undefined): void {
   if (game === undefined || starting.has(game.id)) return
   starting.add(game.id)
+  lastPressed = game.id
   void start(game).finally(() => starting.delete(game.id))
 }
 
@@ -148,14 +156,15 @@ async function start(game: SteamGame): Promise<void> {
   sfx.play('granted')
   say(`starting ${game.name}…`, false)
   let failed = false
-  void blinkDone.then(() => {
-    if (!failed && !blinker.gone) ondone?.()
+  // Only a blink seen through: one cut short by the next press leaves the pane to that one's.
+  void blinkDone.then((through) => {
+    if (through && !failed) ondone?.()
   })
   const result = await window.elecdex.steam
     .launch(game.id)
     .catch((): SteamLaunchResult => ({ ok: false, error: 'main did not answer' }))
   if (result.ok) {
-    if (!blinker.gone) say(`sent to Steam: ${game.name}`, false)
+    if (!blinker.gone && lastPressed === game.id) say(`sent to Steam: ${game.name}`, false)
     return
   }
   failed = true

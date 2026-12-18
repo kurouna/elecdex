@@ -373,17 +373,30 @@ export class SteamService {
       const named = await librariesOf(this.#deps.fs, install)
       formats.push(...named.formats)
       stamps.push(...(await this.#stampsOf(install)))
-      for (const folder of named.paths) {
-        if (read.length >= MAX_LIBRARIES) break
-        // Told apart by real path before reading, so a library both roots name is listed once.
-        const real = await this.#deps.fs.realpath(folder).catch(() => folder)
-        const key = this.#deps.platform.pathsIgnoreCase ? real.toLowerCase() : real
-        if (seen.has(key)) continue
-        seen.add(key)
-        read.push(await this.#reader.read(folder, install))
-      }
+      await this.#readLibraries(named.paths, install, seen, read)
     }
     return { libraries: read, located, formats, stamps }
+  }
+
+  /**
+   * Reads an install's libraries into `read`, up to MAX_LIBRARIES. Each is told apart by its real
+   * path before it is read, so a library two roots name is read and listed once.
+   */
+  async #readLibraries(
+    folders: readonly string[],
+    install: Install,
+    seen: Set<string>,
+    read: LibraryState[],
+  ): Promise<void> {
+    for (const folder of folders) {
+      if (read.length >= MAX_LIBRARIES) return
+      const resolved = await this.#reader.resolve(folder)
+      const real = 'real' in resolved ? resolved.real : folder
+      const key = this.#deps.platform.pathsIgnoreCase ? real.toLowerCase() : real
+      if (seen.has(key)) continue
+      seen.add(key)
+      read.push(await this.#reader.read(folder, install, resolved))
+    }
   }
 
   /** Only the libraries whose steamapps folder changed; the others as they were. */

@@ -10,8 +10,12 @@ export interface TileBlink {
   readonly blinking: string | null
   /** Unmounted: a blink ended by that is not a launch seen through, and says nothing is done. */
   readonly gone: boolean
-  /** Blinks `id` (ending any blink before), resolving when it ends. */
-  blink(id: string): Promise<void>
+  /**
+   * Blinks `id` (ending any blink before), resolving when it ends: true when it ran its time,
+   * false when another blink or the pane's going cut it short. Only a blink seen through may
+   * close a popped-up pane: one cut by a second press closed it at that press (found in review).
+   */
+  blink(id: string): Promise<boolean>
   /** The pane goes: the blink in progress ends, and its waiters run at once. */
   dispose(): void
 }
@@ -24,7 +28,7 @@ export function tileBlink(ms = TILE_BLINK_MS): TileBlink {
   let blinking = $state<string | null>(null)
   let gone = false
   let timer: ReturnType<typeof setTimeout> | undefined
-  /** Ends the blink in progress; waiters for it run at once. */
+  /** Ends the blink in progress, cut short; waiters for it run at once. */
   let endBlink: (() => void) | null = null
 
   return {
@@ -37,15 +41,16 @@ export function tileBlink(ms = TILE_BLINK_MS): TileBlink {
     blink(id) {
       endBlink?.()
       blinking = id
-      return new Promise<void>((resolve) => {
-        const end = (): void => {
+      return new Promise<boolean>((resolve) => {
+        const end = (through: boolean): void => {
           clearTimeout(timer)
-          if (endBlink === end) endBlink = null
+          if (endBlink === cut) endBlink = null
           blinking = null
-          resolve()
+          resolve(through)
         }
-        endBlink = end
-        timer = setTimeout(end, ms)
+        const cut = (): void => end(false)
+        endBlink = cut
+        timer = setTimeout(() => end(true), ms)
       })
     },
     dispose() {

@@ -193,7 +193,17 @@ export class LibraryReader {
     this.#seen.clear()
   }
 
-  async read(folder: string, install: Install): Promise<LibraryState> {
+  /** A library folder's real path, or why there is none. */
+  async resolve(folder: string): Promise<ResolvedFolder> {
+    try {
+      return { real: await this.#fs.realpath(folder) }
+    } catch (error) {
+      return { state: denied(error) ? 'unreadable' : 'missing' }
+    }
+  }
+
+  /** Reads a library; `resolved` is its folder's `resolve`, when the caller has it already. */
+  async read(folder: string, install: Install, resolved?: ResolvedFolder): Promise<LibraryState> {
     const library: LibraryState = {
       path: folder,
       install,
@@ -202,13 +212,12 @@ export class LibraryReader {
       manifests: new Map(),
       tooBig: 0,
     }
-    let real: string
-    try {
-      real = await this.#fs.realpath(folder)
-    } catch (error) {
-      library.state = denied(error) ? 'unreadable' : 'missing'
+    const where = resolved ?? (await this.resolve(folder))
+    if ('state' in where) {
+      library.state = where.state
       return library
     }
+    const real = where.real
     library.path = real
     const steamapps = await steamappsOf(this.#fs, real)
     if (steamapps === null) {
@@ -275,6 +284,9 @@ export class LibraryReader {
     return manifest
   }
 }
+
+/** A library folder's real path, or why it has none. */
+export type ResolvedFolder = { real: string } | { state: 'missing' | 'unreadable' }
 
 /** How a libraryfolders.vdf was read: its form, or why it was not (§5.1, for the diagnostics). */
 export type VdfForm = 'new' | 'old' | 'too big' | 'broken' | 'unreadable'

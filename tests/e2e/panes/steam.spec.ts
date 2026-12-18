@@ -197,6 +197,67 @@ test('the shortcut pops it up; a game started closes it, and one Escape puts it 
   }
 })
 
+test('while a launch waits on Steam another game starts, the same one twice starts once, and the line says the last', async () => {
+  const steam = fakeSteam(GAMES)
+  const { app, page, close } = await launch(undefined, {
+    layout: single('steam', { id: 's' }),
+    settings: { steam: { root: steam.root } },
+  })
+  try {
+    await expect(tiles(page)).toHaveCount(3)
+    // Every text the status line shows, as it shows it.
+    await page.evaluate(() => {
+      const seen: string[] = []
+      ;(window as unknown as { __said: string[] }).__said = seen
+      const line = document.querySelector('[data-testid=steam-status]') as HTMLElement
+      new MutationObserver(() => seen.push(line.textContent ?? '')).observe(line, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      })
+    })
+    await steamStub(app, { answerAfterMs: 1500 })
+    const hollow = page.locator('[data-testid=steam-game][data-id="10"]')
+    const orbit = page.locator('[data-testid=steam-game][data-id="20"]')
+    await hollow.click({ delay: 20 })
+    await hollow.click({ delay: 20 })
+    await orbit.click({ delay: 20 })
+    await expect(page.getByTestId('steam-status')).toHaveText('sent to Steam: Orbit Drift')
+    const argv = (await launches(app)).map((l) => (l as { argv: string[] }).argv[1])
+    expect(argv).toEqual(['steam://rungameid/10', 'steam://rungameid/20'])
+    // Hollow Lantern's answer came while Orbit Drift was the one pressed last: never said.
+    const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said)
+    expect(said).not.toContain('sent to Steam: Hollow Lantern')
+  } finally {
+    await close()
+  }
+})
+
+test('popped up, it goes only after the blink of the game pressed last', async () => {
+  const steam = fakeSteam(GAMES)
+  const { app, page, close } = await launch(undefined, {
+    layout: single('clock', { id: 'c' }),
+    settings: { steam: { root: steam.root } },
+  })
+  try {
+    await steamStub(app, { answerAfterMs: 1500 })
+    await page.keyboard.press('Control+Shift+KeyJ')
+    const popup = page.getByTestId('popup-pane')
+    await expect(popup.getByTestId('steam-game')).toHaveCount(3)
+    await popup.locator('[data-testid=steam-game][data-id="10"]').click({ delay: 20 })
+    const orbit = popup.locator('[data-testid=steam-game][data-id="20"]')
+    const pressed = Date.now()
+    await orbit.click({ delay: 20 })
+    await expect(popup).toHaveCount(0)
+    // Gone no sooner than Orbit Drift's whole blink (0.6 s, then the power-off): Hollow Lantern's,
+    // cut short by it, closed the popup at once before (found in review).
+    expect(Date.now() - pressed).toBeGreaterThanOrEqual(600)
+    await expect.poll(async () => (await launches(app)).length).toBe(2)
+  } finally {
+    await close()
+  }
+})
+
 test('with no Steam, the shortcut gives the keyboard to LOOK AGAIN, which finds Steam installed since', async () => {
   const { app, page, close } = await launch(undefined, { layout: single('shell', { id: 't' }) })
   try {
