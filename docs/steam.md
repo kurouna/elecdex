@@ -1,7 +1,7 @@
 # STEAM ペイン 設計
 
-> 設計案 第 4 版（2026-12-19）。まだ実装していない。利用者の設計メモを取り込み、Fable 5.2 と Opus 5.5 の
-> レビューを反映した（§18）。未決は §14。
+> 設計案 第 5 版（2026-12-19）。まだ実装していない。利用者の設計メモを取り込み、Fable 5.2 と Opus 5.5 の
+> レビューを反映した（§18）。決めたことと未決は §14。
 > 見た目のたたき台はモック [steam-mock/index.html](steam-mock/index.html)（ブラウザで開くだけで動く。
 > ゲームはすべて架空で、画像もモックの中で描いている。ほかのモックと同じく表示用のフォントだけ Google Fonts から読む）。
 
@@ -27,6 +27,10 @@ Steam Library」（zelon88）への答え。依頼者は Lubuntu 24（5 画面�
 | 2026-12-19 | 診断の表示を持ち、テキストでコピーできる（§8）。依頼者が離れた場所から調べられるように | 利用者の指示 |
 | 2026-12-19 | テスト版は既存の release.yml でプレリリース `v0.1.14-beta.1` として出し、正式版に昇格させない（§13） | 利用者の指示 |
 | 2026-12-19 | 実在のゲームの名前・画像、Valve のロゴはリポジトリに入れない（モック、テスト、スクリーンショット、デモ） | 利用者の指示 |
+| 2026-12-19 | ペインの名前は `steam`、ショートカットは Ctrl+Shift+J、プリセットには入れない | 利用者の決定（§14） |
+| 2026-12-19 | 画像の描き方 A・B・C を設定 `steam.look` で選べる。既定は A（アイコン） | 利用者の提案（§4.4、§7.3） |
+| 2026-12-19 | ガイドに新しいページ `panes-games.md` を作る | 利用者の提案（§16） |
+| 2026-12-19 | インストール先を設定ダイアログで選べ、`steam.root` に入る。空なら既定の場所、指定があればまずそこから。パスは main が開く OS のフォルダー選択でだけ決まる | 利用者の提案、選び方は設計（§4.4） |
 
 ## 1. 目的と非目的
 
@@ -98,6 +102,7 @@ src/renderer/widgets/steam/
   art.ts              lazyArt にゲームの画像の取り方を渡すだけ
   GameCard.svelte     詳細カード（HoverCard を使う。hover-card.test.ts の一覧に載せる）
   DiagnosticsView.svelte  診断の表示（Escape で閉じる。data-owns-escape を持つ）
+  SteamSettings.svelte    設定ダイアログの STEAM の節（インストール先の CHOOSE…・CLEAR、画像の種類。§4.4）
 src/renderer/widgets/common/
   AppIcon.svelte      ランチャーから切り出すアイコンの描き方（§7）
   AppTile.svelte      ランチャーから切り出すタイル（ボタン、点滅、AppIcon、名前、札とカードのスニペット）
@@ -128,7 +133,7 @@ interface PlatformDeps {
   home: string
   env: Readonly<Record<string, string | undefined>>
   registry?: (key: string, value: string) => Promise<string | null>   // Windows だけ
-  manualRoots: readonly string[]                                        // settings.json の steam.roots
+  manualRoot: string | null                                             // settings.json の steam.root（空なら null）
 }
 
 interface SteamPlatform {
@@ -189,9 +194,10 @@ interface SteamPlatform {
 |---|---|
 | `src/renderer/widgets/builtins.ts` | `registerBuiltin({ id: 'steam', … })` 1 つ（§10.4） |
 | `src/main/index.ts` | `registerSteamIpc` の登録と dispose |
-| `src/shared/channels.ts` | `CH.steam` の 7 つ（§11.3） |
+| `src/shared/channels.ts` | `CH.steam` の 9 つ（§11.3） |
+| `src/renderer/SettingsDialog.svelte` | general の節、ランチャーの `<h3>launcher</h3>` の下に `<SteamSettings />` を 1 行（中身は `widgets/steam/SteamSettings.svelte`。1,500 行を超えるダイアログに STEAM の作りを書き込まない） |
 | `src/shared/api.ts`、`src/preload/index.ts` | `window.elecdex.steam` の型と実装。購読は既存の `keyedSubscriptions` で数える（§5.4） |
-| `src/shared/settings.ts` | `steam` 節（`roots`）。`applySettingsPatch` には足さない（§4.4） |
+| `src/shared/settings.ts` | `steam` 節（`root`・`look`）。`applySettingsPatch` には `look` だけを足し、`root` は足さない（§4.4） |
 | `src/shared/keybindings.ts`、`src/renderer/layout/summon.ts` | `steam.focus` 1 行ずつ |
 | `src/main/fs/dir-watches.ts` | まとめる時間（今は定数 200 ms）をコンストラクターの選択肢にする。既定は 200 ms のままで、file ペインは変わらない |
 
@@ -229,9 +235,9 @@ Steam を知らない（Steam が作る `.desktop` やスタートメニュー�
 
 | OS | 候補（この順） |
 |---|---|
-| Windows | 設定の `steam.roots` → レジストリ `HKCU\Software\Valve\Steam` の `SteamPath` → `HKLM\SOFTWARE\WOW6432Node\Valve\Steam` の `InstallPath` → `%ProgramFiles(x86)%\Steam`（無ければ `C:\Program Files (x86)\Steam`） |
-| Linux | 設定の `steam.roots` → `~/.steam/steam` → `~/.steam/root` → `$XDG_DATA_HOME/Steam`（既定 `~/.local/share/Steam`、deb）→ `~/.var/app/com.valvesoftware.Steam/.local/share/Steam`（Flatpak）→ `~/.var/app/com.valvesoftware.Steam/data/Steam`（古い Flatpak。未確認）→ `~/snap/steam/common/.local/share/Steam`（snap） |
-| macOS | 設定の `steam.roots` → `~/Library/Application Support/Steam` |
+| Windows | 設定の `steam.root`（空でなければ） → レジストリ `HKCU\Software\Valve\Steam` の `SteamPath` → `HKLM\SOFTWARE\WOW6432Node\Valve\Steam` の `InstallPath` → `%ProgramFiles(x86)%\Steam`（無ければ `C:\Program Files (x86)\Steam`） |
+| Linux | 設定の `steam.root`（空でなければ） → `~/.steam/steam` → `~/.steam/root` → `$XDG_DATA_HOME/Steam`（既定 `~/.local/share/Steam`、deb）→ `~/.var/app/com.valvesoftware.Steam/.local/share/Steam`（Flatpak）→ `~/.var/app/com.valvesoftware.Steam/data/Steam`（古い Flatpak。未確認）→ `~/snap/steam/common/.local/share/Steam`（snap） |
+| macOS | 設定の `steam.root`（空でなければ） → `~/Library/Application Support/Steam` |
 
 ### 4.2 採用と統合
 
@@ -264,17 +270,42 @@ Windows はまれで、診断が重複を示す）。
 
 ```jsonc
 "steam": {
-  // 標準でない場所の Steam の根。先頭に当たる。最大 8 つ
-  "roots": []
+  // Steam のインストール先。空なら既定の場所を探す。指定すれば、まずここを探し、続けて既定の場所も探す
+  "root": "",
+  // タイルの画像: "icon"（A、既定）/ "cover"（B）/ "logo"（C）。§7.3
+  "look": "icon"
 }
 ```
 
-`settings.json` だけで変えられる。ページからの `settings.patch` では変えない（ランチャーの `items` と同じ扱い:
-ページが変えられるパスは、ページが読ませられるフォルダーになる。architecture.md のランチャーの項）。
-`applySettingsPatch`（shared/settings.ts）の合成に `steam` を足さないことで守る（足していない節は
-`...current` のまま残ることを確認済み）。ユニットテストで固定する。`steam.roots` が変わったらペインは一覧を
-取り直す（ランチャーが `appearance.settings.launcher` を見ているのと同じ）。並び順などペインの選択は
-設定でなくペイン状態（`widgetState.patch`）に持つ。
+**インストール先（`root`）**（利用者の決定 2026-12-19）
+
+- 空なら §4.1 の既定の候補だけを探す。指定されていれば、**まず指定のパスを探し**、続けて既定の候補も探す
+  （§4.2 のとおり全部を当たって統合する。指定が外れていても、既定の場所の Steam は見つかる。指定のパスの
+  結果は診断の先頭に出る）
+- **設定ダイアログの STEAM の節で変えられる**。ただし**ページからパスを受け取らない**:
+  - 節には今のパス（ホームは `~`）と **CHOOSE…** と **CLEAR**（空に戻す）を置く
+  - CHOOSE… は `steam.pickRoot` を呼び、**main が OS のフォルダー選択ダイアログを開く**（ダイアログの持ち主は
+    elecdex のウィンドウ。DISK MAP の「フォルダーを選ぶ」と同じ形: src/main/ipc/diskmap.ts の `pickFolder`）
+  - main は選ばれたフォルダーを確かめる: `realpath` して、`steamapps/libraryfolders.vdf` か
+    `config/libraryfolders.vdf` がある（`SteamApps` も）。無ければ書かずに `{ problem: 'no Steam library here' }`
+    を返し、節に出す。あれば main が `settings.json` の `steam.root` に書き、ページは設定の変化として受け取る
+  - CLEAR は `steam.clearRoot`（引数なし）で、main が空にする
+  - なぜ: ランチャーの `items` と同じ理由（architecture.md のランチャーの項: ページが変えられるパスは、ページが
+    読ませられるフォルダーになる）。パスを決めるのは、ページが偽れない OS のダイアログでの利用者の操作だけにする
+- `applySettingsPatch` には `root` を足さない（足していない値は `...current` のまま残ることを確認済み）。
+  ユニットテストで固定する。`settings.json` を手で書き換えてもよい（読むときに zod で検証: 文字列、4,096 文字まで）
+- テストでは OS のダイアログを開かない: スタブのとき `steam.pickRoot` は `ELECDEX_STEAM_STUB` の偽の根を
+  選んだものとして答える（DISK MAP のスタブと同じ考え）
+
+**画像の種類（`look`）**（利用者の決定 2026-12-19: 設定で変えられ、既定は A）
+
+- 設定ダイアログの STEAM の節に `ICON / COVER / LOGO` の切り替え。これはパスではないので、ページからの patch で
+  変えてよい（`applySettingsPatch` に `steam.look` だけを足す）。値は 3 つの列挙で、それ以外は既定に戻す
+- アプリ全体で 1 つ（ペインごとではない）。ペインごとにしたくなったら、ペイン状態で上書きする形を後から足せる
+
+`steam.root` か `steam.look` が変わったらペインは描き直す（`root` は候補から作り直す。ランチャーが
+`appearance.settings.launcher` を見ているのと同じ）。並び順などペインの選択は設定でなくペイン状態
+（`widgetState.patch`）に持つ。
 
 ## 5. 一覧（library.ts）
 
@@ -330,7 +361,7 @@ Windows はまれで、診断が重複を示す）。
 |---|---|
 | 購読が 0 から 1 になったとき（どれかのペインが見えるようになった） | 走査し直し、違えば `steam.update` |
 | 見えている間の変化 | 各ライブラリの `steamapps` と各根の `libraryfolders.vdf` のフォルダーを見て、2 秒まとめて**変わったものだけ**読み直し、違えば `steam.update` |
-| `settings.json` の `steam.roots` が変わったとき（購読中） | 候補から作り直す |
+| `settings.json` の `steam.root` が変わったとき（購読中） | 候補から作り直す |
 | 購読が 0 のとき | 読まない、見ない |
 
 **監視は最適化で、保証は「見えるようになったときの読み直し」**。ネットワークや FUSE のマウントでは変化が
@@ -450,8 +481,10 @@ librarycache の配置は**非公開の仕様**で、版によって違う。両
 | **B. カバー** | 縦長のカバー（JPEG） | `flat` | Steam のライブラリのような縦長のタイル（2:3）。大きく見栄えがするが、1 画面に入る数は A の 1/3 ほど |
 | **C. ロゴ** | 透過のロゴ（PNG）→ 無ければアイコン | `mask`（ロゴ）/ `flat`（アイコン） | ランチャーと同じ切り抜き。ロゴは横長の文字なので、2rem のタイルでは小さく読みにくい |
 
-案は **A**（ランチャーと並べて違和感が無く、5 画面の HUD に何十本も並べる使い方に合う）。B はズーム
-（`zoom: 'full'`）時だけカバーに切り替える組み合わせもありうる（§14）。
+**3 つとも作り、設定 `steam.look` で選ぶ。既定は A**（利用者の決定 2026-12-19。§4.4）。A はランチャーと並べて
+違和感が無く、5 画面の HUD に何十本も並べる使い方に合う。B と C は main で `nativeImage` による縮小が要る（§6.3）
+ので、その分の実装とテスト（1 枚ずつ順に処理する、所要時間を測る）が増える。B はタイルが縦長（2:3）になり、
+格子の寸法が変わる（モックの B のとおり）。
 
 ## 8. 診断（依頼者が離れた場所から調べるため）
 
@@ -634,7 +667,7 @@ registerBuiltin({
   STEAM だけ変えると食い違う。AppImage が何を足すか（`APPDIR`、`LD_LIBRARY_PATH` など）も未確認。§12 の 3 で
   確かめ、問題があればランチャーと共通の手当てを 1 つ作る
 
-### 11.3 チャンネル（7 つ。DOCKER と同じ形）
+### 11.3 チャンネル（9 つ。購読は DOCKER と同じ形）
 
 | チャンネル | 向き | 中身 |
 |---|---|---|
@@ -644,6 +677,8 @@ registerBuiltin({
 | `steam.launch` | invoke | id → `LaunchResult`。購読しているページからだけ受ける（DOCKER の `control` と同じ） |
 | `steam.diagnostics` | invoke | → `SteamDiagnostics`（ⓘ・COPY・見つからないとき。画像の調べもここで） |
 | `steam.watching` | invoke | `['board']` か `[]`（e2e の後片付けの確認。§5.4） |
+| `steam.pickRoot` | invoke | 引数なし。main が OS のフォルダー選択を開き、確かめて `steam.root` に書く → `{ root }`・`{ problem }`・`null`（取り消し）（§4.4） |
+| `steam.clearRoot` | invoke | 引数なし。`steam.root` を空にする |
 
 `SteamGame` = `{ id, name, updating, lastPlayed, sizeOnDisk, library, variant }`。`library` はホームを `~` に
 した表示用の文字列で、main はこれを受け取らない（起動も画像も id だけ）。
@@ -705,17 +740,26 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
   ノートの「Full Changelog」と「What's changed」は `v0.1.13` からの範囲で手で直す（`gh release edit`。
   release.yml は変えない）。これを publishing.md のベータの例外に書く
 
-## 14. 未決（利用者に選んでほしいこと）
+## 14. 決めたことと未決
 
-1. **ペインの名前**: `steam`（はっきりしている。公式の製品と誤解されないよう、説明は「Steam のライブラリを
-   読む」と書く）/ `steam library` / `games`。ウィジェットの id は `steam`。案は `steam`
-2. **ショートカット**: §9 の表から。案は Ctrl+Shift+J
-3. **画像の描き方**: §7.3 の A・B・C（モックで比較）。案は A。A のときアイコンが無いゲームはモノグラム
-   （案）。カバーの中央を正方形に切り出す代わりの案は、`nativeImage` での加工が要るので依頼者の感想を聞いてから
-4. **同じゲームが 2 つの Steam にあるとき**: §4.3 の 1 つにまとめる（案）か、両方を札付きで並べるか
-5. **ガイドのページ**: ランチャーと同じ `panes-system.md`（案: 「アプリを起動する」仲間）/ ゲームとして
-   `panes-retro.md`（CHIP-8・ELEC-16）/ 新しい `panes-games.md`
-6. **プリセット**: 入れない（案）/ retro に入れる
+**決めたこと**（利用者の決定 2026-12-19）
+
+1. ペインの名前は `steam`（説明は「Steam のライブラリを読む」と書き、公式の製品と誤解されないようにする）
+2. ショートカットは Ctrl+Shift+J
+3. 画像の描き方は A・B・C の 3 つを作り、設定 `steam.look` で選ぶ。既定は A（§4.4、§7.3）。A でアイコンが
+   無いゲームはモノグラム。カバーの中央を正方形に切り出す代わりの案は、依頼者の感想を聞いてから
+5. ガイドは新しいページ `docs/guide/panes-games.md` を作る（§16）
+6. プリセットには入れない
+7. インストール先は設定ダイアログで選べ、`settings.json` の `steam.root` に入る。空なら既定の場所を探し、
+   指定があればまずそこを探す（§4.4）
+
+**未決**
+
+4. **同じゲームが 2 つの Steam にあるとき**（§4.3）: 1 台の PC に Steam が 2 つ入っていて、同じゲームが両方に
+   インストールされている場合。起こるのはほぼ Linux だけ: たとえば deb の Steam を使っていた人が Flatpak の
+   Steam に乗り換え、古い deb の Steam（とそのゲーム）を消さずに残している。Windows では Steam は普通 1 つ。
+   案は**タイルを 1 つにまとめ、最近遊んだほうの Steam で起動**（もう一方は診断に「重複」と出る）。別の案は
+   両方を並べ、タイルに `FLATPAK` などの札を付ける
 
 ## 15. テスト
 
@@ -741,7 +785,7 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
   - `DirWatches` のまとめる時間の選択肢（既定は 200 ms のまま）
   - `sort.ts`、`diagnostics.ts`（`~` と `<user>` への置き換え、ゲーム名が入らないこと）
   - ソースの検査: `process.platform` は `platform/index.ts` だけ
-  - 設定: `steam.roots` がページからの patch で変わらない
+  - 設定: `steam.root` がページからの patch で変わらない（変えられるのは main のフォルダー選択だけ）、`steam.look` は patch で変わる、`steam.look` の不正な値は既定の icon に戻る
   - 更新確認: `compareVersions('0.1.14', '0.1.14-beta.1') > 0`
 - **コンポーネント**: `AppIcon.svelte`・`AppTile.svelte` の class と属性（`shape`、モノグラム、点滅の class、
   `data-press="off"`、testid）。ランチャーと Steam の両方のタイルで。jsdom はホバーと合成を描かないので、
@@ -763,12 +807,12 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
 
 ## 16. 文書（実装と同じコミット。英・日・中の 3 言語）
 
-- `docs/guide/panes-<group>.md`（§14 の 5）: H2、早見表（どこ・読むもの・更新・OS・プライバシー）、本文、
-  `pane-steam.jpg`
+- **新しいページ `docs/guide/panes-games.md`**（3 言語。§14）: ページの H1 と要約の段落、STEAM の H2、早見表（どこ・読むもの・更新・OS・プライバシー）、本文、
+  `pane-steam.jpg`。新しいグループなので `docs/guide/index.md` の Panes の表にも 1 行（3 言語）
 - README の panes の表に 1 行（3 言語）
 - `keyboard.md`: ショートカット
 - `data-sources.md`: ローカルの Steam のファイルを読むこと、書き込まないこと、通信しないこと
-- `themes-settings.md`: `steam.roots`
+- `themes-settings.md`: `steam.root`（既定は空）と `steam.look`（既定は `icon`）
 - *unreleased* の印
 - `docs/architecture.md` に節、`docs/decisions.md` に判断と実測（共通化したアイコン、OS ごとの構成、
   レジストリの読み方、走査の時間、画像をディスクに残さない理由）
