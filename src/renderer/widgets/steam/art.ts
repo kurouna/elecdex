@@ -1,4 +1,4 @@
-import type { SteamLook } from '@shared/steam/types'
+import type { SteamArt, SteamLook } from '@shared/steam/types'
 import { type LazyArt, lazyArt } from '../../lib/lazy-art.svelte.ts'
 
 /**
@@ -7,12 +7,12 @@ import { type LazyArt, lazyArt } from '../../lib/lazy-art.svelte.ts'
  * other looks had. A picture found is kept for the page's life; "no picture" only until the next
  * board, Steam fetching pictures after the game is installed.
  */
-const caches = new Map<SteamLook, LazyArt>()
+const caches = new Map<SteamLook, LazyArt<SteamArt>>()
 
-export function steamArt(look: SteamLook): LazyArt {
+export function steamArt(look: SteamLook): LazyArt<SteamArt> {
   let cache = caches.get(look)
   if (cache === undefined) {
-    cache = lazyArt((id) => window.elecdex.steam.art(id, look))
+    cache = lazyArt<SteamArt>((id) => window.elecdex.steam.art(id, look))
     caches.set(look, cache)
   }
   return cache

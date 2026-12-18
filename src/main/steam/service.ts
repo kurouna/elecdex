@@ -1,5 +1,11 @@
 import path from 'node:path'
-import type { SteamBoard, SteamDiagnostics, SteamGame, SteamLook } from '@shared/steam/types'
+import type {
+  SteamArt,
+  SteamBoard,
+  SteamDiagnostics,
+  SteamGame,
+  SteamLook,
+} from '@shared/steam/types'
 import { type DirWatcher, DirWatches } from '../fs/dir-watches.js'
 import type { ArtPlace } from './art.js'
 import { ArtCache, readHeldArt } from './art-cache.js'
@@ -179,12 +185,12 @@ export class SteamService {
    * A game's picture for a look, or null. Asked only by a page that shows the board (the IPC
    * refuses the rest), so nothing is read while none does.
    */
-  async art(appid: number, look: SteamLook): Promise<string | null> {
+  async art(appid: number, look: SteamLook): Promise<SteamArt | null> {
     const game = this.#catalog.games.get(appid)
     if (game === undefined) return null
     return this.#art.get(
       `${look}:${appid}`,
-      () => readHeldArt(this.#deps.fs, this.#placeOf(game.install), appid, look),
+      () => readHeldArt(this.#deps.fs, this.#placeOf(game.install), appid, look, game.language),
       () => this.#subscribed,
     )
   }

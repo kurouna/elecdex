@@ -21,20 +21,20 @@ import { SvelteMap } from 'svelte/reactivity'
  * picture it brings is kept, as nothing since can make it wrong, but a "no picture" may be from
  * before the forgetting, so it is not kept and the id's tiles ask again.
  */
-export interface LazyArt {
-  /** The picture for an id: a data URL, or null for none or not yet known. */
-  get(id: string): string | null
+export interface LazyArt<T = string> {
+  /** The picture for an id (the launcher's: a data URL), or null for none or not yet known. */
+  get(id: string): T | null
   /** The attachment for a tile showing `id`. */
   tile(id: string): Attachment<HTMLElement>
   /** Forgets the answers (or requests out) whose id and picture `filter` takes; tiles showing them ask again. */
-  forget(filter: (id: string, art: string | null | undefined) => boolean): void
+  forget(filter: (id: string, art: T | null | undefined) => boolean): void
 }
 
 /** How far below the grid's edge a tile counts as in view: half a pane, so pictures arrive before the scroll does. */
 const AHEAD = '0px 0px 50% 0px'
 
-export function lazyArt(fetch: (id: string) => Promise<string | null>): LazyArt {
-  const art = new SvelteMap<string, string | null>()
+export function lazyArt<T = string>(fetch: (id: string) => Promise<T | null>): LazyArt<T> {
+  const art = new SvelteMap<string, T | null>()
   /** The requests out, each by its own token: one dropped meanwhile no longer matches. */
   const asking = new Map<string, object>()
   /** Requests forgotten while out: their "no picture" is not taken. */
@@ -123,7 +123,7 @@ export function lazyArt(fetch: (id: string) => Promise<string | null>): LazyArt 
     }
   }
 
-  function forget(filter: (id: string, art: string | null | undefined) => boolean): void {
+  function forget(filter: (id: string, art: T | null | undefined) => boolean): void {
     for (const [id, token] of asking) if (filter(id, undefined)) doubted.add(token)
     const gone = new Set([
       ...[...art].filter(([id, data]) => filter(id, data)).map(([id]) => id),

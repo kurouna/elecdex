@@ -9,6 +9,9 @@ import { SteamService, WATCH_DEBOUNCE_MS } from '../../src/main/steam/service.js
 import type { SteamBoard } from '../../src/shared/steam/types.js'
 import { acf, at, jpegOf, libraryFolders, MemoryFs, steamRoot } from './steam-helpers.js'
 
+/** A PNG's signature and nothing more: all a picture needs to be taken for one. */
+const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
+
 /**
  * The STEAM pane's main side (docs/steam.md §5.4, §6.3): read only while subscribed, the board
  * sent when what a tile shows changes, each send numbered, only the library that changed read
@@ -228,7 +231,7 @@ describe('SteamService', () => {
     const again = h.service.boardForNewPage()
     expect(again.rev).toBe((h.boards.at(-1)?.rev ?? 0) + 1)
     // ...which says to look again.
-    expect(await h.service.art(10, 'icon')).toMatch(/^data:image\/jpeg/)
+    expect((await h.service.art(10, 'icon'))?.src).toMatch(/^data:image\/jpeg/)
   })
 
   it('reads again from the candidates when the root setting changes, and drops a scan begun before', async () => {
@@ -315,7 +318,7 @@ describe('SteamService', () => {
     h.service.boardForNewPage()
     expect(await looking).toBeNull()
     h.fs.file(at('steam', 'appcache', 'librarycache', '10_icon.jpg'), jpegOf(32, 32))
-    expect(await h.service.art(10, 'icon')).toMatch(/^data:image\/jpeg/)
+    expect((await h.service.art(10, 'icon'))?.src).toMatch(/^data:image\/jpeg/)
   })
 
   it('reads a held picture again once its file changed', async () => {
@@ -330,7 +333,10 @@ describe('SteamService', () => {
     h.fs.file(icon, jpegOf(64, 64))
     const second = await h.service.art(10, 'icon')
     expect(second).not.toBe(first)
-    expect(second).toBe(`data:image/jpeg;base64,${jpegOf(64, 64).toString('base64')}`)
+    expect(second).toEqual({
+      src: `data:image/jpeg;base64,${jpegOf(64, 64).toString('base64')}`,
+      logo: false,
+    })
   })
 
   it('holds at most MAX_ART_CACHE pictures, the oldest going first', async () => {
@@ -519,5 +525,17 @@ describe('SteamService', () => {
     expect(readdir.mock.calls.filter(([dir]) => dir === steamapps)).toHaveLength(1)
     expect(await h.service.planFor(11)).not.toBeNull()
     expect(readdir.mock.calls.filter(([dir]) => dir === steamapps)).toHaveLength(1)
+  })
+
+  it('finds a picture in the game’s own language, and says a logo is one', async () => {
+    const h = harness()
+    steamRoot(h.fs, at('steam'), [acf(10, 'Hollow Lantern', { language: 'japanese' })])
+    const lc = at('steam', 'appcache', 'librarycache')
+    h.fs.file(path.join(lc, '10', '1'.repeat(40), 'logo_japanese.png'), PNG_BYTES)
+    h.fs.file(path.join(lc, '10_icon.jpg'), jpegOf(32, 32))
+    h.service.setSubscribed(true)
+    await h.settle()
+    expect(await h.service.art(10, 'logo')).toMatchObject({ logo: true })
+    expect(await h.service.art(10, 'icon')).toMatchObject({ logo: false })
   })
 })

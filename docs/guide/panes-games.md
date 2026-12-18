@@ -90,7 +90,7 @@ Your home folder is shown as `~` and your user name as `<user>`; no game's name 
 | Key | Default | |
 | --- | --- | --- |
 | `steam.root` | `""` | The Steam folder to try first. Set in *Settings → steam* with **CHOOSE…**, in the system's own folder dialog, and only if the folder holds a Steam; **CLEAR** empties it. The page cannot set it otherwise; `settings.json` can be edited by hand |
-| `steam.look` | `"icon"` | The tiles' pictures: `icon` (small square icons, as the launcher's), `cover` (the tall library covers), `logo` (the game's logo, else its icon). One for every STEAM pane |
+| `steam.look` | `"icon"` | The tiles' pictures: `icon` (small square icons, as the launcher's), `cover` (the tall library covers), `logo` (the game's logo, else its icon; under a logo, which is the title itself, no name is written). Pictures kept by language (`logo_japanese.png`) are taken in the game's own language first, and the cover under both its names (`library_600x900`, `library_capsule`). One for every STEAM pane |
 
 ## Design documents
 

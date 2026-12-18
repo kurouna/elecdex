@@ -53,6 +53,8 @@ export type Manifest =
       lastPlayed: number
       hasLastPlayed: boolean
       sizeOnDisk: number
+      /** The language it runs in (`UserConfig`), a plain word, for its pictures (§6.1); null for none. */
+      language: string | null
     }
   | { kind: 'hidden'; reason: keyof SteamHidden; hasLastPlayed: boolean }
 
@@ -125,7 +127,14 @@ export async function readManifest(
     lastPlayed: lastPlayed ?? 0,
     hasLastPlayed,
     sizeOnDisk: integer(text(state, 'SizeOnDisk')) ?? 0,
+    language: languageOf(state),
   }
+}
+
+/** The game's language as a plain word, or null: it becomes part of a file name (art.ts). */
+function languageOf(state: VdfObject): string | null {
+  const language = text(child(state, 'UserConfig'), 'language')?.trim() ?? ''
+  return /^[a-z]+$/.test(language) ? language : null
 }
 
 export type LibraryStatus = 'ok' | 'missing' | 'unreadable'
@@ -161,6 +170,8 @@ export interface CatalogGame {
   updating: boolean
   lastPlayed: number
   sizeOnDisk: number
+  /** The language it runs in, for its pictures; null for none. */
+  language: string | null
   /** Its library as the page sees it (home shown as ~). */
   library: string
   /** Its library's real path, which the diagnostics count by. */
@@ -346,13 +357,14 @@ function add(catalog: Catalog, manifest: Manifest, shownAs: string, library: Lib
     catalog.hidden[manifest.reason] += 1
     return
   }
-  const { appid, name, updating, lastPlayed, sizeOnDisk } = manifest
+  const { appid, name, updating, lastPlayed, sizeOnDisk, language } = manifest
   const game: CatalogGame = {
     appid,
     name,
     updating,
     lastPlayed,
     sizeOnDisk,
+    language,
     library: shownAs,
     libraryPath: library.path,
     install: library.install,

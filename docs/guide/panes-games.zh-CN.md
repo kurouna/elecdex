@@ -90,7 +90,7 @@ elecdex 是一款科幻风格的终端模拟器兼系统监视器，用 Electron
 | 键 | 默认值 | |
 | --- | --- | --- |
 | `steam.root` | `""` | 最先尝试的 Steam 文件夹。在 *设置 → steam* 中用 **CHOOSE…** 通过系统自己的文件夹对话框选择，仅当该文件夹中有 Steam 时才会写入；**CLEAR** 将其清空。页面无法以其他方式设置它；`settings.json` 可以手动编辑 |
-| `steam.look` | `"icon"` | 磁贴的图片：`icon`（与启动器相同的小方形图标）、`cover`（竖长的库封面）、`logo`（游戏的标志，没有时用图标）。所有 STEAM 窗格共用 |
+| `steam.look` | `"icon"` | 磁贴的图片：`icon`（与启动器相同的小方形图标）、`cover`（竖长的库封面）、`logo`（游戏的标志，没有时用图标；标志本身就是标题，其下不显示名称）。按语言存放的图片（`logo_japanese.png`）优先使用游戏自身语言的，封面按两个名称（`library_600x900`、`library_capsule`）查找。所有 STEAM 窗格共用 |
 
 ## 设计文档
 

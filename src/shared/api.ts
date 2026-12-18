@@ -95,6 +95,7 @@ import type { LayoutTree } from './schemas/layout.js'
 import type { Settings, SettingsPatch } from './settings.js'
 import type { SnippetAdded, SnippetDraft, SnippetView } from './snippets.js'
 import type {
+  SteamArt,
   SteamBoard,
   SteamDiagnostics,
   SteamLaunchResult,
@@ -1081,7 +1082,7 @@ export interface SteamApi {
   /** Keeps the board current while subscribed: at once, then after each change. */
   subscribe(handler: (board: SteamBoard) => void): () => void
   /** A game's picture for a look, as a data URL, or null. */
-  art(id: string, look: SteamLook): Promise<string | null>
+  art(id: string, look: SteamLook): Promise<SteamArt | null>
   /** Starts a game of the board, through Steam. Only from a page that shows the board. */
   launch(id: string): Promise<SteamLaunchResult>
   /**

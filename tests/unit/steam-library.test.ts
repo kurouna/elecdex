@@ -134,6 +134,17 @@ describe('readManifest', () => {
     })
   })
 
+  it('takes the language the game runs in, a plain word only, for its pictures', async () => {
+    const read = (text: string) => readManifest(text, 10, async () => false)
+    expect(await read(acf(10, 'Hollow Lantern', { language: 'japanese' }))).toMatchObject({
+      language: 'japanese',
+    })
+    expect(await read(acf(10, 'Hollow Lantern'))).toMatchObject({ language: null })
+    expect(await read(acf(10, 'Hollow Lantern', { language: '../x' }))).toMatchObject({
+      language: null,
+    })
+  })
+
   it('leaves out a first install still downloading: no bit 4 and no depots', async () => {
     expect(
       await readManifest(acf(10, 'Paper Kites', { flags: 1026, depots: false }), 10, noTool),

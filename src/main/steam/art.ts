@@ -85,11 +85,31 @@ export interface ArtPlace {
   ignoreCase: boolean
 }
 
+/** What a found picture is: a logo shows the game's title itself, so the page drops the name. */
+export type ArtKind = 'icon' | 'cover' | 'logo'
+
 export interface FoundArt {
   file: string
   /** The folder it must stay inside. */
   within: string
+  kind: ArtKind
 }
+
+/** A language as an acf names it (`japanese`, `schinese`): a plain word, never part of a path. */
+const LANGUAGE = /^[a-z]+$/
+
+/**
+ * A picture Steam names, in each of its names (the cover was `library_600x900`, now also
+ * `library_capsule`), each also as `<name>_<language>` for a game with pictures by language.
+ */
+interface NamedArt {
+  kind: ArtKind
+  bases: readonly string[]
+  ext: 'png' | 'jpg'
+}
+
+const COVER: NamedArt = { kind: 'cover', bases: ['library_600x900', 'library_capsule'], ext: 'jpg' }
+const LOGO: NamedArt = { kind: 'logo', bases: ['logo'], ext: 'png' }
 
 async function isFile(fs: SteamFs, file: string): Promise<boolean> {
   return (await statOrNull(fs, file))?.isFile === true
@@ -142,19 +162,50 @@ async function appFolders(fs: SteamFs, place: ArtPlace, appid: number): Promise<
   return folders
 }
 
-/** The first of `names` in the flat layout or any per-appid folder. */
+/**
+ * A named picture, as Steam would show it: in the game's language, then with none, then in any
+ * other language (a picture in another language is better than none). Each name is looked for
+ * flat (`<appid>_<name>`) and in every per-appid folder; another language only in the folders,
+ * as listing the flat librarycache would mean thousands of names.
+ */
 async function named(
   fs: SteamFs,
   place: ArtPlace,
   appid: number,
-  flat: string,
-  inFolder: string,
+  art: NamedArt,
+  language: string | null,
 ): Promise<FoundArt | null> {
-  const flatFile = path.join(place.librarycache, `${appid}_${flat}`)
-  if (await isFile(fs, flatFile)) return { file: flatFile, within: place.librarycache }
-  for (const dir of await appFolders(fs, place, appid)) {
-    const file = path.join(dir, inFolder)
-    if (await isFile(fs, file)) return { file, within: place.librarycache }
+  const folders = await appFolders(fs, place, appid)
+  const own =
+    language !== null && LANGUAGE.test(language)
+      ? art.bases.map((base) => `${base}_${language}.${art.ext}`)
+      : []
+  for (const name of [...own, ...art.bases.map((base) => `${base}.${art.ext}`)]) {
+    const file = await firstNamed(fs, place, appid, folders, name)
+    if (file !== null) return { file, within: place.librarycache, kind: art.kind }
+  }
+  const other = new RegExp(`^(?:${art.bases.join('|')})_[a-z]+\\.${art.ext}$`)
+  for (const dir of folders) {
+    const name = (await list(fs, dir)).filter((n) => other.test(n)).sort()[0]
+    if (name !== undefined)
+      return { file: path.join(dir, name), within: place.librarycache, kind: art.kind }
+  }
+  return null
+}
+
+/** `name` flat (`<appid>_<name>`) or in the first per-appid folder that has it. */
+async function firstNamed(
+  fs: SteamFs,
+  place: ArtPlace,
+  appid: number,
+  folders: readonly string[],
+  name: string,
+): Promise<string | null> {
+  const flatFile = path.join(place.librarycache, `${appid}_${name}`)
+  if (await isFile(fs, flatFile)) return flatFile
+  for (const dir of folders) {
+    const file = path.join(dir, name)
+    if (await isFile(fs, file)) return file
   }
   return null
 }
@@ -162,7 +213,8 @@ async function named(
 /** The square icon: the flat `<appid>_icon.jpg`, or the smallest square hashed JPEG. */
 async function squareIcon(fs: SteamFs, place: ArtPlace, appid: number): Promise<FoundArt | null> {
   const flatFile = path.join(place.librarycache, `${appid}_icon.jpg`)
-  if (await isFile(fs, flatFile)) return { file: flatFile, within: place.librarycache }
+  if (await isFile(fs, flatFile))
+    return { file: flatFile, within: place.librarycache, kind: 'icon' }
   let best: { file: string; side: number } | null = null
   for (const dir of await appFolders(fs, place, appid)) {
     for (const name of (await list(fs, dir)).filter((n) => HASHED_JPEG.test(n))) {
@@ -172,7 +224,7 @@ async function squareIcon(fs: SteamFs, place: ArtPlace, appid: number): Promise<
       if (side !== null && (best === null || side < best.side)) best = { file, side }
     }
   }
-  return best === null ? null : { file: best.file, within: place.librarycache }
+  return best === null ? null : { file: best.file, within: place.librarycache, kind: 'icon' }
 }
 
 /** A small square JPEG's side, or null for anything else (several hashed JPEGs may be there). */
@@ -189,7 +241,7 @@ async function hicolorIcon(fs: SteamFs, place: ArtPlace, appid: number): Promise
   for (const dir of place.artDirs) {
     for (const side of HICOLOR_SIZES) {
       const file = path.join(dir, `${side}x${side}`, 'apps', `steam_icon_${appid}.png`)
-      if (await isFile(fs, file)) return { file, within: dir }
+      if (await isFile(fs, file)) return { file, within: dir, kind: 'icon' }
     }
   }
   return null
@@ -198,17 +250,21 @@ async function hicolorIcon(fs: SteamFs, place: ArtPlace, appid: number): Promise
 const icon = async (fs: SteamFs, place: ArtPlace, appid: number) =>
   (await hicolorIcon(fs, place, appid)) ?? (await squareIcon(fs, place, appid))
 
-/** Where the picture for a look is, in the order of §7.3, or null. */
+/**
+ * Where the picture for a look is, in the order of §7.3, or null. `language` is the one the game
+ * runs in (its acf's `UserConfig`), for pictures Steam keeps by language.
+ */
 export async function findArt(
   fs: SteamFs,
   place: ArtPlace,
   appid: number,
   look: SteamLook,
+  language: string | null = null,
 ): Promise<FoundArt | null> {
-  if (look === 'cover') return named(fs, place, appid, 'library_600x900.jpg', 'library_600x900.jpg')
+  if (look === 'cover') return named(fs, place, appid, COVER, language)
   if (look === 'logo')
-    return (await named(fs, place, appid, 'logo.png', 'logo.png')) ?? icon(fs, place, appid)
-  return (await icon(fs, place, appid)) ?? named(fs, place, appid, 'logo.png', 'logo.png')
+    return (await named(fs, place, appid, LOGO, language)) ?? icon(fs, place, appid)
+  return (await icon(fs, place, appid)) ?? named(fs, place, appid, LOGO, language)
 }
 
 /**
@@ -217,7 +273,7 @@ export async function findArt(
  */
 export async function readArt(
   fs: SteamFs,
-  found: FoundArt,
+  found: Pick<FoundArt, 'file' | 'within'>,
   look: SteamLook,
   ignoreCase: boolean,
 ): Promise<string | null> {

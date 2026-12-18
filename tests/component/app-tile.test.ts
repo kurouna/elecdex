@@ -63,4 +63,14 @@ describe('AppTile', () => {
     expect(tile.hasAttribute('data-pinned')).toBe(true)
     expect(screen.queryByTestId('icon')).toBeNull()
   })
+
+  it('leaves the name out when told, still named by it', () => {
+    render(AppTile, {
+      props: { name: 'Hollow Lantern', icon: PNG, nameShown: false, 'data-testid': 'tile' },
+    })
+    const tile = screen.getByTestId('tile')
+    expect(tile.querySelector('.name')).toBeNull()
+    expect(tile.getAttribute('aria-label')).toBe('Hollow Lantern')
+    expect(screen.getByRole('button', { name: 'Hollow Lantern' })).toBe(tile)
+  })
 })

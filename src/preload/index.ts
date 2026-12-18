@@ -74,6 +74,7 @@ import type { LayoutTree } from '@shared/schemas/layout'
 import type { Settings } from '@shared/settings'
 import type { SnippetAdded, SnippetDraft, SnippetView } from '@shared/snippets'
 import type {
+  SteamArt,
   SteamBoard,
   SteamDiagnostics,
   SteamLaunchResult,
@@ -1134,7 +1135,7 @@ const api: ElecdexApi = {
   },
   steam: {
     subscribe: (handler) => subscribeSteam('board', handler),
-    art: (id, look) => ipcRenderer.invoke(CH.steam.art, id, look) as Promise<string | null>,
+    art: (id, look) => ipcRenderer.invoke(CH.steam.art, id, look) as Promise<SteamArt | null>,
     launch: (id) => ipcRenderer.invoke(CH.steam.launch, id) as Promise<SteamLaunchResult>,
     diagnostics: (full: boolean) =>
       ipcRenderer.invoke(CH.steam.diagnostics, full) as Promise<SteamDiagnostics | null>,

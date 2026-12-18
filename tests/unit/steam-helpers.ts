@@ -126,6 +126,7 @@ export function acf(
     size = 1000,
     depots = true,
     installdir = name.replace(/\W/g, ''),
+    language = '',
   } = {},
 ): string {
   return `"AppState"
@@ -136,7 +137,7 @@ export function acf(
 \t"installdir"\t\t"${installdir}"
 \t"LastPlayed"\t\t"${lastPlayed}"
 \t"SizeOnDisk"\t\t"${size}"
-${depots ? `\t"InstalledDepots"\n\t{\n\t\t"${appid + 1}"\n\t\t{\n\t\t\t"manifest"\t\t"123"\n\t\t}\n\t}` : '\t"InstalledDepots"\n\t{\n\t}'}
+${language === '' ? '' : `\t"UserConfig"\n\t{\n\t\t"language"\t\t"${language}"\n\t}\n`}${depots ? `\t"InstalledDepots"\n\t{\n\t\t"${appid + 1}"\n\t\t{\n\t\t\t"manifest"\t\t"123"\n\t\t}\n\t}` : '\t"InstalledDepots"\n\t{\n\t}'}
 }
 `
 }

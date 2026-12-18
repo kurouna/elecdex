@@ -3,7 +3,15 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { expect, type Page } from '@playwright/test'
 import { test } from '../support/shared.js'
-import { addGame, addIcon, fakeSteam, launches, listings, steamStub } from '../support/steam.js'
+import {
+  addGame,
+  addIcon,
+  addLogo,
+  fakeSteam,
+  launches,
+  listings,
+  steamStub,
+} from '../support/steam.js'
 import { beside, launch, pickerAnswers, quietFor, single, tabbed, watching } from '../support.js'
 
 /**
@@ -316,6 +324,30 @@ test('two panes on one page share the board: closing one keeps the other current
     expect(await watching(page, 'steam')).toEqual(['board'])
     addGame(steam.root, { appid: 50, name: 'Velvet Signal' })
     await expect(tiles(page)).toHaveCount(2, { timeout: 10_000 })
+  } finally {
+    await close()
+  }
+})
+
+test('the logo look draws a logo kept by language, with no name under it, and the icon standing in with one', async () => {
+  const steam = fakeSteam([
+    { appid: 10, name: 'Hollow Lantern', language: 'japanese' },
+    { appid: 20, name: 'Orbit Drift' },
+  ])
+  addLogo(steam.root, 10, 'japanese')
+  addIcon(steam.root, 20)
+  const { page, close } = await launch(undefined, {
+    layout: single('steam', { id: 's' }),
+    settings: { steam: { root: steam.root, look: 'logo' } },
+  })
+  try {
+    const hollow = page.locator('[data-testid=steam-game][data-id="10"]')
+    const orbit = page.locator('[data-testid=steam-game][data-id="20"]')
+    await expect(hollow.locator('img')).toHaveAttribute('src', /^data:image\/png/)
+    await expect(hollow.locator('.name')).toHaveCount(0)
+    await expect(hollow).toHaveAccessibleName('Hollow Lantern')
+    await expect(orbit.locator('img')).toHaveAttribute('src', /^data:image/)
+    await expect(orbit.locator('.name')).toHaveText('Orbit Drift')
   } finally {
     await close()
   }

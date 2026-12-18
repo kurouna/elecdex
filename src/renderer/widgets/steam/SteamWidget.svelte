@@ -1,6 +1,12 @@
 <script lang="ts">
 import { filterGames, readSort, type SteamSort, sortGames } from '@shared/steam/sort'
-import type { SteamBoard, SteamGame, SteamLaunchResult, SteamLook } from '@shared/steam/types'
+import type {
+  SteamArt,
+  SteamBoard,
+  SteamGame,
+  SteamLaunchResult,
+  SteamLook,
+} from '@shared/steam/types'
 import { untrack } from 'svelte'
 import {
   anchorOf,
@@ -54,6 +60,8 @@ const aspect = $derived(look === 'cover' ? 'portrait' : look === 'logo' ? 'wide'
 /** A PNG has its own alpha to mask by; a JPEG is opaque, and masked would be a plain block (§7.2). */
 const shapeOf = (src: string | null | undefined): 'mask' | 'flat' =>
   src?.startsWith('data:image/png') === true ? 'mask' : 'flat'
+/** A logo draws the title itself: the name under it would say it twice (§7.3). */
+const titled = (picture: SteamArt | null): boolean => look === 'logo' && picture?.logo === true
 
 const sort = $derived<SteamSort>(readSort(paneState?.sort))
 let filter = $state(untrack(() => recallTyped(paneId, 'filter')))
@@ -258,13 +266,15 @@ const hovered = $derived(
     {:else}
       <AppGrid {aspect}>
         {#each shown as game, i (game.id)}
-          {@const src = art.get(game.id)}
+          {@const picture = art.get(game.id)}
+          {@const src = picture?.src ?? null}
           <li>
             <AppTile
               name={game.name}
               icon={src}
               shape={shapeOf(src)}
               {aspect}
+              nameShown={!titled(picture)}
               first={i === 0 && filter !== ''}
               blinking={blinker.blinking === game.id}
               onclick={() => launch(game)}

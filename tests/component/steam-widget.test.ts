@@ -1,4 +1,5 @@
-import type { SteamBoard } from '@shared/steam/types'
+import { defaultSettings } from '@shared/settings'
+import type { SteamArt, SteamBoard, SteamGame } from '@shared/steam/types'
 import { render, screen } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubIntersectionObserver } from './support/dom.ts'
@@ -7,6 +8,7 @@ import { settle } from './support/settle.ts'
 
 const { default: SteamWidget } = await import('../../src/renderer/widgets/steam/SteamWidget.svelte')
 const { ui } = await import('../../src/renderer/stores/ui.svelte.ts')
+const { appearance } = await import('../../src/renderer/stores/appearance.svelte.ts')
 
 /**
  * The STEAM pane's keyboard when called up by its shortcut (docs/steam.md §7.3): on the filter,
@@ -14,16 +16,18 @@ const { ui } = await import('../../src/renderer/stores/ui.svelte.ts')
  * still scanning too, which a flag once answered with nothing (found in review).
  */
 let receive: (board: SteamBoard) => void = () => {}
+let pictures = new Map<string, SteamArt>()
 
 beforeEach(() => {
-  stubIntersectionObserver('none')
+  pictures = new Map()
+  stubIntersectionObserver('visible')
   vi.stubGlobal('elecdex', {
     steam: {
       subscribe: (handler: (board: SteamBoard) => void) => {
         receive = handler
         return () => {}
       },
-      art: vi.fn(async () => null),
+      art: vi.fn(async (id: string): Promise<SteamArt | null> => pictures.get(id) ?? null),
       launch: vi.fn(async () => ({ ok: true })),
       diagnostics: vi.fn(async () => null),
       lookAgain: vi.fn(async () => {}),
@@ -86,5 +90,29 @@ describe('SteamWidget called up', () => {
     expect(screen.getByTestId('steam-diagnostics').textContent).not.toContain(
       'looking again failed',
     )
+  })
+
+  it('leaves the name out under a logo, which draws the title, and keeps it under an icon standing in', async () => {
+    appearance.settings = { ...defaultSettings(), steam: { root: '', look: 'logo' } }
+    const PNG = 'data:image/png;base64,iVBORw0KGgo='
+    pictures.set('10', { src: PNG, logo: true })
+    pictures.set('20', { src: PNG, logo: false })
+    render(SteamWidget, { props: paneProps({ paneId: 'p' }) })
+    await settle()
+    const game = (id: string, name: string): SteamGame => ({
+      id,
+      name,
+      updating: false,
+      lastPlayed: 0,
+      sizeOnDisk: 0,
+      library: '~',
+      variant: 'native',
+    })
+    receive({ ...board('ok'), games: [game('10', 'Hollow Lantern'), game('20', 'Orbit Drift')] })
+    await settle(10)
+    const tile = (id: string) => document.querySelector(`[data-testid=steam-game][data-id="${id}"]`)
+    expect(tile('10')?.querySelector('.name')).toBeNull()
+    expect(tile('10')?.getAttribute('aria-label')).toBe('Hollow Lantern')
+    expect(tile('20')?.querySelector('.name')?.textContent).toBe('Orbit Drift')
   })
 })

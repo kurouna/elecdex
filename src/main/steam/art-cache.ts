@@ -1,4 +1,4 @@
-import type { SteamLook } from '@shared/steam/types'
+import type { SteamArt, SteamLook } from '@shared/steam/types'
 import { type ArtPlace, findArt, readArt } from './art.js'
 import { type SteamFs, statOrNull } from './fs.js'
 
@@ -12,23 +12,32 @@ import { type SteamFs, statOrNull } from './fs.js'
 /** Pictures held at most. */
 export const MAX_ART_CACHE = 1000
 
-/** A picture held: none, or its data with the file's time and size when it was read. */
-export type HeldArt = null | { data: string; file: string; mtimeMs: number; size: number }
+/** A picture held: none, or what the page gets with the file's time and size when it was read. */
+export type HeldArt = null | { art: SteamArt; file: string; mtimeMs: number; size: number }
 
-/** A game's picture for a look as read, with its file's time and size; null for none. */
+/**
+ * A game's picture for a look as read, with its file's time and size; null for none. `language`
+ * is the game's, for pictures Steam keeps by language.
+ */
 export async function readHeldArt(
   fs: SteamFs,
   place: ArtPlace,
   appid: number,
   look: SteamLook,
+  language: string | null,
 ): Promise<HeldArt> {
-  const found = await findArt(fs, place, appid, look)
+  const found = await findArt(fs, place, appid, look, language)
   if (found === null) return null
   const data = await readArt(fs, found, look, place.ignoreCase)
   const stat = data === null ? null : await statOrNull(fs, found.file)
   return data === null || stat === null
     ? null
-    : { data, file: found.file, mtimeMs: stat.mtimeMs, size: stat.size }
+    : {
+        art: { src: data, logo: found.kind === 'logo' },
+        file: found.file,
+        mtimeMs: stat.mtimeMs,
+        size: stat.size,
+      }
 }
 
 export class ArtCache {
@@ -49,13 +58,13 @@ export class ArtCache {
     key: string,
     read: () => Promise<HeldArt>,
     keep: () => boolean,
-  ): Promise<string | null> {
+  ): Promise<SteamArt | null> {
     const generation = this.#generation
     const held = await this.#stillHeld(key)
-    if (held !== undefined) return held?.data ?? null
-    const art = await read()
-    if (keep() && generation === this.#generation) this.#hold(key, art)
-    return art?.data ?? null
+    if (held !== undefined) return held?.art ?? null
+    const answer = await read()
+    if (keep() && generation === this.#generation) this.#hold(key, answer)
+    return answer?.art ?? null
   }
 
   /** Lets every "no picture" go: a new board says to look again. */

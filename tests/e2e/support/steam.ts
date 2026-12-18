@@ -23,6 +23,8 @@ export interface FakeGame {
   flags?: number
   /** False for a first install still downloading: no depots yet. */
   depots?: boolean
+  /** The language it runs in (`UserConfig`), for pictures kept by language. */
+  language?: string
 }
 
 export function manifest({
@@ -31,9 +33,11 @@ export function manifest({
   lastPlayed = 0,
   flags = 4,
   depots = true,
+  language,
 }: FakeGame): string {
   const installed = depots ? `\t\t"${appid + 1}"\n\t\t{\n\t\t\t"manifest"\t\t"1"\n\t\t}\n` : ''
-  return `"AppState"\n{\n\t"appid"\t\t"${appid}"\n\t"name"\t\t"${name}"\n\t"StateFlags"\t\t"${flags}"\n\t"installdir"\t\t"game${appid}"\n\t"LastPlayed"\t\t"${lastPlayed}"\n\t"SizeOnDisk"\t\t"${appid * 1000}"\n\t"InstalledDepots"\n\t{\n${installed}\t}\n}\n`
+  const config = language ? `\t"UserConfig"\n\t{\n\t\t"language"\t\t"${language}"\n\t}\n` : ''
+  return `"AppState"\n{\n\t"appid"\t\t"${appid}"\n\t"name"\t\t"${name}"\n\t"StateFlags"\t\t"${flags}"\n\t"installdir"\t\t"game${appid}"\n\t"LastPlayed"\t\t"${lastPlayed}"\n\t"SizeOnDisk"\t\t"${appid * 1000}"\n${config}\t"InstalledDepots"\n\t{\n${installed}\t}\n}\n`
 }
 
 const escaped = (folder: string) => folder.replaceAll('\\', '\\\\')
@@ -74,6 +78,16 @@ export function addIcon(root: string, appid: number): void {
   const cache = path.join(root, 'appcache', 'librarycache')
   mkdirSync(cache, { recursive: true })
   writeFileSync(path.join(cache, `${appid}_icon.jpg`), PNG_1X1)
+}
+
+/**
+ * A game's logo as Steam keeps it now: in a hashed folder under the appid's, named by language
+ * (`logo_japanese.png`) when the game has one per language.
+ */
+export function addLogo(root: string, appid: number, language?: string): void {
+  const folder = path.join(root, 'appcache', 'librarycache', String(appid), '1'.repeat(40))
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(path.join(folder, language ? `logo_${language}.png` : 'logo.png'), PNG_1X1)
 }
 
 /** What main's stand-in was asked to start, as the plans it was handed. */

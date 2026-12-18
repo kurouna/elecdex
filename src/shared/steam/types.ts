@@ -11,6 +11,14 @@ export type SteamVariant = 'windows' | 'mac' | 'native' | 'flatpak' | 'snap'
 export type SteamLook = 'icon' | 'cover' | 'logo'
 export const STEAM_LOOKS: readonly SteamLook[] = ['icon', 'cover', 'logo']
 
+/** A game's picture as sent to the page (§6.3). */
+export interface SteamArt {
+  /** A data URL. */
+  src: string
+  /** The game's logo, its title drawn: the tile shows no name under it (§7.3). */
+  logo: boolean
+}
+
 /** A look, if `value` is one: what a select hands over is a string, never trusted as a look. */
 export function readLook(value: unknown): SteamLook | null {
   return STEAM_LOOKS.find((look) => look === value) ?? null

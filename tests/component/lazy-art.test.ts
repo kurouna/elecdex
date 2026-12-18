@@ -144,7 +144,7 @@ describe('lazyArt', () => {
   })
 
   it('lets a tile go with its element: one filtered out is not observed again by a forgetting', async () => {
-    const art = lazyArt(async () => null)
+    const art = lazyArt<string>(async () => null)
     const view = render(ArtGrid, { props: { art, ids: ['a', 'b'] } })
     await settle()
     await view.rerender({ art, ids: ['a'] })

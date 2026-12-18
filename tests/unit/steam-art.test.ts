@@ -48,6 +48,47 @@ describe('findArt', () => {
     expect((await findArt(fs, place(), 10, 'logo'))?.file).toContain('logo.png')
   })
 
+  it('finds a logo and a cover by the names Steam gives them now: by language, and library_capsule', async () => {
+    // The names seen on a real Steam (2026-12): one hashed folder each, the language in the name.
+    const fs = new MemoryFs()
+      .file(`${lc}/10/${'1'.repeat(40)}/logo_japanese.png`, PNG)
+      .file(`${lc}/10/${'2'.repeat(40)}/library_capsule_japanese.jpg`, jpegOf(600, 900))
+      .file(`${lc}/11/${'3'.repeat(40)}/library_capsule.jpg`, jpegOf(600, 900))
+      .file(`${lc}/11/${'4'.repeat(40)}/logo.png`, PNG)
+      .file(`${lc}/11/${'5'.repeat(40)}/logo_koreana.png`, PNG)
+    expect((await findArt(fs, place(), 10, 'logo', 'japanese'))?.file).toContain(
+      'logo_japanese.png',
+    )
+    expect((await findArt(fs, place(), 10, 'cover', 'japanese'))?.file).toContain(
+      'library_capsule_japanese.jpg',
+    )
+    // The game's language unknown: another language's picture is better than none.
+    expect((await findArt(fs, place(), 10, 'logo', null))?.file).toContain('logo_japanese.png')
+    expect((await findArt(fs, place(), 11, 'cover', 'japanese'))?.file).toContain(
+      'library_capsule.jpg',
+    )
+    // No picture in the game's language: the one without a language before another language's.
+    expect((await findArt(fs, place(), 11, 'logo', 'japanese'))?.file).toMatch(/[\\/]logo\.png$/)
+    expect((await findArt(fs, place(), 11, 'logo', 'koreana'))?.file).toContain('logo_koreana.png')
+  })
+
+  it('takes the language only as a plain word, never as part of a path', async () => {
+    // Joined as it came, `logo_../../escape.png` would be `10/escape.png`.
+    const fs = new MemoryFs().file(`${lc}/10/logo.png`, PNG).file(`${lc}/10/escape.png`, PNG)
+    const found = await findArt(fs, place(), 10, 'logo', '../../escape')
+    expect(found?.file).toContain('logo.png')
+    expect(found?.file).not.toContain('escape')
+  })
+
+  it('says what it found: a logo, or the icon standing in for one', async () => {
+    const fs = new MemoryFs()
+      .file(`${lc}/10/${'1'.repeat(40)}/logo_japanese.png`, PNG)
+      .file(`${lc}/11_icon.jpg`, jpegOf(32, 32))
+    expect((await findArt(fs, place(), 10, 'logo', 'japanese'))?.kind).toBe('logo')
+    expect((await findArt(fs, place(), 11, 'logo', 'japanese'))?.kind).toBe('icon')
+    expect((await findArt(fs, place(), 11, 'icon', null))?.kind).toBe('icon')
+  })
+
   it('prefers Linux’s hicolor icon for A, largest first, and falls back from a logo to the icon for C', async () => {
     const hicolor = at('share', 'icons', 'hicolor')
     const fs = new MemoryFs()

@@ -20,6 +20,11 @@ interface Props extends Omit<HTMLButtonAttributes, 'children'> {
   shape?: 'mask' | 'flat'
   /** The picture's frame: `square` (an icon), `portrait` (a 2:3 cover) or `wide` (a logo). */
   aspect?: 'square' | 'portrait' | 'wide'
+  /**
+   * The name under the picture; left out when the picture is the title itself (a STEAM logo). The
+   * button is named by it either way.
+   */
+  nameShown?: boolean
   /** Marked as the one Enter starts. */
   first?: boolean
   blinking?: boolean
@@ -34,6 +39,7 @@ const {
   icon,
   shape = 'mask',
   aspect = 'square',
+  nameShown = true,
   first = false,
   blinking = false,
   pinned = false,
@@ -51,6 +57,7 @@ const tiled: Attachment<HTMLElement> = (element) => attach?.(element)
   type="button"
   {...rest}
   class="tile"
+  aria-label={nameShown ? undefined : name}
   class:first
   class:blinking
   data-app-tile
@@ -62,7 +69,7 @@ const tiled: Attachment<HTMLElement> = (element) => attach?.(element)
   <span class="icon">
     <AppIcon src={icon} {name} {shape} testid={iconTestid} />
   </span>
-  <span class="name">{name}</span>
+  {#if nameShown}<span class="name">{name}</span>{/if}
 </button>
 
 <style>
