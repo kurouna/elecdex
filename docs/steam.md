@@ -1,7 +1,7 @@
 # STEAM ペイン 設計
 
-> 設計案 第 6 版（2026-12-19）。まだ実装していない。利用者の設計メモを取り込み、Fable 5.2 と Opus 5.5 の
-> レビューを反映した（§18）。利用者の決定は §0 と §14。未決は無い。
+> 設計案 第 7 版（2026-12-19）。まだ実装していない。利用者の設計メモを取り込み、Fable 5.2 と Opus 5.5 の
+> レビューを反映した（§18）。利用者の決定は §0 と §14。未決は §14 の 8（macOS の外付けドライブ）。
 > 見た目のたたき台はモック [steam-mock/index.html](steam-mock/index.html)（ブラウザで開くだけで動く。
 > ゲームはすべて架空で、画像もモックの中で描いている。ほかのモックと同じく表示用のフォントだけ Google Fonts から読む）。
 
@@ -151,6 +151,8 @@ interface SteamPlatform {
    *  'manual' は候補の出どころにだけ現れ、ここで必ず windows・mac・native・flatpak・snap のどれかになる
    *  （SteamGame.variant に 'manual' は出ない） */
   variantOf(realRoot: string, from: Variant): Exclude<Variant, 'manual'>
+  /** librarycache のほかに画像を探してよい場所（Linux の hicolor。§6.1）。windows・mac は [] */
+  artDirs(realRoot: string, variant: Exclude<Variant, 'manual'>, deps: PlatformDeps): string[]
   /** appid（検証済みの数）と版から起動のしかたを決める。純粋（fs も根も見ない） */
   launch(appid: number, variant: Exclude<Variant, 'manual'>): LaunchPlan
 }
@@ -377,7 +379,7 @@ Windows はまれで、診断が重複を示す）。
 | 契機 | すること |
 |---|---|
 | 購読が 0 から 1 になったとき（どれかのペインが見えるようになった） | 走査し直し、違えば `steam.update` |
-| 見えている間の変化 | 各ライブラリの `steamapps` と各根の `libraryfolders.vdf` のフォルダーを見て、2 秒まとめて**変わったものだけ**読み直し、違えば `steam.update` |
+| 見えている間の変化 | 見つかったライブラリの `steamapps` だけを見る（下の「監視するもの」）。acf か `libraryfolders.vdf` が変わったら、そのライブラリを 2 秒に 1 回まで**増分で**読み直し、違えば `steam.update` |
 | `settings.json` の `steam.root` が変わったとき（購読中） | 候補から作り直す |
 | 購読が 0 のとき | 読まない、見ない |
 
@@ -397,19 +399,62 @@ Windows はまれで、診断が重複を示す）。
 届かないことがある。
 
 - 監視は file ペインの `DirWatches`（src/main/fs/dir-watches.ts）を**その場所のまま**使う。フォルダーごとに
-  1 つの監視、まとめての通知、失敗（ドライブを外した、Windows の EPERM）で閉じて 2 秒後に開き直す、を
-  既に持つ。生の `fs.watch` の `error` を拾い損ねて main が落ちることがない。まとめる時間は今は定数
-  （200 ms）なので、コンストラクターの選択肢にして STEAM は 2 秒を渡す（file ペインは既定の 200 ms のまま）
-- 通知にファイル名は来ないので、読み直しは**増分**にする: `readdir` + `stat` で acf の mtime と大きさを前回と
-  比べ、変わったもの・増えたもの・消えたものだけを読む。ダウンロード中は Steam が acf を何度も書き直すが、
-  そのたびに全部を読み直さない。`libraryfolders.vdf` が変わったときだけ全体を作り直す
-- **`config/` の通知は多い**: `config/` には `config.vdf` など Steam が頻繁に書き直すファイルが同居する。
-  根のフォルダーの通知では `libraryfolders.vdf`（`steamapps/` と `config/` の両方）の mtime と大きさを前回と
-  比べ、**変わったときだけ**全体を作り直す。変わっていなければ何もしない
-- **見つからないライブラリは監視しない**: 無いフォルダーを渡すと、`DirWatches.open` は失敗を黙って捨て
+  1 つの監視、まとめての通知、開いていた監視の失敗（ドライブを外した、Windows の EPERM）で閉じて 2 秒後に
+  開き直す、を既に持つ。生の `fs.watch` の `error` を拾い損ねて main が落ちることがない。まとめる時間は今は
+  定数（200 ms）なので、コンストラクターの選択肢にして STEAM は 2 秒を渡す（file ペインは既定の 200 ms のまま）。
+  `DirWatches` のまとめ方は**最初の通知から数える**（`changed`: タイマーが無いときだけ張る）ので、Steam が
+  ダウンロード中に acf を書き続けても、通知は 2 秒に 1 回で、止まらずに届く
+
+#### 監視するもの（重複と無駄を省く）
+
+- **見るのは、見つかったライブラリの `steamapps` フォルダーだけ**。実体（`realpath`）で重複を除いた集合。
+  根の `steamapps` は根自身のライブラリでもあるので、1 つに数える。`steamapps/libraryfolders.vdf` もこの
+  フォルダーにあるので、ライブラリの増減もここで分かる
+- **`config/` は見ない**: `config/` には `config.vdf` など、Steam が遊んでいる間も頻繁に書き直すファイルが
+  同居し、通知の大半が無駄になる。`config/libraryfolders.vdf` は、見えるようになったときの読み直しと、根の
+  `steamapps` の通知のときに mtime と大きさを比べて読む。Steam がライブラリを足したとき `steamapps/` の側も
+  書き直すかは未確認（§12 の 14）。書き直さなければ、新しいライブラリはペインが次に見えたときに出る
+- **ファイル名で絞る**: STEAM が `DirWatches` に渡す `watch`（`DirWatchDeps.watch` は差し込みなので
+  `DirWatches` は変えない）が `fs.watch` の通知のファイル名を見て、`appmanifest_<数字>.acf` と
+  `libraryfolders.vdf` のときだけ `onChange` を呼ぶ。`steamapps/` の下の `downloading/`・`temp/`・
+  `shadercache/`・`workshop/`・`compatdata/` などの出入り（ダウンロード中やゲーム中に多い）は捨てる。ファイル名の
+  来ない通知（`filename` が null の OS・ファイルシステム）は、念のため変化として扱う
+- **再帰しない**: `common/` の下（ゲーム本体）は見ない。`fs.watch` は `recursive` なしで開く
+- **見つからないライブラリは見ない**: 無いフォルダーを渡すと、`DirWatches.open` は失敗を黙って捨て
   （dir-watches.ts の `open`）、`sync()` のたびに開こうとし直すだけになる（2 秒ごとの開き直し `REOPEN_MS` は、
-  開いていた監視が失敗したときの 1 回だけ）。無駄なので `missing` のライブラリは監視の対象から外し、次に
-  ペインが見えるようになったときの読み直しに任せる
+  開いていた監視が失敗したときの 1 回だけ）。`missing` のライブラリは監視の対象から外し、次にペインが
+  見えるようになったときの読み直しに任せる
+- **画像のフォルダーは見ない**: librarycache と `hicolor` は監視しない。「画像なし」は次の `steam.update` まで
+  しか覚えない（§6.3）ので、後から Steam が取ってきた画像は、次に一覧が変わったときか、次に見えたときに出る
+- **購読が 0 なら 1 つも開かない**。ペインとポップアップ、2 つのウィンドウが同時に見ていても、main の
+  監視は 1 組（`PageSubscribers` で数え、`DirWatches` の `active()` はライブラリの集合を返すだけ）
+- 監視の数は「見つかったライブラリの数」（多くて数個。上限 64）。診断の `watching` の行に並べる
+
+#### 通知を受けたときの仕事（増分）
+
+- `DirWatches` の通知にファイル名は来ないので、**そのライブラリだけ**を `readdir` し、`appmanifest_*.acf` の
+  `stat` で mtime と大きさを前回と比べ、変わったもの・増えたもの・消えたものだけを読む。ほかのライブラリは
+  触らない。`toolmanifest.vdf` の `stat` は、acf が変わったゲームだけ
+- ダウンロード中は Steam が 1 つの acf を数秒ごとに書き直すので、2 秒に 1 回、そのライブラリの `readdir` と
+  acf の数だけの `stat` と、書き直された acf 1 つの読み取りが走る。1 ライブラリ 300 本で数 ms の見込み。
+  実装時に架空の 300 本で測って decisions.md に書き、Windows で 1 回 20 ms を超えたら、`DirWatchDeps.watch` の
+  ファイル名を `DirWatches` の通知まで通す形を考える
+- 同じ appid の acf の中身が変わっても、一覧に出る値（名前・`StateFlags` の判定・`LastPlayed`・大きさ）が同じなら
+  `steam.update` を送らない（ダウンロードの進み具合だけの書き直しでは、ページは何も描き直さない）
+- `libraryfolders.vdf` の mtime か大きさが変わったときだけ、ライブラリの集合を作り直し、`DirWatches.sync()`
+  で監視を足し引きする
+
+#### 開いているペインにゲームが現れるまで（§12 の 8 で確かめる）
+
+| Steam の操作 | Steam が書くもの（未確認を含む） | ペイン |
+|---|---|---|
+| ゲームのインストールを始めた | `appmanifest_<appid>.acf` を作る（`StateFlags` に 4 が無く、`InstalledDepots` が空） | 通知は来るが、§5.2 で除くので出ない |
+| ダウンロード中 | 同じ acf を書き直し続ける | 2 秒に 1 回増分で読むが、一覧の値が変わらないので `steam.update` は送らない |
+| インストールが終わった | acf を書き直す（4 が立ち、`InstalledDepots` が入る） | 2 秒以内に読み直し、タイルが現れる（`steam.update`） |
+| アンインストール | acf を消す | 2 秒以内に消える |
+| 別のライブラリへ移動 | 片方の acf を消し、もう片方に作る | 両方のライブラリを見ているので、2 秒以内に移る |
+| ライブラリを足した | `libraryfolders.vdf` を書き直す | `steamapps/` の側が書き直されれば 2 秒以内に監視も足す。されなければ次に見えたとき |
+| ペインが裏のタブ・最小化の間に起きた変化 | — | 見えるようになったときの読み直し（すべてのライブラリを増分で）で反映 |
 
 **ディスクに一覧を残さない**（ランチャーの `launcher-catalog.json` に当たるものを作らない）。ランチャーが残す
 のは Windows の走査が PowerShell 込みで 1.3 s かかるからで、Steam の走査はテキストを数十〜数百読むだけ。
@@ -441,10 +486,19 @@ librarycache の配置は**非公開の仕様**で、版によって違う。両
   JPEG が複数あることもありうるので、名前だけで決めず、**小さな正方形のもの**をアイコンとする。寸法は
   JPEG の頭（SOF のマーカー）から読む。画像を解かないので main は止まらない（純粋な関数で、テストできる）
 - **Linux では透過のある大きなアイコンがあるかもしれない**: Steam がデスクトップのショートカットを作ると、
-  `$XDG_DATA_HOME/icons/hicolor/<size>/apps/steam_icon_<appid>.png`（既定 `~/.local/share/…`。§4.1 と同じ扱い）も
-  置くはず（未確認。Flatpak・snap ではその中のホーム）。A 案では、あればこれを先に使い、`shape="mask"` でランチャーと同じ切り抜きで描く
-  （ぼやけない）。`linux.ts` が「画像を探してよい追加の場所」としてこのフォルダーを返し、ほかの OS は空。
-  名前は検証済みの appid と固定の形から組み立て、大きいほうの寸法から順に探す
+  `<データの場所>/icons/hicolor/<size>/apps/steam_icon_<appid>.png` も置くはず（未確認）。**場所は OS ではなく
+  Steam の版ごとに違う**ので、`SteamPlatform` に `artDirs(realRoot, variant): string[]` を足し、根と版ごとに返す:
+
+  | 版 | 探す `hicolor`（この順。どれも未確認） |
+  |---|---|
+  | native | `$XDG_DATA_HOME/icons/hicolor`（既定 `~/.local/share/icons/hicolor`。§4.1 と同じ扱い） |
+  | flatpak | `~/.var/app/com.valvesoftware.Steam/data/icons/hicolor`（Flatpak の Steam の `XDG_DATA_HOME` は `…/data`）→ `~/.var/app/com.valvesoftware.Steam/.local/share/icons/hicolor` |
+  | snap | `~/snap/steam/common/.local/share/icons/hicolor` |
+  | windows・mac | 無し（空の配列） |
+
+  ゲームの画像は、そのゲームを採った根（§4.3）の版の場所だけを見る。A 案では、あればこれを先に使い、
+  `shape="mask"` でランチャーと同じ切り抜きで描く（ぼやけない）。名前は検証済みの appid と固定の形から
+  組み立て、大きいほうの寸法から順に探す
 - 32×32 は 2rem のタイル（高 DPI で 56〜64 画素）では引き伸ばしになり、ぼやける。カバーの中央を正方形に
   切り出す代わりの案は、`nativeImage` での加工が要るので**初版では作らず**、依頼者の感想を聞いてから（§14）
 
@@ -456,7 +510,7 @@ librarycache の配置は**非公開の仕様**で、版によって違う。両
 ### 6.3 読み方と安全
 
 - パスは**検証済みの appid（数字だけ）と固定の名前**から組み立てる。ページから名前やパスは受けない
-- `realpath` した実体が `librarycache` の中か、platform が返した追加の場所（Linux の `hicolor`。§6.1）の中に
+- `realpath` した実体が `librarycache` の中か、platform の `artDirs` が返した場所（Linux の `hicolor`。§6.1）の中に
   あることを確かめる（シンボリックリンクで外へ出ない）
 - **型はファイルの先頭のバイトで決める**（拡張子で決めない）: `FF D8 FF` なら `image/jpeg`、PNG の署名
   （ランチャーの icon-store.ts の `PNG_SIGNATURE` と同じ 8 バイト）なら `image/png`、どちらでもなければ捨てる
@@ -464,8 +518,11 @@ librarycache の配置は**非公開の仕様**で、版によって違う。両
   Chromium が描く側で行う。main で `nativeImage` を使わないので、同期の処理も、1 枚ずつ流す工夫も、その
   時間の計測も要らない。上限は A のアイコン 256 KB、B のカバーと C のロゴ 1 MB（カバーは 600×900 で
   100 KB 前後）。超えたものは読まない。CSP（`img-src 'self' data:`）は変えない。ファイルの読み取りは `fs.promises`
-- 数百本を B で開いたときのページのメモリは、`lazyArt` のキャッシュに件数の上限（500）を付けて抑える
-  （古いものから捨て、見えたらまた求める）
+- **ページのキャッシュに上限は付けない**: A 案は数 KB × 数百本で足りる。B 案のカバー（100 KB 前後）を数百本
+  開いても数十 MB で、ペインを閉じれば捨てる。上限を付けて古いものを捨てると、今のランチャーの
+  IntersectionObserver は一度見えたタイルの監視をやめる（LauncherWidget.svelte の `observer.unobserve`）ので、
+  捨てた画像が二度と求められず、モノグラムのまま戻らない。後で上限が要ると分かったら、`lazyArt` の観察を
+  「見えるたびに、無ければ求める」形に変えてから付ける（§7.2）
 - 1 枚ずつ、タイルが見えたときに id で要求する（ランチャーと同じ。`IntersectionObserver` と下へペイン半分の先読み）
 - **キャッシュ**: main のメモリに data URL を、id と元のファイルの mtime・大きさの組で覚える（上限 1,000 件。
   購読が 0 になったら捨てる）。「画像なし」は次の `steam.update` までしか覚えない（Steam が後から画像を
@@ -493,7 +550,7 @@ librarycache の配置は**非公開の仕様**で、版によって違う。両
 |---|---|
 | `widgets/common/AppIcon.svelte` | `<AppIcon src name shape testid />`。`.glyph`・マスク・グレースケール・`ink`・`color`・モノグラム |
 | `widgets/common/AppTile.svelte` | ボタン（`data-press="off"`、`data-app-tile`）、点滅の class、`AppIcon`、名前（2 行）、札のスニペット（`badge`）。**`aspect`**（`'square'` 既定 / `'portrait'`: B 案の 2:3。画像の枠の縦横比と大きさを CSS 変数で変える。ランチャーは渡さない）。**省略できる `title`**（ランチャーは今のツールチップをそのまま渡す）と、**省略できる詳細カードのスニペット**（STEAM が `GameCard` を渡す）。HoverCard を import するのは `GameCard.svelte` の側（hover-card.test.ts は `../common/HoverCard.svelte` を import するファイルを数えるため） |
-| `lib/lazy-art.svelte.ts` | `lazyArt(fetch: (id) => Promise<string \| null>, { max })` が、ページ内で共有する `SvelteMap` と「見えたら求める」効果（`rootMargin` でペイン半分の先読み）を返す工場。ランチャーの `icons.svelte.ts` はその 1 つの実例 |
+| `lib/lazy-art.svelte.ts` | `lazyArt(fetch: (id) => Promise<string \| null>)` が、ページ内で共有する `SvelteMap` と「見えたら求める」効果（`rootMargin` でペイン半分の先読み）を返す工場。ランチャーの `icons.svelte.ts` はその 1 つの実例。今のランチャーと同じく、見えたタイルは `unobserve` する（キャッシュから消さないので、それで足りる。§6.3） |
 | `lib/tile-blink.svelte.ts` | ランチャーの起動の点滅（600 ms、終わりを待てる約束、アンマウントで終える）。今は部品の `$state`（`blinking`・`endBlink`・`gone`）で書かれているので、runes のファイルの工場 `tileBlink()` が `{ blinking, blink(id), dispose }` を返す形にする。押下の点滅の `lib/blink.ts`（`CHOICE_BLINK_MS` = 300 ms）とは別のもの |
 
 **CSS のスコープ**: ホバー・フォーカス・押下・点滅はタイル（祖先）の状態なので、`AppIcon` の中で
@@ -521,7 +578,7 @@ librarycache の配置は**非公開の仕様**で、版によって違う。両
 
 | 案 | 画像 | 描き方 | 見え方 |
 |---|---|---|---|
-| **A. アイコン** | 正方形のアイコン（JPEG）→ 無ければロゴ | `flat` | ランチャーと同じ大きさのタイル。アクセント色の濃淡の小さな正方形。数が多くても一覧性が高い |
+| **A. アイコン** | Linux は `hicolor` の PNG（§6.1）→ 正方形のアイコン（JPEG）→ 無ければロゴ | `mask`（`hicolor` の PNG）/ `flat`（JPEG） | ランチャーと同じ大きさのタイル。アクセント色の濃淡の小さな正方形。数が多くても一覧性が高い |
 | **B. カバー** | 縦長のカバー（JPEG） | `flat` | Steam のライブラリのような縦長のタイル（2:3）。大きく見栄えがするが、1 画面に入る数は A の 1/3 ほど |
 | **C. ロゴ** | 透過のロゴ（PNG）→ 無ければアイコン | `mask`（ロゴ）/ `flat`（アイコン） | ランチャーと同じ切り抜き。ロゴは横長の文字なので、2rem のタイルでは小さく読みにくい |
 
@@ -593,7 +650,7 @@ COPY は `navigator.clipboard.writeText`（PaneFault の COPY DETAILS と同じ�
 
 | キー | 衝突の心配 | 覚えやすさ |
 |---|---|---|
-| **Ctrl+Shift+J**（案） | 既知の衝突なし。Chromium の既定（JS コンソール）は elecdex ではメニューごと外してある | 「Joystick」 |
+| **Ctrl+Shift+J**（決定） | 既知の衝突なし。Chromium の既定（JS コンソール）は elecdex ではメニューごと外してある | 「Joystick」 |
 | Ctrl+Shift+B | 既知の衝突なし（Windows の Win+Ctrl+Shift+B は別のキー） | 「Big Picture」 |
 | Ctrl+Shift+D | 既知の衝突なし | 「Deck」 |
 | Ctrl+Shift+N | 既知の衝突なし（ブラウザーの新規ウィンドウの慣習） | 弱い |
@@ -602,7 +659,7 @@ COPY は `navigator.clipboard.writeText`（PaneFault の COPY DETAILS と同じ�
 | ×I・R | 開発者ツール・再読み込みの慣習 | — |
 | ×H | 既知の衝突は無いが、ヘルプの慣習 | — |
 
-利用者が選ぶ（§14）。決めたら `keyboard.md`（3 言語）に書き、ショートカットを押す e2e spec を流す。
+**Ctrl+Shift+J に決めた**（利用者の決定 2026-12-19。§14）。`keyboard.md`（3 言語）に書き、ショートカットを押す e2e spec を流す。
 
 ## 10. 画面
 
@@ -755,22 +812,32 @@ Windows（利用者の Steam のある PC）と Linux（依頼者: 配布パッ�
 1. ペインを開くと一覧が出るか。本数は Steam のライブラリの「インストール済み」と合うか
 2. 画像が出るか（どの配置: `librarycache/<appid>_icon.jpg` か `librarycache/<appid>/…` か）
 3. クリックで起動するか。**Steam が動いているときと、動いていないとき**の両方（動いていないと Steam は
-   elecdex の子として始まり、elecdex の環境を受け継ぐ。.deb 版と AppImage 版の elecdex の両方で）
+   elecdex の子として始まり、elecdex の環境を受け継ぐ。.deb 版と AppImage 版の elecdex の両方で）。
+   いちばん失敗しそうなのは **AppImage 版の elecdex から、Steam が動いていないとき**（AppImage の
+   `LD_LIBRARY_PATH` などを受け継いだ Steam が 32 ビットのランタイムの読み込みで失敗しうる）。依頼者には
+   .deb 版の elecdex を勧め、AppImage は確かめられれば確かめてもらう
 4. 別のドライブのライブラリのゲームが出るか（Flatpak・snap では特に。vdf のパスと外から見たパスが違わないか）。
    Flatpak なら、Steam の根が `~/.var/app/com.valvesoftware.Steam/.local/share/Steam` と `…/data/Steam` のどちらか
 5. ⓘ の診断の内容が実際と合うか。COPY して issue に貼れるか。ユーザー名が残っていないか
 6. 最近遊んだ順が Steam の「最近」と合うか（`LastPlayed` が acf にあるか）
 7. 更新待ち・更新中・**更新の一時停止中**のゲームが消えずに `UPDATE` 付きで出るか。初回のダウンロード中の
    ゲームは出ないか
-8. ゲームをインストール・アンインストールしたとき、開いたままのペインに反映されるか
-9. 画像がぼやけていないか（32×32 のアイコンの引き伸ばし。§6.1）。Linux では
-   `~/.local/share/icons/hicolor/*/apps/steam_icon_<appid>.png` があるか
+8. ゲームをインストール・アンインストールしたとき、開いたままのペインに 2 秒ほどで反映されるか。ダウンロード中は
+   出ず、終わったときに出るか（§5.4 の表）
+9. 画像がぼやけていないか（32×32 のアイコンの引き伸ばし。§6.1）。Linux では `steam_icon_<appid>.png` が
+   どこにあるか: native は `~/.local/share/icons/hicolor/*/apps/`、Flatpak は
+   `~/.var/app/com.valvesoftware.Steam/data/icons/hicolor/*/apps/` か `…/.local/share/icons/…`、snap は
+   `~/snap/steam/common/.local/share/icons/…`
 10. **初回のダウンロード中のゲームの acf を 1 つ取っておいてもらう**（ゲーム名は消してよい）。`StateFlags`、
     `InstalledDepots`、`BytesDownloaded`・`BytesToDownload`、`common/<installdir>` がもうあるか（§5.2）
 11. Proton・Steam Linux Runtime のフォルダーに `toolmanifest.vdf` があるか（§5.2）
 12. 診断の `steam://` の行に何が出るか（Linux で xdg の登録を返すか。§11.2）
 13. Debian・Ubuntu で、**デスクトップのメニューから**起動した elecdex の PATH に `/usr/games` があるか（診断の
     `runs` の行。端末から起動すると PATH が違うので、メニューからの起動で見る）
+14. Steam の設定でライブラリ（別のドライブ）を足したとき、開いたままのペインにそのライブラリのゲームが
+    出るか（`steamapps/libraryfolders.vdf` も書き直されるか。§5.4）
+15. （macOS で確かめる人がいれば）外付けドライブ（`/Volumes/…`）のライブラリで、ペインを開いたときに
+    「リムーバブルボリューム上のファイルへのアクセス」の許可を求められるか。断ったとき診断に何が出るか
 
 **未確認の点と、確かめる項目**（確かめたら本文の「未確認」を外す）
 
@@ -780,7 +847,10 @@ Windows（利用者の Steam のある PC）と Linux（依頼者: 配布パッ�
 | 古い Flatpak の根 `~/.var/app/…/data/Steam` | §4.1 | 4、5 |
 | 更新中に 4 のビットが消えること、`InstalledDepots`、`common/` が先に作られること | §5.2 | 7、10 |
 | `toolmanifest.vdf` で道具を見分けられること | §5.2 | 11 |
-| アイコンが 32×32 の JPEG であること、`hicolor` のアイコン | §6.1 | 2、9 |
+| アイコンが 32×32 の JPEG であること、`hicolor` のアイコンと版ごとの場所 | §6.1 | 2、9 |
+| ライブラリを足したとき `steamapps/libraryfolders.vdf` も書き直されるか | §5.4 | 14 |
+| インストールの始まり・終わりで acf がどう書かれるか | §5.4 | 8、10 |
+| macOS で `/Volumes` のライブラリを読むと許可を求められるか | §14 | 15 |
 | elecdex の入れ方の見分け方 | §8.1 | 5 |
 | AppImage が子に渡す環境 | §11.2 | 3 |
 | Linux の `getApplicationNameForProtocol` | §11.2 | 12 |
@@ -833,7 +903,7 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
   release.yml は変えない）。これを publishing.md のベータの例外に書く。将来 release.yml で自動にするなら、
   `gh release create` の `--notes-start-tag v0.1.13` で範囲を指定できる（gh の help で確認済み）
 
-## 14. 決めたこと
+## 14. 決めたことと未決
 
 利用者の決定（2026-12-19）。未決は無い。
 
@@ -847,6 +917,20 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
 6. プリセットには入れない
 7. インストール先は設定ダイアログで選べ、`settings.json` の `steam.root` に入る。空なら既定の場所を探し、
    指定があればまずそこを探す（§4.4）
+
+**未決**
+
+8. **macOS の外付けドライブのライブラリ**: macOS は、アプリが `/Volumes/…`（外付け・リムーバブル）のファイルを
+   初めて読むとき、OS の許可ダイアログ（「リムーバブルボリューム上のファイルへのアクセス」）を出すことがある
+   （TCC。未確認。§12 の 15）。STEAM のペインを開いただけでこれが出うる。CLAUDE.md の「許可を求めない」は
+   Chromium の権限の要求（位置など）の決まりで、これとは別のものだが、趣旨は近い。
+   - **案 A（推奨）**: そのまま読む。許可は 1 回で OS が覚える。断られたら EPERM になり、そのライブラリは
+     診断に `unreadable (macOS: allow elecdex in Privacy & Security → Files and Folders)` と出し、ほかの
+     ライブラリは出す。ガイドの STEAM の節と §12 に「外付けドライブのライブラリでは macOS が 1 回許可を
+     求める」と書く。Steam 自身も同じ許可を求めているはずで、利用者には見慣れたダイアログ
+   - 案 B: `/Volumes/` の下のライブラリは読まず、診断に `skipped (external drive on macOS)` と出す。設定で
+     読むようにできる（`steam.readExternal`）。ダイアログは出ないが、外付けに入れたゲームは既定で出ない
+   - macOS は手で確かめた人がいない（README のとおり）。A でも B でも、実装は `darwin.ts` の数行
 
 ## 15. テスト
 
@@ -874,7 +958,11 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
   - 画像の型: 先頭のバイトで JPEG・PNG を見分け、どちらでもなければ捨てる
   - `hicolor` の場所: 実体がその中にあることの確かめ（外を指すリンク）、`$XDG_DATA_HOME` の扱い
   - `libraryfolders.vdf` が `steamapps/` と `config/` で食い違うときの和集合、`missing` のライブラリを監視しない、
-    `config/` の通知で vdf が変わっていなければ作り直さない
+    `config/` は監視しない、監視するフォルダーの集合（実体で重複を除く、根の `steamapps` を 1 つに数える）
+  - STEAM の `watch` のファイル名の絞り込み（acf と `libraryfolders.vdf` は通す、`downloading/` などは捨てる、
+    `filename` が null なら通す）
+  - 進み具合だけの acf の書き直しでは `steam.update` を送らない、通知はそのライブラリだけを読み直す
+  - `artDirs`: 版ごとの `hicolor` の場所（native の `$XDG_DATA_HOME`、Flatpak の `data/`、snap）
   - 除外: `InstalledDepots` の有無、`toolmanifest.vdf` のある道具
   - id: 不正な形の拒否、カタログに無い id は 1 回走査し直してから拒否、`steam://rungameid/` の組み立て（数字だけ）、
     2 つの Steam のどちらを選んでも id が変わらないこと
@@ -891,7 +979,9 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
   新旧両形式の vdf・acf・librarycache を作る。ゲームは架空）
   - 一覧、並べ替え、絞り込み、Enter
   - 起動の要求（stub は `LaunchPlan` を記録するだけで、何も起動しない）
-  - acf を足すと開いたペインに現れる
+  - acf を足すと開いたペインに現れる。インストール中の acf（4 が無く `InstalledDepots` が空）は出ず、書き直して
+    インストール済みにすると現れる。`downloading/` の下にファイルを書いても読み直さない（`watching()` は変わらず、
+    スタブの読み取りの回数が増えない）
   - Steam が見つからないときの診断と COPY
   - ショートカットでの呼び出し（ポップアップ、起動で閉じる、打った後でも 1 回の Escape で閉じる）
   - 1 ページに 2 枚（ペイン 2 枚、ペインとポップアップ）: 1 枚閉じても購読が続く
@@ -1016,3 +1106,27 @@ electron-builder は deb と rpm の版の `-` を `~` に置き換えてから 
 | 遅れた失敗のトーストは部品が消えた後 | §10.3 |
 | プログラムの探索が 2 か所に要る。`/snap/bin/snap` は誤り | `programs.ts` の `resolveProgram`、§11.2 |
 | 細かい点: `write` の型、§8.1 の `watching` の行、`hicolor` と `$XDG_DATA_HOME`、古い Flatpak の確認項目、§15 の不足、`DiagnosticsView` はダイアログでない、§12 の 13 の言い方 | §3.4、§8.1、§6.1、§12、§15、§3.1 |
+
+### 18.5 利用者の 2 回目のレビューと監視の点検（2026-12-19、第 6 版に対して）
+
+| 指摘 | 確かめたこと | 取り込んだところ |
+|---|---|---|
+| `lazyArt` の上限で消した画像は二度と求められない | 事実（LauncherWidget.svelte の `observer.unobserve`） | §6.3、§7.2: 上限を付けない |
+| Flatpak の `hicolor` は `…/data/icons`。場所は版ごと | 妥当（未確認） | §3.2 に `artDirs(realRoot, variant)`、§6.1 の表、§12 の 9 |
+| macOS の外付けドライブで許可のダイアログ | 未確認 | §14 の 8（未決）、§12 の 15 |
+| AppImage から Steam が動いていないときの起動 | 妥当（未確認） | §12 の 3、依頼者には .deb を勧める |
+| §9・§7.3 の書き残し | 事実 | §9 を決定に、§7.3 の A の行 |
+
+**監視の点検**（利用者の依頼）: 表示中にゲームが追加されたら反映されるか、無駄な監視が無いかを見直した。
+
+- 反映される: 見つかったライブラリの `steamapps` を見ており、インストールが終わって acf が書き直されると、
+  2 秒以内にそのライブラリを増分で読み直してタイルが出る（§5.4 の表）。ダウンロード中は §5.2 の規則で出ない
+- 無駄を省いた:
+  - `config/` の監視をやめた（Steam が頻繁に書く `config.vdf` が同居する）
+  - `fs.watch` の通知をファイル名で絞る（`downloading/`・`shadercache/` などの出入りを捨てる）。`DirWatches` 自体は
+    変えず、STEAM が渡す `watch` の中で絞る
+  - 再帰しない。根の `steamapps` は根のライブラリと同じフォルダーなので 1 つに数える
+  - ダウンロードの進み具合だけの acf の書き直しでは `steam.update` を送らない
+  - 通知のときは、そのライブラリだけを読み直す
+- 残る負荷: ダウンロード中、2 秒に 1 回、1 ライブラリの `readdir` と acf の数の `stat` と acf 1 つの読み取り。
+  実装時に 300 本で測り、Windows で 20 ms を超えたら、ファイル名を `DirWatches` の通知まで通す形を考える
