@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STEAM pane mock</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Saira+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*
+ * A mock of the STEAM pane (docs/steam.md), standalone: no elecdex code. Every game
+ * is made up and every picture is drawn on a canvas below - no real game's name or
+ * art, and no Valve logo. The icon look copies the launcher's (LauncherWidget.svelte):
+ * tinted (multiply over the accent), ink (screen, dark accents: Paper), colour
+ * (iconTint off: Business). Colours follow tokens.css so the themes can be switched.
+ */
+:root {
+  --accent-h: 183; --accent-s: 22%; --accent-l: 74%;
+  --surface-1: #05080d; --surface-2: #0b1118; --grid: #262828; --text-inverse: #05080d;
+  --hue-warn: 45; --hue-danger: 0; --status-l: 60%;
+  --accent: hsl(var(--accent-h) var(--accent-s) var(--accent-l));
+  --accent-strong: hsl(var(--accent-h) var(--accent-s) calc(var(--accent-l) + 12%));
+  --accent-dim: hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 0.45);
+  --accent-faint: hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 0.12);
+  --text: var(--accent);
+  --text-muted: hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 0.55);
+  --panel-rule: hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 0.3);
+  --panel-border: hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 0.5);
+  --warn: hsl(var(--hue-warn) 85% var(--status-l));
+  --danger: hsl(var(--hue-danger) 80% var(--status-l));
+  --font-display: "Chakra Petch", system-ui, sans-serif;
+  --font-ui: "Saira Condensed", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, ui-monospace, monospace;
+  --step--2: 0.625rem; --step--1: 0.75rem; --step-0: 0.875rem; --step-1: 1.125rem;
+  --tracking-wide: 0.12em;
+  --space-1: 0.25rem; --space-2: 0.5rem;
+}
+:root[data-theme="green"] { --accent-h: 120; --accent-s: 100%; --accent-l: 45%; --surface-1: #000; --surface-2: #031003; --grid: #0d1f0d; --text-inverse: #000; }
+:root[data-theme="paper"] { --accent-h: 0; --accent-s: 0%; --accent-l: 7%; --surface-1: #d9d9d5; --surface-2: #e5e5e1; --grid: #e5e5e1; --text-inverse: #e5e5e1; --status-l: 38%; color-scheme: light; }
+:root[data-theme="business"] { --accent-h: 214; --accent-s: 55%; --accent-l: 34%; --surface-1: #f4f6f9; --surface-2: #ffffff; --grid: #e2e6ec; --text-inverse: #fff; --status-l: 42%; color-scheme: light; }
+html { font-size: clamp(14px, 1.48vh, 22px); }
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; color: var(--text); font-family: var(--font-ui);
+  background-color: var(--surface-1);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 2.2rem 2.2rem; padding: 1rem;
+}
+button { font: inherit; color: inherit; }
+
+/* ---------- mock controls (not part of the pane) ---------- */
+.mockbar { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; align-items: center; font-size: var(--step--1);
+  letter-spacing: var(--tracking-wide); text-transform: uppercase; margin-bottom: 0.8rem; color: var(--text-muted); }
+.mockbar .grp { display: flex; gap: 0.25rem; align-items: center; }
+.mockbar .grp > span { margin-right: 0.3rem; }
+.mockbar button { background: transparent; border: 1px solid var(--panel-rule); padding: 0.1rem 0.5rem; cursor: pointer;
+  font-family: var(--font-ui); font-size: var(--step--1); letter-spacing: var(--tracking-wide); }
+.mockbar button[aria-pressed="true"] { background: var(--accent); color: var(--text-inverse); border-color: var(--accent); }
+.note { font-size: var(--step--1); color: var(--text-muted); margin: 0.8rem 0 0; max-width: 72rem; line-height: 1.6; }
+.row { display: flex; gap: 1.2rem; align-items: flex-start; flex-wrap: wrap; }
+.caption { font-size: var(--step--2); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--text-muted); margin: 0 0 0.3rem; }
+
+/* ---------- the pane ---------- */
+.pane { position: relative; display: flex; flex-direction: column; min-width: 0; width: 46rem; height: 30rem;
+  border-top: 1px solid var(--panel-rule); background: var(--surface-2); }
+.pane.popup { width: 34rem; height: 24rem; border: 1px solid var(--panel-border); box-shadow: 0 0 2rem hsl(0 0% 0% / 0.5); }
+.pane::before, .pane::after { content: ""; position: absolute; top: -1px; width: 1px; height: 0.4rem; background: var(--panel-rule); }
+.pane::before { left: 0; } .pane::after { right: 0; }
+.hud { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: 0.15rem 0.4rem 0.2rem; white-space: nowrap; }
+.hud .title { font-family: var(--font-display); font-size: var(--step-1); letter-spacing: 0.04em; }
+.hud .sub { font-size: var(--step--2); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--text-muted); }
+.body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-1) var(--space-1) 0; position: relative; }
+
+.bar { display: flex; gap: var(--space-2); }
+.filter { flex: 1; min-width: 0; padding: 0.15rem var(--space-2); border: 1px solid var(--panel-border); background: transparent;
+  color: var(--text); font-family: var(--font-mono); font-size: var(--step--1); outline: none; }
+.filter:focus { border-color: var(--accent); }
+.seg { display: flex; }
+.seg button { padding: 0 var(--space-2); border: 1px solid var(--panel-border); background: transparent; color: var(--text-muted);
+  font-family: var(--font-ui); font-size: var(--step--2); letter-spacing: var(--tracking-wide); text-transform: uppercase; cursor: pointer; }
+.seg button + button { border-left: none; }
+.seg button[aria-pressed="true"] { color: var(--accent); background: var(--accent-faint); }
+
+.grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(5.2rem, 1fr)); grid-auto-rows: 4.8rem;
+  gap: var(--space-1); margin: 0; padding: 0; list-style: none; overflow-y: auto; align-content: start;
+  scrollbar-width: thin; scrollbar-color: var(--accent-dim) transparent; }
+.grid.look-cover { grid-template-columns: repeat(auto-fill, minmax(5.6rem, 1fr)); grid-auto-rows: 10.4rem; }
+
+.tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1);
+  width: 100%; height: 100%; padding: var(--space-1); border: 1px solid transparent; background: transparent; color: var(--text); cursor: pointer; }
+.tile:hover, .tile:focus-visible, .tile.first { border-color: var(--panel-border); background: var(--accent-faint); outline: none; }
+.tile.blinking { animation: tile-blink 100ms linear infinite; }
+@keyframes tile-blink { 50% { background: var(--accent); color: var(--text-inverse); } }
+.badge { position: absolute; top: 0.15rem; right: 0.2rem; font-size: var(--step--2); letter-spacing: var(--tracking-wide); color: var(--warn); }
+
+.icon { display: grid; place-items: center; width: 2rem; height: 2rem; }
+.look-cover .icon { width: 4.8rem; height: 7.2rem; }
+.look-logo .icon { width: 4.4rem; height: 2rem; }
+
+/* AppIcon: shape="mask" - the launcher's look, the picture's own alpha is the mask. */
+.glyph { display: block; width: 100%; height: 100%; background: var(--accent); isolation: isolate; }
+.glyph.mask { mask: var(--icon) center / contain no-repeat; }
+.glyph img { display: block; width: 100%; height: 100%; object-fit: contain; filter: grayscale(1) brightness(1.45) contrast(1.15); mix-blend-mode: multiply; }
+/* AppIcon: shape="flat" - an opaque JPEG; no mask (it would be a full rectangle), only grayscale over the accent. */
+.glyph.flat img { object-fit: cover; }
+:root[data-icons="ink"] .glyph img { filter: grayscale(1); mix-blend-mode: screen; }
+.tile:hover .glyph, .tile:focus-visible .glyph { background: transparent; }
+.tile:hover .glyph img, .tile:focus-visible .glyph img { filter: none; mix-blend-mode: normal; }
+.tile.blinking .glyph { animation: glyph-blink 100ms linear infinite; }
+@keyframes glyph-blink { 50% { background: var(--text-inverse); } }
+:root[data-icons="color"] .glyph { background: transparent; mask: none; animation: none; }
+:root[data-icons="color"] .glyph img { filter: none; mix-blend-mode: normal; }
+.monogram { display: grid; place-items: center; width: 100%; height: 100%; border: 1px solid var(--panel-border);
+  font-family: var(--font-display); font-size: var(--step--1); color: var(--text-muted); }
+
+.name { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical;
+  text-align: center; font-family: var(--font-ui); font-size: var(--step--1); line-height: 1.15; word-break: break-word; }
+
+.foot { display: flex; justify-content: space-between; gap: 1rem; min-height: 1.2em; font-family: var(--font-ui); font-size: var(--step--2);
+  letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--text-muted); }
+.foot button { background: none; border: none; padding: 0; cursor: pointer; color: var(--text-muted); font: inherit; letter-spacing: inherit; text-transform: inherit; }
+.foot button:hover { color: var(--accent); }
+.status.error { color: var(--danger); }
+
+/* Detail card (HoverCard): what the tile has no room for. */
+.card { position: absolute; z-index: 3; min-width: 13rem; padding: 0.4rem 0.6rem; background: var(--surface-1); border: 1px solid var(--panel-border);
+  font-size: var(--step--1); line-height: 1.5; pointer-events: none; display: none; }
+.card .k { color: var(--text-muted); font-size: var(--step--2); letter-spacing: var(--tracking-wide); text-transform: uppercase; display: inline-block; width: 5.2rem; }
+
+/* Diagnostics */
+.diag { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--panel-border); padding: 0.4rem 0.6rem; }
+.diag.over { position: absolute; inset: 2rem 0.25rem 1.6rem; background: var(--surface-2); z-index: 2; }
+.diag h3 { margin: 0 0 0.3rem; font-family: var(--font-display); font-size: var(--step-0); font-weight: 500; letter-spacing: 0.04em; }
+.diag pre { margin: 0; font-family: var(--font-mono); font-size: var(--step--1); line-height: 1.55; white-space: pre-wrap; }
+.diag .tools { display: flex; gap: 0.4rem; justify-content: flex-end; margin-top: 0.4rem; align-items: center; }
+.diag .tools span { font-size: var(--step--2); color: var(--text-muted); letter-spacing: var(--tracking-wide); text-transform: uppercase; margin-right: auto; }
+.btn { background: transparent; border: 1px solid var(--panel-border); padding: 0.02rem 0.5rem; cursor: pointer; font-family: var(--font-ui);
+  font-size: var(--step--2); letter-spacing: var(--tracking-wide); text-transform: uppercase; }
+.btn:hover { color: var(--accent); border-color: var(--accent); }
+.ok { color: var(--accent); } .miss { color: var(--text-muted); } .bad { color: var(--warn); }
+</style>
+</head>
+<body>
+<div class="mockbar">
+  <div class="grp"><span>theme</span>
+    <button data-theme-btn="tron" aria-pressed="true">tron</button>
+    <button data-theme-btn="green">green</button>
+    <button data-theme-btn="paper">paper (ink)</button>
+    <button data-theme-btn="business">business (colour)</button>
+  </div>
+  <div class="grp"><span>look (§7.3)</span>
+    <button data-look="icon" aria-pressed="true">A icon</button>
+    <button data-look="cover">B cover</button>
+    <button data-look="logo">C logo</button>
+  </div>
+  <div class="grp"><span>state</span>
+    <button data-state="list" aria-pressed="true">list</button>
+    <button data-state="info">list + ⓘ open</button>
+    <button data-state="missing">not found</button>
+    <button data-state="fail">launch failed</button>
+    <button data-state="scanning">scanning</button>
+    <button data-state="empty">no games</button>
+  </div>
+  <div class="grp"><span>where</span>
+    <button data-where="pane" aria-pressed="true">in layout</button>
+    <button data-where="popup">popup (shortcut)</button>
+  </div>
+</div>
+
+<div id="stage"></div>
+
+<p class="note">
+  ゲームと画像はすべて架空（このページの canvas で描いている）。タイルにマウスを載せると元の色と詳細カード、
+  クリックで 600 ms の点滅と状態行。絞り込み欄に打つと絞り込み、Enter で先頭。RECENT / A–Z で並べ替え。<br>
+  A: 正方形のアイコン（Steam の実物に合わせ、32×32 の不透明な JPEG。黒地のものも混ぜた。2rem に引き伸ばすのでぼやける）を
+  flat（マスクなし、グレースケールの乗算）で。B: 縦長のカバーを flat で。
+  C: 透過のロゴ（PNG）をランチャーと同じ mask で（ロゴの無いゲームはアイコンを flat で）。
+  paper はアクセントが暗いので ink（スクリーン）、business は iconTint が false なので元の色。
+</p>
+
+<script>
+// ---------- made-up library ----------
+const DAY = 86400000, NOW = Date.parse('2026-12-19T12:00:00Z')
+const GAMES = [
+  { name: 'Hollow Lantern', hue: 28, shape: 'lantern', played: 0.2, size: 7.4, lib: '~/.local/share/Steam' },
+  { name: 'Starforge Tactics', hue: 210, shape: 'star', played: 1.5, size: 23.1, lib: '/mnt/games/SteamLibrary' },
+  { name: 'Rust Bloom', hue: 12, shape: 'flower', played: 3, size: 3.2, lib: '~/.local/share/Steam', update: true },
+  { name: 'Paper Kites', hue: 190, shape: 'kite', played: 6, size: 0.9, lib: '~/.local/share/Steam' },
+  { name: 'Orbit Drift', hue: 265, shape: 'ring', played: 9, size: 12.6, lib: '/mnt/games/SteamLibrary' },
+  { name: 'Quiet Harbor', hue: 160, shape: 'wave', played: 15, size: 5.5, lib: '~/.local/share/Steam' },
+  { name: 'Neon Courier 2', hue: 320, shape: 'bolt', played: 22, size: 41.8, lib: '/mnt/games/SteamLibrary' },
+  { name: 'Moss & Marrow', hue: 95, shape: 'leaf', played: 40, size: 2.1, lib: '~/.local/share/Steam', noArt: true },
+  { name: 'Glacier Line', hue: 200, shape: 'peak', played: 61, size: 8.8, lib: '~/.local/share/Steam' },
+  { name: 'Tinker Reef', hue: 175, shape: 'gear', played: 90, size: 1.4, lib: '/mnt/games/SteamLibrary', noLogo: true },
+  { name: 'Ember Saga: Ashen Crown', hue: 5, shape: 'crown', played: 130, size: 64.2, lib: '/mnt/games/SteamLibrary' },
+  { name: 'Lumen Garden', hue: 55, shape: 'sun', played: 200, size: 0.6, lib: '~/.local/share/Steam' },
+  { name: 'Cinder Rally', hue: 18, shape: 'wheel', played: 0, size: 16.3, lib: '/mnt/games/SteamLibrary' },
+  { name: 'Velvet Signal', hue: 290, shape: 'wave', played: 0, size: 4.7, lib: '~/.local/share/Steam', noLogo: true },
+  { name: 'Brass Meridian', hue: 40, shape: 'gear', played: 0, size: 9.9, lib: '/mnt/games/SteamLibrary' },
+  { name: 'Silent Pines', hue: 130, shape: 'peak', played: 0, size: 2.8, lib: '~/.local/share/Steam' },
+]
+GAMES.forEach((g, i) => { g.appid = 3900010 + i * 37; g.lastPlayed = g.played ? NOW - g.played * DAY : 0 })
+
+// ---------- art, drawn here: an opaque square icon (JPEG), an opaque 2:3 cover (JPEG), a transparent logo (PNG) ----------
+function motif(ctx, shape, cx, cy, r, color) {
+  ctx.save(); ctx.translate(cx, cy); ctx.fillStyle = color; ctx.strokeStyle = color; ctx.lineWidth = r * 0.16; ctx.beginPath()
+  const poly = (n, inner) => { for (let i = 0; i < n * 2; i++) { const a = (i * Math.PI) / n - Math.PI / 2, rr = i % 2 ? r * inner : r; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) } ctx.closePath(); ctx.fill() }
+  switch (shape) {
+    case 'star': poly(5, 0.45); break
+    case 'sun': poly(12, 0.7); break
+    case 'gear': poly(8, 0.78); ctx.globalCompositeOperation = 'destination-out'; ctx.beginPath(); ctx.arc(0, 0, r * 0.32, 0, 7); ctx.fill(); break
+    case 'crown': ctx.moveTo(-r, r * 0.6); ctx.lineTo(-r, -r * 0.4); ctx.lineTo(-r * 0.5, r * 0.1); ctx.lineTo(0, -r * 0.8); ctx.lineTo(r * 0.5, r * 0.1); ctx.lineTo(r, -r * 0.4); ctx.lineTo(r, r * 0.6); ctx.closePath(); ctx.fill(); break
+    case 'ring': ctx.arc(0, 0, r * 0.75, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(r * 0.75, -r * 0.2, r * 0.2, 0, 7); ctx.fill(); break
+    case 'kite': ctx.moveTo(0, -r); ctx.lineTo(r * 0.7, 0); ctx.lineTo(0, r); ctx.lineTo(-r * 0.7, 0); ctx.closePath(); ctx.fill(); break
+    case 'bolt': ctx.moveTo(r * 0.2, -r); ctx.lineTo(-r * 0.6, r * 0.1); ctx.lineTo(0, r * 0.1); ctx.lineTo(-r * 0.2, r); ctx.lineTo(r * 0.6, -r * 0.1); ctx.lineTo(0, -r * 0.1); ctx.closePath(); ctx.fill(); break
+    case 'leaf': ctx.ellipse(0, 0, r * 0.45, r, 0.6, 0, 7); ctx.fill(); break
+    case 'peak': ctx.moveTo(-r, r * 0.7); ctx.lineTo(-r * 0.2, -r * 0.8); ctx.lineTo(r * 0.25, 0); ctx.lineTo(r * 0.5, -r * 0.4); ctx.lineTo(r, r * 0.7); ctx.closePath(); ctx.fill(); break
+    case 'wave': for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.moveTo(-r, k * r * 0.5); ctx.bezierCurveTo(-r * 0.3, k * r * 0.5 - r * 0.4, r * 0.3, k * r * 0.5 + r * 0.4, r, k * r * 0.5); ctx.stroke() } break
+    case 'flower': for (let k = 0; k < 6; k++) { ctx.beginPath(); ctx.ellipse(Math.cos(k) * r * 0.5, Math.sin(k) * r * 0.5, r * 0.32, r * 0.18, k, 0, 7); ctx.fill() } break
+    case 'wheel': ctx.arc(0, 0, r * 0.8, 0, 7); ctx.stroke(); for (let k = 0; k < 6; k++) { ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(k) * r * 0.8, Math.sin(k) * r * 0.8); ctx.stroke() } break
+    default: ctx.arc(0, -r * 0.1, r * 0.55, 0, 7); ctx.fill(); ctx.fillRect(-r * 0.2, r * 0.4, r * 0.4, r * 0.5)
+  }
+  ctx.restore()
+}
+function canvas(w, h, draw, type) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c.toDataURL(type, 0.9) }
+function ground(ctx, w, h, hue) {
+  const g = ctx.createLinearGradient(0, 0, w, h); g.addColorStop(0, `hsl(${hue} 60% 22%)`); g.addColorStop(1, `hsl(${(hue + 40) % 360} 70% 48%)`)
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h)
+}
+for (const g of GAMES) {
+  if (g.noArt) continue
+  // As Steam's own icon is thought to be (unverified): a 32x32 opaque JPEG, often on black, so
+  // drawn at 2rem it is stretched and soft - the honest picture of look A.
+  g.icon = canvas(32, 32, (ctx, w, h) => {
+    if (g.appid % 3 === 0) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h) } else ground(ctx, w, h, g.hue)
+    motif(ctx, g.shape, w / 2, h / 2, w * 0.34, `hsl(${(g.hue + 180) % 360} 90% 80%)`)
+  }, 'image/jpeg')
+  g.cover = canvas(192, 288, (ctx, w, h) => {
+    ground(ctx, w, h, g.hue); motif(ctx, g.shape, w / 2, h * 0.38, w * 0.3, `hsl(${(g.hue + 180) % 360} 90% 85%)`)
+    ctx.fillStyle = 'hsl(0 0% 100% / 0.92)'; ctx.font = '600 20px "Chakra Petch", sans-serif'; ctx.textAlign = 'center'
+    const words = g.name.toUpperCase().split(' '); words.forEach((wd, i) => ctx.fillText(wd, w / 2, h * 0.72 + i * 22))
+  }, 'image/jpeg')
+  if (!g.noLogo) g.logo = canvas(220, 100, (ctx, w, h) => {
+    motif(ctx, g.shape, 26, h / 2, 20, `hsl(${g.hue} 80% 60%)`)
+    ctx.fillStyle = `hsl(${(g.hue + 180) % 360} 80% 70%)`; ctx.strokeStyle = 'hsl(0 0% 0% / 0.8)'; ctx.lineWidth = 3
+    ctx.font = '700 30px "Chakra Petch", sans-serif'; ctx.textBaseline = 'middle'
+    const t = g.name.split(':')[0].toUpperCase(); ctx.strokeText(t, 54, h / 2, w - 58); ctx.fillText(t, 54, h / 2, w - 58)
+  }, 'image/png')
+}
+
+// ---------- state ----------
+const ui = { look: 'icon', state: 'list', where: 'pane', sort: 'recent', filter: '', blinking: null, status: null }
+const pick = (g) => ui.look === 'cover' ? (g.cover && { src: g.cover, shape: 'flat' })
+  : ui.look === 'logo' ? (g.logo ? { src: g.logo, shape: 'mask' } : g.icon && { src: g.icon, shape: 'flat' })
+  : (g.icon && { src: g.icon, shape: 'flat' })
+const initial = (n) => n.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase()
+const ago = (t) => { if (!t) return 'never'; const d = Math.round((NOW - t) / DAY); return d < 1 ? 'today' : d < 2 ? 'yesterday' : `${d} days ago` }
+function visible() {
+  const q = ui.filter.trim().toLowerCase()
+  const list = GAMES.filter((g) => g.name.toLowerCase().includes(q))
+  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+  return list.sort(ui.sort === 'az' ? byName : (a, b) => (b.lastPlayed - a.lastPlayed) || byName(a, b))
+}
+
+const DIAG_FOUND = `elecdex 0.1.14-beta.1 · linux · deb package · steam pane
+runs      steam → /usr/games/steam (from PATH)
+candidates
+  settings                  (none)
+  ~/.steam/steam            → ~/.local/share/Steam  deb  ok
+  ~/.local/share/Steam      deb      duplicate of ~/.steam/steam
+  ~/.var/app/com.valvesoftware.Steam/.local/share/Steam   flatpak  absent
+  ~/snap/steam/common/.local/share/Steam                  snap     absent
+libraries
+  ~/.local/share/Steam      deb   8 games
+  /mnt/games/SteamLibrary   deb   8 games
+watching  ~/.local/share/Steam/steamapps · /mnt/games/SteamLibrary/steamapps
+vdf    libraryfolders: new format · manifests: 21 read, 12 with LastPlayed
+games  16 shown · hidden: 4 tools, 1 not fully installed, 0 broken, 0 too big, 0 duplicate
+art    layout: per-appid folders (3 in hash subfolders) · 15 icons · 1 none`
+const DIAG_MISSING = `elecdex 0.1.14-beta.1 · linux · deb package · steam pane
+runs      steam → (not on PATH)
+candidates
+  settings                  (none)
+  ~/.steam/steam            absent
+  ~/.local/share/Steam      deb      absent
+  ~/.var/app/com.valvesoftware.Steam/.local/share/Steam   flatpak  no libraryfolders.vdf
+  ~/snap/steam/common/.local/share/Steam                  snap     absent
+steam not found: add its folder under steam.roots in settings.json`
+
+function diagHtml(text, over) {
+  const body = text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/\b(ok)\b/g, '<span class="ok">$1</span>').replace(/\b(absent|duplicate of [^\n]+)/g, '<span class="miss">$1</span>')
+    .replace(/(no libraryfolders\.vdf|not found)/g, '<span class="bad">$1</span>')
+  return `<div class="diag ${over ? 'over' : ''}"><h3>${over ? 'STEAM · DIAGNOSTICS' : 'STEAM NOT FOUND'}</h3><pre>${body}</pre>
+    <div class="tools"><span>home shown as ~ · other paths as they are</span><button class="btn" data-copy>copy</button>${over ? '<button class="btn" data-close>close</button>' : ''}</div></div>`
+}
+
+function render() {
+  const stage = document.getElementById('stage')
+  const missing = ui.state === 'missing'
+  const list = visible()
+  const sub = missing ? 'not found' : ui.state === 'scanning' ? 'scanning…' : ui.state === 'empty' ? '0 games' : `${GAMES.length} games`
+  let inner
+  if (missing) {
+    inner = diagHtml(DIAG_MISSING, false)
+  } else if (ui.state === 'scanning' || ui.state === 'empty') {
+    const text = ui.state === 'scanning' ? 'scanning steam library…' : 'no games installed'
+    inner = `<p class="name" style="flex:1;text-align:left;color:var(--text-muted)">${text}</p>
+      <div class="foot"><span class="status"></span>${ui.state === 'empty' ? '<button data-info>1 library · 4 hidden ⓘ</button>' : ''}</div>`
+  } else {
+    const tiles = list.map((g, i) => {
+      const art = pick(g)
+      const icon = art ? `<span class="glyph ${art.shape}" style="--icon:url('${art.src}')"><img src="${art.src}" alt=""></span>` : `<span class="monogram">${initial(g.name)}</span>`
+      return `<li><button class="tile ${i === 0 && ui.filter ? 'first' : ''} ${ui.blinking === g.appid ? 'blinking' : ''}" data-id="${g.appid}">
+        ${g.update ? '<span class="badge">UPDATE</span>' : ''}<span class="icon">${icon}</span><span class="name">${g.name}</span></button></li>`
+    }).join('')
+    const empty = list.length ? '' : `<p class="name" style="text-align:left;color:var(--text-muted)">nothing matches “${ui.filter}”</p>`
+    inner = `<div class="bar"><input class="filter" placeholder="type to find · enter to play" spellcheck="false" value="${ui.filter}">
+      <div class="seg"><button data-sort="recent" aria-pressed="${ui.sort === 'recent'}">recent</button><button data-sort="az" aria-pressed="${ui.sort === 'az'}">a–z</button></div></div>
+      ${empty}<ul class="grid look-${ui.look}">${tiles}</ul>
+      ${ui.state === 'info' ? diagHtml(DIAG_FOUND, true) : ''}
+      <div class="foot"><span class="status ${ui.status?.error ? 'error' : ''}">${ui.status?.text ?? ''}</span><button data-info>2 libraries · 5 hidden ⓘ</button></div>
+      <div class="card"></div>`
+  }
+  stage.innerHTML = `<div class="pane ${ui.where === 'popup' ? 'popup' : ''}"><div class="hud"><span class="title">STEAM</span><span class="sub">${sub}</span></div><div class="body">${inner}</div></div>`
+  const input = stage.querySelector('.filter')
+  if (input) {
+    input.addEventListener('input', () => { ui.filter = input.value; const pos = input.selectionStart; render(); const again = document.querySelector('.filter'); again.focus(); again.setSelectionRange(pos, pos) })
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const g = visible()[0]; if (g) launch(g) } if (e.key === 'Escape') { ui.filter = ''; render() } })
+  }
+  stage.querySelectorAll('.tile').forEach((t) => {
+    const g = GAMES.find((x) => x.appid === Number(t.dataset.id))
+    t.addEventListener('click', () => launch(g))
+    t.addEventListener('mouseenter', () => showCard(t, g)); t.addEventListener('mouseleave', hideCard)
+  })
+  stage.querySelectorAll('[data-sort]').forEach((b) => b.addEventListener('click', () => { ui.sort = b.dataset.sort; render() }))
+  stage.querySelector('[data-info]')?.addEventListener('click', () => { ui.state = ui.state === 'info' ? 'list' : 'info'; sync(); render() })
+  stage.querySelector('[data-close]')?.addEventListener('click', () => { ui.state = 'list'; sync(); render() })
+  stage.querySelector('[data-copy]')?.addEventListener('click', (e) => { e.target.textContent = 'copied'; setTimeout(() => { e.target.textContent = 'copy' }, 1200) })
+}
+function showCard(tile, g) {
+  const card = document.querySelector('.card'); if (!card) return
+  card.innerHTML = `<div><span class="k">size</span>${g.size.toFixed(1)} GB</div><div><span class="k">played</span>${ago(g.lastPlayed)}</div>
+    <div><span class="k">library</span>${g.lib}</div><div><span class="k">appid</span>${g.appid}</div>${g.update ? '<div><span class="k">state</span>update queued</div>' : ''}`
+  const body = tile.closest('.body').getBoundingClientRect(), r = tile.getBoundingClientRect()
+  card.style.display = 'block'
+  let left = r.right - body.left + 6; if (left + card.offsetWidth > body.width) left = r.left - body.left - card.offsetWidth - 6
+  card.style.left = `${Math.max(0, left)}px`; card.style.top = `${Math.min(r.top - body.top, body.height - card.offsetHeight - 4)}px`
+}
+function hideCard() { const card = document.querySelector('.card'); if (card) card.style.display = 'none' }
+function launch(g) {
+  ui.blinking = g.appid
+  const fail = ui.state === 'fail'
+  ui.status = fail ? { text: `${g.name}: flatpak: command not found`, error: true } : { text: `starting ${g.name}…`, error: false }
+  render()
+  setTimeout(() => {
+    ui.blinking = null
+    if (!fail) { ui.status = { text: `started ${g.name}`, error: false }; if (ui.where === 'popup') ui.status = { text: `started ${g.name} · popup closes`, error: false } }
+    render()
+    setTimeout(() => { ui.status = null; render() }, 2500)
+  }, 600)
+}
+
+// ---------- mock controls ----------
+function sync() {
+  document.querySelectorAll('[data-state]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.state === ui.state)))
+}
+function setTheme(t) {
+  document.documentElement.dataset.theme = t
+  document.documentElement.dataset.icons = t === 'paper' ? 'ink' : t === 'business' ? 'color' : 'tinted'
+  document.querySelectorAll('[data-theme-btn]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeBtn === t)))
+}
+document.querySelectorAll('[data-theme-btn]').forEach((b) => b.addEventListener('click', () => setTheme(b.dataset.themeBtn)))
+document.querySelectorAll('[data-look]').forEach((b) => b.addEventListener('click', () => {
+  ui.look = b.dataset.look; document.querySelectorAll('[data-look]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); render()
+}))
+document.querySelectorAll('[data-state]').forEach((b) => b.addEventListener('click', () => { ui.state = b.dataset.state; sync(); render() }))
+document.querySelectorAll('[data-where]').forEach((b) => b.addEventListener('click', () => {
+  ui.where = b.dataset.where; document.querySelectorAll('[data-where]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); render()
+  if (ui.where === 'popup') document.querySelector('.filter')?.focus()
+}))
+setTheme('tron')
+document.fonts.ready.then(render)
+render()
+</script>
+</body>
+</html>
