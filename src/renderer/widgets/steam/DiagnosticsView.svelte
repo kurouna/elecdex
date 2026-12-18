@@ -19,9 +19,14 @@ interface Props {
    * while the pane is open is in no folder watched. Resolves once main has looked.
    */
   onlookagain?: () => Promise<void>
+  /**
+   * The board's number, as the pane: a new board still finding no Steam (the folder changed in
+   * settings, or the pane seen again) is said again, never the first one's places kept.
+   */
+  rev?: number
 }
 
-const { over, onclose, onlookagain }: Props = $props()
+const { over, onclose, onlookagain, rev = 0 }: Props = $props()
 
 let text = $state<string | null>(null)
 let failed = $state(false)
@@ -52,7 +57,10 @@ function refresh(): void {
   )
 }
 
-$effect(() => untrack(refresh))
+$effect(() => {
+  void rev
+  untrack(refresh)
+})
 
 let looking = $state(false)
 /** Main did not answer the last LOOK AGAIN: said beside it, and it can be pressed again. */

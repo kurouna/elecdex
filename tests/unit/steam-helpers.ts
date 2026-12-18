@@ -18,6 +18,8 @@ export class MemoryFs implements SteamFs {
   readonly reads: string[] = []
   clock = 1000
   denied = new Set<string>()
+  /** Files that can be looked at but not read now, as one Steam holds open on Windows (EBUSY). */
+  busy = new Set<string>()
 
   file(file: string, data: string | Buffer, mode = 0o644): this {
     this.#parents(file)
@@ -81,6 +83,8 @@ export class MemoryFs implements SteamFs {
   }
 
   async readFile(file: string): Promise<Buffer> {
+    if (this.busy.has(path.normalize(file)))
+      throw Object.assign(new Error('busy'), { code: 'EBUSY' })
     const node = this.#node(file)
     if (node.kind !== 'file') throw Object.assign(new Error('EISDIR'), { code: 'EISDIR' })
     this.reads.push(path.normalize(file))

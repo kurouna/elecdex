@@ -1,6 +1,6 @@
 # STEAM ペイン 設計
 
-> 設計案 第 11 版（2026-12-19）。まだ実装していない。利用者の設計メモを取り込み、Fable 5.2 と Opus 5.5 の
+> 設計 第 11 版（2026-12-19）。実装済み（*unreleased*。テスト版 v0.1.14-beta.1 で依頼者に確かめてもらう）。実装後の見直しは §6.1 と decisions.md。利用者の設計メモを取り込み、Fable 5.2 と Opus 5.5 の
 > レビューを反映した（§18）。利用者の決定は §0 と §14。未決は無い。
 > 見た目のたたき台はモック [steam-mock/index.html](steam-mock/index.html)（ブラウザで開くだけで動く。
 > ゲームはすべて架空で、画像もモックの中で描いている。ほかのモックと同じく表示用のフォントだけ Google Fonts から読む）。
@@ -255,7 +255,7 @@ Steam を知らない（Steam が作る `.desktop` やスタートメニュー�
 | OS | 候補（この順） |
 |---|---|
 | Windows | 設定の `steam.root`（空でなければ） → レジストリ `HKCU\Software\Valve\Steam` の `SteamPath` → `HKLM\SOFTWARE\WOW6432Node\Valve\Steam` の `InstallPath` → `%ProgramFiles(x86)%\Steam`（無ければ `C:\Program Files (x86)\Steam`） |
-| Linux | 設定の `steam.root`（空でなければ） → `~/.steam/steam` → `~/.steam/root` → `$XDG_DATA_HOME/Steam`（既定 `~/.local/share/Steam`、native）→ `~/.var/app/com.valvesoftware.Steam/.local/share/Steam`（Flatpak）→ `~/.var/app/com.valvesoftware.Steam/data/Steam`（古い Flatpak。未確認）→ `~/snap/steam/common/.local/share/Steam`（snap） |
+| Linux | 設定の `steam.root`（空でなければ） → `~/.steam/steam` → `~/.steam/root` → `~/.steam/debian-installation`（Debian の steam-installer の根。`~/.steam/steam` のリンクが壊れていても見つける）→ `$XDG_DATA_HOME/Steam` → `~/.local/share/Steam`（`XDG_DATA_HOME` が違うときだけ。Steam を入れた後で設定が変わっても見つける。どちらも native）→ `~/.var/app/com.valvesoftware.Steam/.local/share/Steam`（Flatpak）→ `~/.var/app/com.valvesoftware.Steam/data/Steam`（古い Flatpak。未確認）→ `~/snap/steam/common/.local/share/Steam`（snap） |
 | macOS | 設定の `steam.root`（空でなければ） → `~/Library/Application Support/Steam` |
 
 ### 4.2 採用と統合
@@ -533,7 +533,7 @@ librarycache の配置は**非公開の仕様**で、版によって違う。両
 
   | 版 | 探す `hicolor`（この順。どれも未確認） |
   |---|---|
-  | native | `$XDG_DATA_HOME/icons/hicolor`（既定 `~/.local/share/icons/hicolor`。§4.1 と同じ扱い） |
+  | native | `$XDG_DATA_HOME/icons/hicolor` → `~/.local/share/icons/hicolor`（違うときだけ。§4.1 と同じ扱い） |
   | flatpak | `~/.var/app/com.valvesoftware.Steam/data/icons/hicolor`（Flatpak の Steam の `XDG_DATA_HOME` は `…/data`）→ `~/.var/app/com.valvesoftware.Steam/.local/share/icons/hicolor` |
   | snap | `~/snap/steam/common/.local/share/icons/hicolor` |
   | windows・mac | 無し（空の配列） |
@@ -671,7 +671,7 @@ candidates
 libraries
   ~/.local/share/Steam      native   38 games
   /mnt/games/SteamLibrary   native   missing (listed in libraryfolders.vdf)
-watching  ~/.local/share/Steam/steamapps · ~/.local/share/Steam/config
+watching  ~/.local/share/Steam/steamapps
 vdf   libraryfolders: new format · manifests: 43 read, 38 with LastPlayed
 games 38 shown · hidden: 4 tools, 1 not fully installed, 0 broken, 0 too big, 0 duplicate
 art   layout: per-appid folders (2 in hash subfolders) · 32 icons · 6 none
@@ -859,18 +859,19 @@ registerBuiltin({
   STEAM だけ変えると食い違う。AppImage が何を足すか（`APPDIR`、`LD_LIBRARY_PATH` など）も未確認。§12 の 3 で
   確かめ、問題があればランチャーと共通の手当てを 1 つ作る
 
-### 11.3 チャンネル（9 つ。購読は DOCKER と同じ形）
+### 11.3 チャンネル（10。購読は DOCKER と同じ形）
 
 | チャンネル | 向き | 中身 |
 |---|---|---|
 | `steam.subscribe` / `steam.unsubscribe` | send | 見えている間の購読（§5.4） |
-| `steam.update` | main → page | `SteamBoard` = `{ rev: number, state: 'scanning' \| 'ok' \| 'missing', games: SteamGame[] }` |
-| `steam.art` | invoke | id → data URL か null |
+| `steam.update` | main → page | `SteamBoard` = `{ rev: number, state: 'scanning' \| 'ok' \| 'missing', games: SteamGame[], libraries: number, hidden: number }`（`libraries`・`hidden` は足元の行の数） |
+| `steam.art` | invoke | id と見た目 → `SteamArt` = `{ src: data URL, logo: boolean }` か null（`logo` はロゴが見つかったとき。§6.1） |
 | `steam.launch` | invoke | id → `LaunchResult`。購読しているページからだけ受ける（DOCKER の `control` と同じ） |
 | `steam.diagnostics` | invoke | → `SteamDiagnostics`（ⓘ・COPY・見つからないとき。画像の調べもここで） |
 | `steam.watching` | invoke | `['board']` か `[]`（e2e の後片付けの確認。§5.4） |
 | `steam.pickRoot` | invoke | 引数なし。main が OS のフォルダー選択を開き、確かめて `steam.root` に書く → `{ root }`・`{ problem }`・`null`（取り消し）（§4.4） |
 | `steam.clearRoot` | invoke | 引数なし。`steam.root` を空にする |
+| `steam.lookAgain` | invoke | 引数なし。Steam を今探し直す（見つからないときの LOOK AGAIN。レジストリの覚えも捨てる）。購読しているページからだけ |
 
 `SteamGame` = `{ id, name, updating, lastPlayed, sizeOnDisk, library, variant }`。`library` はホームを `~` に
 した表示用の文字列で、main はこれを受け取らない（起動も画像も id だけ）。

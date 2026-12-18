@@ -50,6 +50,7 @@ function harness(over: Partial<LaunchDeps> = {}) {
   const unrefTimer = vi.fn()
   const deps: LaunchDeps = {
     env: { PATH: '/usr/bin' },
+    home: '/home/ada',
     stat: fileAt(['/usr/bin/steam']),
     spawn: vi.fn(() => child),
     openExternal: vi.fn(async () => {}),
@@ -81,6 +82,24 @@ describe('runLaunch', () => {
     expect(none.deps.openExternal).not.toHaveBeenCalled()
   })
 
+  it('says why the OS refused steam://, and a program that could not be started at all', async () => {
+    const refused = harness({
+      openExternal: vi.fn(async () => Promise.reject(new Error('the user cancelled'))),
+    })
+    expect(
+      await runLaunch({ kind: 'external', url: 'steam://rungameid/10' }, refused.deps),
+    ).toEqual({ ok: false, error: 'the user cancelled' })
+    const thrown = harness({
+      spawn: vi.fn(() => {
+        throw new Error('spawn EACCES')
+      }),
+    })
+    expect(await runLaunch(SPAWN, thrown.deps)).toEqual({
+      ok: false,
+      error: 'steam: spawn EACCES',
+    })
+  })
+
   it('says a program found nowhere is not found, before starting anything', async () => {
     const h = harness({ stat: fileAt([]) })
     expect(await runLaunch(SPAWN, h.deps)).toEqual({ ok: false, error: 'steam: command not found' })
@@ -91,7 +110,12 @@ describe('runLaunch', () => {
     const h = harness({ env: { PATH: '/nowhere' }, stat: fileAt(['/usr/games/steam']) })
     const result = runLaunch({ ...SPAWN, fallbacks: ['/usr/games/steam'] }, h.deps)
     await vi.waitFor(() =>
-      expect(h.deps.spawn).toHaveBeenCalledWith('/usr/games/steam', ['steam://rungameid/10']),
+      // In the home folder: elecdex's own working folder may be gone, which fails the spawn.
+      expect(h.deps.spawn).toHaveBeenCalledWith(
+        '/usr/games/steam',
+        ['steam://rungameid/10'],
+        '/home/ada',
+      ),
     )
     expect(h.child.unref).toHaveBeenCalled()
     h.child.emit('spawn')

@@ -174,57 +174,66 @@ async function named(
   appid: number,
   art: NamedArt,
   language: string | null,
+  accept: Accept,
 ): Promise<FoundArt | null> {
   const folders = await appFolders(fs, place, appid)
   const own =
     language !== null && LANGUAGE.test(language)
       ? art.bases.map((base) => `${base}_${language}.${art.ext}`)
       : []
+  const take = async (file: string): Promise<FoundArt | null> => {
+    const found: FoundArt = { file, within: place.librarycache, kind: art.kind }
+    return (await isFile(fs, file)) && (await accept(found)) ? found : null
+  }
   for (const name of [...own, ...art.bases.map((base) => `${base}.${art.ext}`)]) {
-    const file = await firstNamed(fs, place, appid, folders, name)
-    if (file !== null) return { file, within: place.librarycache, kind: art.kind }
+    for (const file of whereNamed(place, appid, folders, name)) {
+      const found = await take(file)
+      if (found !== null) return found
+    }
   }
   const other = new RegExp(`^(?:${art.bases.join('|')})_[a-z]+\\.${art.ext}$`)
   for (const dir of folders) {
-    const name = (await list(fs, dir)).filter((n) => other.test(n)).sort()[0]
-    if (name !== undefined)
-      return { file: path.join(dir, name), within: place.librarycache, kind: art.kind }
+    for (const name of (await list(fs, dir)).filter((n) => other.test(n)).sort()) {
+      const found = await take(path.join(dir, name))
+      if (found !== null) return found
+    }
   }
   return null
 }
 
-/** `name` flat (`<appid>_<name>`) or in the first per-appid folder that has it. */
-async function firstNamed(
-  fs: SteamFs,
+/** Where `name` may be: flat (`<appid>_<name>`), then in each per-appid folder. */
+const whereNamed = (
   place: ArtPlace,
   appid: number,
   folders: readonly string[],
   name: string,
-): Promise<string | null> {
-  const flatFile = path.join(place.librarycache, `${appid}_${name}`)
-  if (await isFile(fs, flatFile)) return flatFile
-  for (const dir of folders) {
-    const file = path.join(dir, name)
-    if (await isFile(fs, file)) return file
-  }
-  return null
-}
+): string[] => [
+  path.join(place.librarycache, `${appid}_${name}`),
+  ...folders.map((dir) => path.join(dir, name)),
+]
 
 /** The square icon: the flat `<appid>_icon.jpg`, or the smallest square hashed JPEG. */
-async function squareIcon(fs: SteamFs, place: ArtPlace, appid: number): Promise<FoundArt | null> {
+async function squareIcon(
+  fs: SteamFs,
+  place: ArtPlace,
+  appid: number,
+  accept: Accept,
+): Promise<FoundArt | null> {
+  const icon = (file: string): FoundArt => ({ file, within: place.librarycache, kind: 'icon' })
   const flatFile = path.join(place.librarycache, `${appid}_icon.jpg`)
-  if (await isFile(fs, flatFile))
-    return { file: flatFile, within: place.librarycache, kind: 'icon' }
-  let best: { file: string; side: number } | null = null
+  if ((await isFile(fs, flatFile)) && (await accept(icon(flatFile)))) return icon(flatFile)
+  const squares: { file: string; side: number }[] = []
   for (const dir of await appFolders(fs, place, appid)) {
     for (const name of (await list(fs, dir)).filter((n) => HASHED_JPEG.test(n))) {
       const file = await realInside(fs, path.join(dir, name), place.librarycache, place.ignoreCase)
       if (file === null) continue
       const side = await squareSide(fs, file)
-      if (side !== null && (best === null || side < best.side)) best = { file, side }
+      if (side !== null) squares.push({ file, side })
     }
   }
-  return best === null ? null : { file: best.file, within: place.librarycache, kind: 'icon' }
+  for (const { file } of squares.sort((a, b) => a.side - b.side))
+    if (await accept(icon(file))) return icon(file)
+  return null
 }
 
 /** A small square JPEG's side, or null for anything else (several hashed JPEGs may be there). */
@@ -237,18 +246,31 @@ async function squareSide(fs: SteamFs, file: string): Promise<number | null> {
 }
 
 /** Linux's hicolor icon, largest first. */
-async function hicolorIcon(fs: SteamFs, place: ArtPlace, appid: number): Promise<FoundArt | null> {
+async function hicolorIcon(
+  fs: SteamFs,
+  place: ArtPlace,
+  appid: number,
+  accept: Accept,
+): Promise<FoundArt | null> {
   for (const dir of place.artDirs) {
     for (const side of HICOLOR_SIZES) {
       const file = path.join(dir, `${side}x${side}`, 'apps', `steam_icon_${appid}.png`)
-      if (await isFile(fs, file)) return { file, within: dir, kind: 'icon' }
+      const found: FoundArt = { file, within: dir, kind: 'icon' }
+      if ((await isFile(fs, file)) && (await accept(found))) return found
     }
   }
   return null
 }
 
-const icon = async (fs: SteamFs, place: ArtPlace, appid: number) =>
-  (await hicolorIcon(fs, place, appid)) ?? (await squareIcon(fs, place, appid))
+const icon = async (fs: SteamFs, place: ArtPlace, appid: number, accept: Accept) =>
+  (await hicolorIcon(fs, place, appid, accept)) ?? (await squareIcon(fs, place, appid, accept))
+
+/**
+ * Whether a picture found can be shown. The reader passes one that reads it, so a picture too big,
+ * not a picture, or held lets the next be tried rather than leave the tile with none.
+ */
+export type Accept = (found: FoundArt) => Promise<boolean>
+const ANY: Accept = async () => true
 
 /**
  * Where the picture for a look is, in the order of §7.3, or null. `language` is the one the game
@@ -260,11 +282,12 @@ export async function findArt(
   appid: number,
   look: SteamLook,
   language: string | null = null,
+  accept: Accept = ANY,
 ): Promise<FoundArt | null> {
-  if (look === 'cover') return named(fs, place, appid, COVER, language)
+  if (look === 'cover') return named(fs, place, appid, COVER, language, accept)
   if (look === 'logo')
-    return (await named(fs, place, appid, LOGO, language)) ?? icon(fs, place, appid)
-  return (await icon(fs, place, appid)) ?? named(fs, place, appid, LOGO, language)
+    return (await named(fs, place, appid, LOGO, language, accept)) ?? icon(fs, place, appid, accept)
+  return (await icon(fs, place, appid, accept)) ?? named(fs, place, appid, LOGO, language, accept)
 }
 
 /**
@@ -304,6 +327,6 @@ export async function artLayout(
     flat,
     folder: folders.length > 0,
     hashed: folders.length > 1,
-    found: (await icon(fs, place, appid)) !== null,
+    found: (await icon(fs, place, appid, ANY)) !== null,
   }
 }

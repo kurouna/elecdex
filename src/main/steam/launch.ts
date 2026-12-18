@@ -26,7 +26,9 @@ export interface LaunchChild {
 }
 
 export interface LaunchDeps extends ProgramDeps {
-  spawn: (program: string, args: readonly string[]) => LaunchChild
+  /** The folder a program is started in: never elecdex's own working folder, which may be gone. */
+  home: string
+  spawn: (program: string, args: readonly string[], cwd: string) => LaunchChild
   openExternal: (url: string) => Promise<void>
   /** The app the OS gives a protocol to ('' for none): Electron's getApplicationNameForProtocol. */
   protocolApp: (url: string) => string
@@ -80,7 +82,7 @@ export async function runLaunch(plan: LaunchPlan, deps: LaunchDeps): Promise<Ste
   if (program === null) return { ok: false, error: `${name}: command not found` }
   let child: LaunchChild
   try {
-    child = deps.spawn(program.path, args)
+    child = deps.spawn(program.path, args, deps.home)
   } catch (error) {
     return { ok: false, error: `${name}: ${message(error)}` }
   }

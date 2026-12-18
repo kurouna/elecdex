@@ -26,11 +26,16 @@ export async function readHeldArt(
   look: SteamLook,
   language: string | null,
 ): Promise<HeldArt> {
-  const found = await findArt(fs, place, appid, look, language)
-  if (found === null) return null
-  const data = await readArt(fs, found, look, place.ignoreCase)
-  const stat = data === null ? null : await statOrNull(fs, found.file)
-  return data === null || stat === null
+  // Each picture found is read as it is found, and the first that can be shown is taken.
+  const read: { data: string | null } = { data: null }
+  const found = await findArt(fs, place, appid, look, language, async (candidate) => {
+    read.data = await readArt(fs, candidate, look, place.ignoreCase)
+    return read.data !== null
+  })
+  const data = read.data
+  if (found === null || data === null) return null
+  const stat = await statOrNull(fs, found.file)
+  return stat === null
     ? null
     : {
         art: { src: data, logo: found.kind === 'logo' },

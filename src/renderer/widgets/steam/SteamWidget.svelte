@@ -120,6 +120,8 @@ function closeDiagnostics(): void {
 let status = $state<{ text: string; error: boolean } | null>(null)
 let statusTimer: ReturnType<typeof setTimeout> | undefined
 function say(text: string, error: boolean): void {
+  // A notice never covers a failure still shown: the next press would make it unread.
+  if (!error && status?.error) return
   status = { text, error }
   clearTimeout(statusTimer)
   statusTimer = setTimeout(() => {
@@ -140,6 +142,11 @@ const starting = new Set<string>()
  * may answer after it. A failure is always said: lost, it would be a game that silently did not start.
  */
 let lastPressed: string | null = null
+/**
+ * Failures said in the status line so far. A press notes the count: a failure said after it, its
+ * own or an earlier game's, keeps a popup open and is not written over by its success.
+ */
+let failuresSaid = 0
 
 /**
  * Starts a game. Main answers only after up to 1.5 s, so another game may be pressed meanwhile;
@@ -159,31 +166,37 @@ function launch(game: SteamGame | undefined): void {
  * pane: nothing here is touched once it is gone. Taken, the launch is "sent to Steam": Steam
  * itself may still be starting, and the game after it.
  */
+function failureToast(body: string): void {
+  toasts.show({ title: 'steam: launch failed', body, tone: 'danger' })
+}
+
 async function start(game: SteamGame): Promise<void> {
   const blinkDone = blinker.blink(game.id)
   sfx.play('granted')
   say(`starting ${game.name}…`, false)
-  let failed = false
+  const said = failuresSaid
   // Only a blink seen through: one cut short by the next press leaves the pane to that one's.
   void blinkDone.then((through) => {
-    if (through && !failed) ondone?.()
+    if (!through || failuresSaid !== said || ondone === undefined) return
+    // An earlier game's failure still on the status line goes with the popup as a toast.
+    if (status?.error) failureToast(status.text)
+    ondone()
   })
   const result = await window.elecdex.steam
     .launch(game.id)
     .catch((): SteamLaunchResult => ({ ok: false, error: 'main did not answer' }))
   if (result.ok) {
-    if (!blinker.gone && lastPressed === game.id) say(`sent to Steam: ${game.name}`, false)
+    if (!blinker.gone && lastPressed === game.id && failuresSaid === said)
+      say(`sent to Steam: ${game.name}`, false)
     return
   }
-  failed = true
   sfx.play('alarm')
-  if (blinker.gone)
-    toasts.show({
-      title: 'steam: launch failed',
-      body: `${game.name}: ${result.error}`,
-      tone: 'danger',
-    })
-  else say(`${game.name}: ${result.error}`, true)
+  // A pane gone, or behind a tab or in a minimised window, has no status line anyone reads.
+  if (blinker.gone || !visible) failureToast(`${game.name}: ${result.error}`)
+  else {
+    failuresSaid += 1
+    say(`${game.name}: ${result.error}`, true)
+  }
 }
 
 function onFilterKey(event: KeyboardEvent): void {
@@ -235,6 +248,7 @@ const hovered = $derived(
   {#if phase === 'missing'}
     <DiagnosticsView
       over={false}
+      rev={board?.rev ?? 0}
       bind:this={notFound}
       onlookagain={() => window.elecdex.steam.lookAgain()}
     />

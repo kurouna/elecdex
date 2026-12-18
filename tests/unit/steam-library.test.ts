@@ -185,6 +185,8 @@ describe('readManifest', () => {
     expect(await readManifest('"AppState" { "appid" "10"', 10, noTool)).toMatchObject({
       reason: 'broken',
     })
+    // appid 0 is no game: the page could never start it (an id is a positive number).
+    expect(await readManifest(acf(0, 'Nothing'), 0, noTool)).toMatchObject({ reason: 'broken' })
   })
 })
 
@@ -220,6 +222,23 @@ describe('LibraryReader', () => {
     const again = await reader.read(at('r'), install)
     expect(fs.reads).toEqual([path.normalize(at('r', 'steamapps', 'appmanifest_11.acf'))])
     expect(again.manifests.size).toBe(1)
+  })
+
+  it('keeps the last reading of a manifest Steam holds as it is read, and reads it once free', async () => {
+    const fs = new MemoryFs()
+    steamRoot(fs, at('r'), [acf(10, 'Glacier Line')])
+    const [install] = (await locate(platformOf([at('r')]), deps, fs)).installs
+    if (!install) throw new Error('no install')
+    const reader = new LibraryReader(fs)
+    await reader.read(at('r'), install)
+    const file = at('r', 'steamapps', 'appmanifest_10.acf')
+    fs.file(file, acf(10, 'Glacier Line', { lastPlayed: 5 }))
+    fs.busy.add(path.normalize(file))
+    const held = await reader.read(at('r'), install)
+    expect([...held.manifests.values()]).toMatchObject([{ kind: 'game', lastPlayed: 0 }])
+    fs.busy.clear()
+    const free = await reader.read(at('r'), install)
+    expect([...free.manifests.values()]).toMatchObject([{ kind: 'game', lastPlayed: 5 }])
   })
 
   it('says a library that is not there is missing, and a refused one unreadable', async () => {

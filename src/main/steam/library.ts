@@ -105,7 +105,8 @@ export async function readManifest(
   const name = text(state, 'name')?.trim() ?? ''
   const lastPlayed = integer(text(state, 'LastPlayed'))
   const hasLastPlayed = lastPlayed !== null
-  if (state === undefined || appid !== fileAppid || name === '') {
+  // appid 0 is no game: the page could never start it, an id being a positive number.
+  if (state === undefined || appid !== fileAppid || appid === null || appid <= 0 || name === '') {
     return { kind: 'hidden', reason: 'broken', hasLastPlayed }
   }
   const flags = integer(text(state, 'StateFlags')) ?? 0
@@ -277,7 +278,9 @@ export class LibraryReader {
       return before.manifest
     }
     const read = await readText(this.#fs, file)
-    if (read === null) return null
+    // Held by Steam as it was read (EBUSY on Windows): the last reading stays, as the game has not
+    // gone, and is read again with the next change, its time and size not taken.
+    if (read === null) return before?.manifest ?? null
     const manifest =
       read === 'too big'
         ? 'too big'

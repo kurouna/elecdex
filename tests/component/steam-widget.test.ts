@@ -6,9 +6,13 @@ import { stubIntersectionObserver } from './support/dom.ts'
 import { paneProps } from './support/pane-props.ts'
 import { settle } from './support/settle.ts'
 
+// The page's sounds need an AudioContext, which jsdom lacks.
+vi.mock('../../src/renderer/stores/sound.svelte.ts', () => ({ sfx: { play: vi.fn() } }))
+
 const { default: SteamWidget } = await import('../../src/renderer/widgets/steam/SteamWidget.svelte')
 const { ui } = await import('../../src/renderer/stores/ui.svelte.ts')
 const { appearance } = await import('../../src/renderer/stores/appearance.svelte.ts')
+const { toasts } = await import('../../src/renderer/stores/toasts.svelte.ts')
 
 /**
  * The STEAM pane's keyboard when called up by its shortcut (docs/steam.md §7.3): on the filter,
@@ -114,5 +118,96 @@ describe('SteamWidget called up', () => {
     expect(tile('10')?.querySelector('.name')).toBeNull()
     expect(tile('10')?.getAttribute('aria-label')).toBe('Hollow Lantern')
     expect(tile('20')?.querySelector('.name')?.textContent).toBe('Orbit Drift')
+  })
+})
+
+const game = (id: string, name: string): SteamGame => ({
+  id,
+  name,
+  updating: false,
+  lastPlayed: 0,
+  sizeOnDisk: 0,
+  library: '~',
+  variant: 'native',
+})
+
+type Launch = ReturnType<typeof vi.fn>
+const steamMock = () =>
+  (window.elecdex as unknown as { steam: { launch: Launch; diagnostics: Launch } }).steam
+const tileOf = (id: string) =>
+  document.querySelector(`[data-testid=steam-game][data-id="${id}"]`) as HTMLElement
+
+describe('SteamWidget launching (review findings)', () => {
+  it('toasts a failure that comes once the pane went behind a tab, where its status line is unseen', async () => {
+    toasts.clear()
+    let answer: (r: { ok: false; error: string }) => void = () => {}
+    steamMock().launch.mockImplementationOnce(() => new Promise((r) => (answer = r)))
+    const { rerender } = render(SteamWidget, {
+      props: paneProps({ paneId: 'p', visible: true }),
+    })
+    await settle()
+    receive({ ...board('ok'), games: [game('10', 'Hollow Lantern')] })
+    await settle(10)
+    tileOf('10').click()
+    await settle()
+    await rerender({ visible: false })
+    answer({ ok: false, error: 'flatpak ended with 1' })
+    await settle(10)
+    expect(toasts.items.map((t) => t.body)).toContain('Hollow Lantern: flatpak ended with 1')
+  })
+
+  it("keeps a popup open while a failure answered after the press is said, an earlier game's too", async () => {
+    let answer: (r: { ok: false; error: string }) => void = () => {}
+    steamMock().launch.mockImplementation((id: string) =>
+      id === '10' ? new Promise((r) => (answer = r)) : Promise.resolve({ ok: true }),
+    )
+    const ondone = vi.fn()
+    render(SteamWidget, { props: paneProps({ paneId: 'p', ondone }) })
+    await settle()
+    receive({ ...board('ok'), games: [game('10', 'Hollow Lantern'), game('20', 'Orbit Drift')] })
+    await settle(10)
+    tileOf('10').click()
+    await settle()
+    tileOf('20').click()
+    await settle()
+    answer({ ok: false, error: 'not in the steam library' })
+    await new Promise((r) => setTimeout(r, 750))
+    await settle()
+    expect(ondone).not.toHaveBeenCalled()
+    // Orbit Drift's success, answered first, does not write over it either.
+    expect(screen.getByTestId('steam-status').textContent).toBe(
+      'Hollow Lantern: not in the steam library',
+    )
+  })
+
+  it('toasts a failure still on the status line as a later blink closes the popup', async () => {
+    toasts.clear()
+    steamMock().launch.mockImplementation(async (id: string) =>
+      id === '10' ? { ok: false, error: 'not in the steam library' } : { ok: true },
+    )
+    const ondone = vi.fn()
+    render(SteamWidget, { props: paneProps({ paneId: 'p', ondone }) })
+    await settle()
+    receive({ ...board('ok'), games: [game('10', 'Hollow Lantern'), game('20', 'Orbit Drift')] })
+    await settle(10)
+    tileOf('10').click()
+    await settle()
+    tileOf('20').click()
+    await new Promise((r) => setTimeout(r, 750))
+    await settle()
+    expect(ondone).toHaveBeenCalledOnce()
+    expect(toasts.items.map((t) => t.body)).toContain('Hollow Lantern: not in the steam library')
+  })
+
+  it('says again what it found when a new board still finds no Steam', async () => {
+    const diagnostics = steamMock().diagnostics
+    render(SteamWidget, { props: paneProps({ paneId: 'p' }) })
+    await settle()
+    receive(board('missing'))
+    await settle(10)
+    const asked = diagnostics.mock.calls.length
+    receive({ ...board('missing'), rev: 2 })
+    await settle(10)
+    expect(diagnostics.mock.calls.length).toBe(asked + 1)
   })
 })

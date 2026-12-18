@@ -126,7 +126,11 @@ describe('Linux', () => {
       ['/mnt/steam', 'manual'],
       ['/home/ada/.steam/steam', 'native'],
       ['/home/ada/.steam/root', 'native'],
+      // Debian's steam-installer's own root, should the link to it be broken.
+      ['/home/ada/.steam/debian-installation', 'native'],
       ['/data/ada/Steam', 'native'],
+      // Steam installed before XDG_DATA_HOME was set (or with another one) is still found.
+      ['/home/ada/.local/share/Steam', 'native'],
       ['/home/ada/.var/app/com.valvesoftware.Steam/.local/share/Steam', 'flatpak'],
       ['/home/ada/.var/app/com.valvesoftware.Steam/data/Steam', 'flatpak'],
       ['/home/ada/snap/steam/common/.local/share/Steam', 'snap'],
@@ -136,6 +140,13 @@ describe('Linux', () => {
   it('ignores a relative XDG_DATA_HOME', async () => {
     const found = await linuxPlatform.candidates(deps({ env: { XDG_DATA_HOME: 'relative' } }))
     expect(found.map((c) => c.root)).toContain('/home/ada/.local/share/Steam')
+  })
+
+  it('names the usual data folder once when XDG_DATA_HOME is it or unset', async () => {
+    for (const env of [{}, { XDG_DATA_HOME: '/home/ada/.local/share' }]) {
+      const roots = (await linuxPlatform.candidates(deps({ env }))).map((c) => c.root)
+      expect(roots.filter((r) => r === '/home/ada/.local/share/Steam')).toHaveLength(1)
+    }
   })
 
   it('tells the Steam by where its real path lies, also for a manual root', () => {
@@ -184,6 +195,7 @@ describe('Linux', () => {
   it('looks for hicolor icons where each Steam keeps its data', () => {
     expect(linuxPlatform.artDirs('/r', 'native', deps({ env: { XDG_DATA_HOME: '/x' } }))).toEqual([
       '/x/icons/hicolor',
+      '/home/ada/.local/share/icons/hicolor',
     ])
     expect(linuxPlatform.artDirs('/r', 'native', deps())).toEqual([
       '/home/ada/.local/share/icons/hicolor',

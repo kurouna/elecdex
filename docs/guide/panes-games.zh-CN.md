@@ -42,7 +42,7 @@ elecdex 是一款科幻风格的终端模拟器兼系统监视器，用 Electron
 | --- | --- |
 | Windows | 若已设置则先试 `steam.root`；注册表的 `HKCU\Software\Valve\Steam\SteamPath`，然后是 `HKLM\SOFTWARE\WOW6432Node\Valve\Steam\InstallPath`（用 `reg.exe` 读取）；`%ProgramFiles(x86)%\Steam` |
 | macOS | 若已设置则先试 `steam.root`；`~/Library/Application Support/Steam` |
-| Linux | 若已设置则先试 `steam.root`；`~/.steam/steam`、`~/.steam/root`、`$XDG_DATA_HOME/Steam`（`~/.local/share/Steam`）；Flatpak 的 `~/.var/app/com.valvesoftware.Steam/.local/share/Steam` 和 `…/data/Steam`；snap 的 `~/snap/steam/common/.local/share/Steam` |
+| Linux | 若已设置则先试 `steam.root`；`~/.steam/steam`、`~/.steam/root`、`~/.steam/debian-installation`、`$XDG_DATA_HOME/Steam` 和 `~/.local/share/Steam`（相同时只算一个）；Flatpak 的 `~/.var/app/com.valvesoftware.Steam/.local/share/Steam` 和 `…/data/Steam`；snap 的 `~/snap/steam/common/.local/share/Steam` |
 
 - 每个位置都会尝试，两次到达的同一文件夹（`~/.steam/steam` 是指向数据文件夹的链接）只读取一次。含有 `steamapps/libraryfolders.vdf` 或 `config/libraryfolders.vdf` 的文件夹被视为一个 Steam。
 - 库是 `libraryfolders.vdf` 列出的那些，当前格式和旧格式都能读取；不存在的库（已拔出的驱动器）会被跳过，并在诊断中注明。
@@ -71,7 +71,7 @@ elecdex 是一款科幻风格的终端模拟器兼系统监视器，用 Electron
 | Linux，snap | `snap run steam steam://rungameid/<appid>` |
 
 - 页面只用 appid 指代游戏；主进程在自己的列表中查找并自行组装地址，因此页面无法发送任何路径、命令或其他 `steam://` 地址。
-- 启动时磁贴闪烁 0.6 秒。Steam 接收后，状态行显示 `sent to Steam: <游戏>`（Steam 本身和游戏可能仍在启动中）。启动途中可以按另一个游戏；同一个游戏按两次只启动一次。状态行只显示最后按下的游戏的成功，任何失败都会显示。1.5 秒内失败（找不到命令、以错误退出）会以红色显示在状态行；弹出的窗格在最后按下的游戏闪烁结束时关闭，此后才得知的失败以通知（toast）告知。
+- 启动时磁贴闪烁 0.6 秒。Steam 接收后，状态行显示 `sent to Steam: <游戏>`（Steam 本身和游戏可能仍在启动中）。启动途中可以按另一个游戏；同一个游戏按两次只启动一次。状态行只显示最后按下的游戏的成功，任何失败都会显示。1.5 秒内失败（找不到命令、以错误退出）会以红色在状态行显示 4 秒，不会被下一次按下的提示覆盖。弹出的窗格在最后按下的游戏闪烁结束时关闭；但若该次按下之后得知了失败则不关闭。关闭时仍留在状态行的失败会以通知（toast）告知。窗格关闭后、或在标签页后面或最小化期间得知的失败，也以通知告知。
 - 之后由 Steam 决定：它可能要求先更新游戏，或启动自身。
 
 ## 诊断

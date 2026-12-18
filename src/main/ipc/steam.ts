@@ -119,9 +119,15 @@ export function registerSteamIpc(settings: SettingsHandle): { dispose: () => voi
       ? stubLaunch(plan)
       : runLaunch(plan, {
           env: process.env,
+          home,
           stat: realFs.stat,
-          spawn: (program, args) =>
-            spawn(program, [...args], { detached: true, stdio: 'ignore', windowsHide: false }),
+          spawn: (program, args, cwd) =>
+            spawn(program, [...args], {
+              cwd,
+              detached: true,
+              stdio: 'ignore',
+              windowsHide: false,
+            }),
           openExternal: (url) => shell.openExternal(url),
           protocolApp,
           setTimer: (fn, ms) => setTimeout(fn, ms),

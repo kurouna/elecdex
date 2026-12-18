@@ -19,6 +19,16 @@ function dataHome(deps: PlatformDeps): string {
   return xdg && p.isAbsolute(xdg) ? xdg : p.join(deps.home, '.local', 'share')
 }
 
+/**
+ * The data folders a native Steam may be in: XDG_DATA_HOME's, and the usual one too when it differs,
+ * since XDG_DATA_HOME may have been set (or changed) after Steam was installed.
+ */
+function dataHomes(deps: PlatformDeps): string[] {
+  const usual = p.join(deps.home, '.local', 'share')
+  const xdg = dataHome(deps)
+  return xdg === usual ? [usual] : [xdg, usual]
+}
+
 const flatpakHome = (deps: PlatformDeps) => p.join(deps.home, '.var', 'app', FLATPAK_APP)
 const snapHome = (deps: PlatformDeps) => p.join(deps.home, 'snap', 'steam')
 
@@ -48,7 +58,15 @@ export const linuxPlatform: SteamPlatform = {
     found.push(
       { root: p.join(deps.home, '.steam', 'steam'), variant: 'native', from: 'default' },
       { root: p.join(deps.home, '.steam', 'root'), variant: 'native', from: 'default' },
-      { root: p.join(dataHome(deps), 'Steam'), variant: 'native', from: 'default' },
+      // Debian's steam-installer keeps its root here; ~/.steam/steam is a link to it, if unbroken.
+      {
+        root: p.join(deps.home, '.steam', 'debian-installation'),
+        variant: 'native',
+        from: 'default',
+      },
+      ...dataHomes(deps).map(
+        (home): Candidate => ({ root: p.join(home, 'Steam'), variant: 'native', from: 'default' }),
+      ),
       {
         root: p.join(flatpakHome(deps), '.local', 'share', 'Steam'),
         variant: 'flatpak',
@@ -79,7 +97,7 @@ export const linuxPlatform: SteamPlatform = {
     }
     if (variant === 'snap')
       return [p.join(snapHome(deps), 'common', '.local', 'share', 'icons', 'hicolor')]
-    return [p.join(dataHome(deps), 'icons', 'hicolor')]
+    return dataHomes(deps).map((home) => p.join(home, 'icons', 'hicolor'))
   },
   installKind(execPath, env, packaged): string {
     if (!packaged) return 'development'

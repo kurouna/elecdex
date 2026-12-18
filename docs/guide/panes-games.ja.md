@@ -42,7 +42,7 @@ elecdex は SF 映画風のターミナルエミュレーター兼システム�
 | --- | --- |
 | Windows | 設定 `steam.root`（あれば）。レジストリの `HKCU\Software\Valve\Steam\SteamPath`、次に `HKLM\SOFTWARE\WOW6432Node\Valve\Steam\InstallPath`（`reg.exe` で読む）。`%ProgramFiles(x86)%\Steam` |
 | macOS | 設定 `steam.root`（あれば）。`~/Library/Application Support/Steam` |
-| Linux | 設定 `steam.root`（あれば）。`~/.steam/steam`、`~/.steam/root`、`$XDG_DATA_HOME/Steam`（`~/.local/share/Steam`）。Flatpak の `~/.var/app/com.valvesoftware.Steam/.local/share/Steam` と `…/data/Steam`。snap の `~/snap/steam/common/.local/share/Steam` |
+| Linux | 設定 `steam.root`（あれば）。`~/.steam/steam`、`~/.steam/root`、`~/.steam/debian-installation`、`$XDG_DATA_HOME/Steam` と `~/.local/share/Steam`（同じなら 1 つ）。Flatpak の `~/.var/app/com.valvesoftware.Steam/.local/share/Steam` と `…/data/Steam`。snap の `~/snap/steam/common/.local/share/Steam` |
 
 - すべての場所を試し、2 通りの道で着いた同じフォルダー（`~/.steam/steam` はデータフォルダーへのリンク）は 1 回だけ読みます。`steamapps/libraryfolders.vdf` か `config/libraryfolders.vdf` があるフォルダーを Steam とみなします。
 - ライブラリは `libraryfolders.vdf` が名前を挙げるもので、今の形式と古い形式の両方を読みます。無いライブラリ（外したドライブ）は飛ばし、診断にそう書きます。
@@ -71,7 +71,7 @@ elecdex は SF 映画風のターミナルエミュレーター兼システム�
 | Linux、snap | `snap run steam steam://rungameid/<appid>` |
 
 - ページはゲームを appid だけで指します。main プロセスが自分の一覧で引き、アドレスを自分で組み立てるので、ページからパス・コマンド・ほかの `steam://` のアドレスを送ることはできません。
-- 起動するとタイルが 0.6 秒点滅します。Steam が受け取ると状態行に `sent to Steam: <ゲーム>` と出ます（Steam 自体やゲームはまだ立ち上がる途中のことがあります）。起動の途中でも別のゲームは押せ、同じゲームを二度押しても起動は 1 回です。状態行に出す成功は最後に押したゲームのものだけで、失敗はどれも出します。1.5 秒以内に失敗したとき（コマンドが無い、エラーで終了）は状態行に赤で出ます。ポップアップは最後に押したゲームの点滅が終わると閉じ、その後で分かった失敗はトーストで知らせます。
+- 起動するとタイルが 0.6 秒点滅します。Steam が受け取ると状態行に `sent to Steam: <ゲーム>` と出ます（Steam 自体やゲームはまだ立ち上がる途中のことがあります）。起動の途中でも別のゲームは押せ、同じゲームを二度押しても起動は 1 回です。状態行に出す成功は最後に押したゲームのものだけで、失敗はどれも出します。1.5 秒以内に失敗したとき（コマンドが無い、エラーで終了）は状態行に赤で 4 秒出し、次に押したゲームの知らせでは上書きしません。ポップアップは最後に押したゲームの点滅が終わると閉じます。ただし、その押下の後に失敗が分かったときは閉じません。閉じるとき状態行に残っている失敗は、トーストにして知らせます。ペインが閉じた後、またはタブの裏や最小化の間に分かった失敗もトーストで知らせます。
 - その先は Steam が決めます。先に更新を求めたり、Steam 自身を起動したりします。
 
 ## 診断

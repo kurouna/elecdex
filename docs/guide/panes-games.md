@@ -42,7 +42,7 @@ On this page:
 | --- | --- |
 | Windows | `steam.root` if set; the registry's `HKCU\Software\Valve\Steam\SteamPath`, then `HKLM\SOFTWARE\WOW6432Node\Valve\Steam\InstallPath` (read with `reg.exe`); `%ProgramFiles(x86)%\Steam` |
 | macOS | `steam.root` if set; `~/Library/Application Support/Steam` |
-| Linux | `steam.root` if set; `~/.steam/steam`, `~/.steam/root`, `$XDG_DATA_HOME/Steam` (`~/.local/share/Steam`); Flatpak's `~/.var/app/com.valvesoftware.Steam/.local/share/Steam` and `…/data/Steam`; snap's `~/snap/steam/common/.local/share/Steam` |
+| Linux | `steam.root` if set; `~/.steam/steam`, `~/.steam/root`, `~/.steam/debian-installation`, `$XDG_DATA_HOME/Steam` and `~/.local/share/Steam` (one if they are the same); Flatpak's `~/.var/app/com.valvesoftware.Steam/.local/share/Steam` and `…/data/Steam`; snap's `~/snap/steam/common/.local/share/Steam` |
 
 - Every place is tried, and one reached twice (`~/.steam/steam` is a link to the data folder) is read once. A folder counts as a Steam when it holds `steamapps/libraryfolders.vdf` or `config/libraryfolders.vdf`.
 - The libraries are those `libraryfolders.vdf` names, in both its present and its old form; a library that is not there (a drive taken out) is skipped and said so in the diagnostics.
@@ -71,7 +71,7 @@ At most 64 libraries and 5,000 manifests are read; a manifest is read again only
 | Linux, snap | `snap run steam steam://rungameid/<appid>` |
 
 - The page names a game by its appid only; the main process looks it up in its own list and builds the address itself, so no path, command or other `steam://` address can be sent from the page.
-- A tile blinks for 0.6 seconds as it starts. Once Steam has taken it, the status line says `sent to Steam: <game>`: Steam itself may still be starting, and the game after it. Another game can be pressed while one is on its way; the same one twice starts it once. The line says the success of the game pressed last only, and any failure. A start that fails within 1.5 seconds (the command not found, an exit with an error) is said in red in the status line; a popped-up pane goes when the blink of the game pressed last ends, and a failure known only after that is a toast.
+- A tile blinks for 0.6 seconds as it starts. Once Steam has taken it, the status line says `sent to Steam: <game>`: Steam itself may still be starting, and the game after it. Another game can be pressed while one is on its way; the same one twice starts it once. The line says the success of the game pressed last only, and any failure. A start that fails within 1.5 seconds (the command not found, an exit with an error) is said in red in the status line, and stays there for 4 seconds, not covered by the next press's notice. A popped-up pane goes when the blink of the game pressed last ends, unless a failure came after that press; a failure still in the status line then goes with it as a toast. A failure known after the pane went, or while it is behind a tab or minimised, is a toast.
 - Steam decides the rest: it may ask to update the game first, or start itself.
 
 ## Diagnostics

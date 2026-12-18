@@ -1,5 +1,7 @@
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { findArt, jpegSize, MAX_ART_BYTES, readArt, sniffMime } from '../../src/main/steam/art.js'
+import { readHeldArt } from '../../src/main/steam/art-cache.js'
 import { at, jpegOf, MemoryFs } from './steam-helpers.js'
 
 /** A game's picture in Steam's librarycache and Linux's hicolor (docs/steam.md §6). Made-up bytes. */
@@ -113,6 +115,28 @@ describe('findArt', () => {
     expect(fs.reads.filter((file) => !file.startsWith(lc))).toEqual([])
     fs.link(`${lc}/11`, at('away'))
     expect(await findArt(fs, place(), 11, 'logo')).toBeNull()
+  })
+})
+
+describe('readHeldArt', () => {
+  it('goes on to the next picture when the one found cannot be shown: too big, not a picture, or held', async () => {
+    const big = Buffer.concat([PNG, Buffer.alloc(MAX_ART_BYTES.logo)])
+    const fs = new MemoryFs()
+      .file(`${lc}/10/${'1'.repeat(40)}/logo_japanese.png`, big)
+      .file(`${lc}/10/${'2'.repeat(40)}/logo.png`, PNG)
+      .file(`${lc}/11/logo_japanese.png`, Buffer.from('GIF89a'))
+      .file(`${lc}/11/logo_koreana.png`, PNG)
+      .file(`${lc}/12/logo.png`, PNG)
+      .file(`${lc}/12_icon.jpg`, jpegOf(32, 32))
+    fs.busy.add(path.normalize(`${lc}/12/logo.png`))
+    expect((await readHeldArt(fs, place(), 10, 'logo', 'japanese'))?.file).toMatch(
+      /[\\/]logo\.png$/,
+    )
+    expect((await readHeldArt(fs, place(), 11, 'logo', 'japanese'))?.file).toContain('logo_koreana')
+    // The logo held, the icon stands in, and says it is no logo.
+    const twelve = await readHeldArt(fs, place(), 12, 'logo', null)
+    expect(twelve?.file).toContain('12_icon.jpg')
+    expect(twelve?.art.logo).toBe(false)
   })
 })
 
