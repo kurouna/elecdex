@@ -11,6 +11,11 @@ export type SteamVariant = 'windows' | 'mac' | 'native' | 'flatpak' | 'snap'
 export type SteamLook = 'icon' | 'cover' | 'logo'
 export const STEAM_LOOKS: readonly SteamLook[] = ['icon', 'cover', 'logo']
 
+/** A look, if `value` is one: what a select hands over is a string, never trusted as a look. */
+export function readLook(value: unknown): SteamLook | null {
+  return STEAM_LOOKS.find((look) => look === value) ?? null
+}
+
 export interface SteamGame {
   /** The appid, as a string: what the page asks to start and to draw. */
   id: string

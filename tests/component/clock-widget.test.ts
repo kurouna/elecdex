@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/svelte'
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { paneProps } from './support/pane-props.ts'
 
 /**
  * The clock ticks on the shared wall-clock boundary (lib/frame-loop.ts), so it
@@ -70,7 +71,7 @@ const seconds = (): string => shown().replace(/\D/g, '').slice(4, 6)
 
 describe('ClockWidget', () => {
   it('moves on with each second', () => {
-    render(ClockWidget, { props: { paneId: 'p' } as never })
+    render(ClockWidget, { props: paneProps({ paneId: 'p' }) })
     flushSync()
     expect(seconds()).toBe('30')
     vi.advanceTimersByTime(2000)
@@ -79,7 +80,7 @@ describe('ClockWidget', () => {
   })
 
   it('stands still while the window is put away, and is right as soon as it is back', () => {
-    render(ClockWidget, { props: { paneId: 'p' } as never })
+    render(ClockWidget, { props: paneProps({ paneId: 'p' }) })
     flushSync()
     loop.setWindowHidden(true)
     vi.advanceTimersByTime(15_000)
@@ -95,7 +96,7 @@ describe('ClockWidget', () => {
 describe('ClockWidget behind another tab', () => {
   it('stands still while it is not the tab shown, and is right as soon as it is', async () => {
     // Found in the sweep: a clock behind a tab ticked every second for no one.
-    const { rerender } = render(ClockWidget, { props: { paneId: 'p', visible: false } as never })
+    const { rerender } = render(ClockWidget, { props: paneProps({ paneId: 'p', visible: false }) })
     flushSync()
     vi.advanceTimersByTime(5000)
     flushSync()
@@ -114,7 +115,7 @@ describe('ClockWidget, the zone and what a screen reader hears', () => {
     vi.setSystemTime(new Date(2026, 8, 14, 10, 20, 30))
     for (const face of ['digital', 'week', 'dial']) {
       useFace(face)
-      render(ClockWidget, { props: { paneId: 'p' } as never })
+      render(ClockWidget, { props: paneProps({ paneId: 'p' }) })
       flushSync()
       const clock = screen.getByTestId('clock')
       expect(clock.getAttribute('role')).toBe('img')
@@ -127,7 +128,7 @@ describe('ClockWidget, the zone and what a screen reader hears', () => {
 
   it('names the zone the system changes to, within the minute', () => {
     zoneOverride = 'Asia/Tokyo'
-    render(ClockWidget, { props: { paneId: 'p' } as never })
+    render(ClockWidget, { props: paneProps({ paneId: 'p' }) })
     flushSync()
     expect(screen.getByTestId('clock-zone').textContent).toBe('JST')
     // A trip: the system's zone is changed while the app runs.
@@ -142,7 +143,7 @@ describe('ClockWidget, the zone and what a screen reader hears', () => {
   })
 
   it('is read as the minute: the seconds go by without a new label', () => {
-    render(ClockWidget, { props: { paneId: 'p' } as never })
+    render(ClockWidget, { props: paneProps({ paneId: 'p' }) })
     flushSync()
     const clock = screen.getByTestId('clock')
     const label = clock.getAttribute('aria-label')
@@ -153,7 +154,7 @@ describe('ClockWidget, the zone and what a screen reader hears', () => {
   })
 
   it('counts a long zone name in the room DIGITAL’s digits take', () => {
-    render(ClockWidget, { props: { paneId: 'p' } as never })
+    render(ClockWidget, { props: paneProps({ paneId: 'p' }) })
     flushSync()
     const face = screen.getByTestId('clock').querySelector<HTMLElement>('.face')
     const zone = screen.getByTestId('clock-zone').textContent ?? ''
@@ -164,14 +165,14 @@ describe('ClockWidget, the zone and what a screen reader hears', () => {
 describe('ClockWidget, the face', () => {
   it('draws LONGITUDE when no face is chosen', () => {
     appearance.settings = defaultSettings()
-    render(ClockWidget, { props: { paneId: 'p' } as never })
+    render(ClockWidget, { props: paneProps({ paneId: 'p' }) })
     flushSync()
     expect(screen.getByTestId('clock').dataset.face).toBe('longitude')
   })
 
   it('follows the setting at once, every clock pane alike', () => {
-    render(ClockWidget, { props: { paneId: 'a' } as never })
-    render(ClockWidget, { props: { paneId: 'b' } as never })
+    render(ClockWidget, { props: paneProps({ paneId: 'a' }) })
+    render(ClockWidget, { props: paneProps({ paneId: 'b' }) })
     useFace('dial')
     flushSync()
     for (const clock of screen.getAllByTestId('clock')) expect(clock.dataset.face).toBe('dial')
@@ -180,7 +181,7 @@ describe('ClockWidget, the face', () => {
 
   it('draws a face it does not know as LONGITUDE', () => {
     useFace('gone-in-a-later-version')
-    render(ClockWidget, { props: { paneId: 'p' } as never })
+    render(ClockWidget, { props: paneProps({ paneId: 'p' }) })
     flushSync()
     expect(screen.getByTestId('clock').dataset.face).toBe('longitude')
   })
@@ -217,7 +218,7 @@ describe('ClockWidget, the face', () => {
     stubCanvas(new Proxy(context, { get: (t, k) => (k in t ? t[k] : () => {}) }))
     for (const face of CLOCK_FACES) {
       useFace(face.id)
-      const view = render(ClockWidget, { props: { paneId: face.id } as never })
+      const view = render(ClockWidget, { props: paneProps({ paneId: face.id }) })
       flushSync()
       vi.advanceTimersByTime(2000)
       flushSync()
@@ -238,7 +239,7 @@ describe('ClockWidget, AHEAD', () => {
       },
     })
     useFace('ahead')
-    const { rerender } = render(ClockWidget, { props: { paneId: 'p', visible: false } as never })
+    const { rerender } = render(ClockWidget, { props: paneProps({ paneId: 'p', visible: false }) })
     flushSync()
     expect(api.alarms.onChange).not.toHaveBeenCalled()
     expect(api.tasks.onChange).not.toHaveBeenCalled()
@@ -274,7 +275,7 @@ describe('ClockWidget, AHEAD', () => {
     })
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(48)
     useFace('ahead')
-    render(ClockWidget, { props: { paneId: 'p' } as never })
+    render(ClockWidget, { props: paneProps({ paneId: 'p' }) })
     await vi.waitFor(() => {
       flushSync()
       expect(screen.getByTestId('clock-ahead-next').textContent).toBe('wake · 10m')
@@ -336,7 +337,7 @@ describe('ClockWidget, KARMAN', () => {
     const report = handResize()
     karmanStubs()
     useFace('karman')
-    render(ClockWidget, { props: { paneId: 'p' } as never })
+    render(ClockWidget, { props: paneProps({ paneId: 'p' }) })
     report(340, 80)
     flushSync()
     const first = tunnelOf()
@@ -356,7 +357,7 @@ describe('ClockWidget, KARMAN', () => {
     const report = handResize()
     karmanStubs()
     useFace('karman')
-    render(ClockWidget, { props: { paneId: 'p' } as never })
+    render(ClockWidget, { props: paneProps({ paneId: 'p' }) })
     report(340, 80)
     flushSync()
     // A divider dragged through many sizes: no tunnel for each of them.
@@ -377,7 +378,7 @@ describe('ClockWidget, KARMAN', () => {
     useFace('karman')
     frameTakers.count = 0
     const report = handResize()
-    const view = render(ClockWidget, { props: { paneId: 'p' } as never })
+    const view = render(ClockWidget, { props: paneProps({ paneId: 'p' }) })
     report(340, 80)
     flushSync()
     expect(frameTakers.count).toBeGreaterThan(0)
@@ -386,7 +387,7 @@ describe('ClockWidget, KARMAN', () => {
     appearance.settings = { ...defaultSettings(), motion: 'reduced', clock: { face: 'karman' } }
     frameTakers.count = 0
     const reportStill = handResize()
-    render(ClockWidget, { props: { paneId: 'q' } as never })
+    render(ClockWidget, { props: paneProps({ paneId: 'q' }) })
     reportStill(340, 80)
     flushSync()
     vi.advanceTimersByTime(3000)

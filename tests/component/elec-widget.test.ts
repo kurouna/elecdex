@@ -3,6 +3,7 @@ import { defaultSettings } from '@shared/settings'
 import { cleanup, render, screen } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { inertDom } from './support/dom.ts'
+import { paneProps } from './support/pane-props.ts'
 import { settle } from './support/settle.ts'
 
 const { default: ElecWidget } = await import('../../src/renderer/widgets/elec/ElecWidget.svelte')
@@ -86,7 +87,7 @@ afterEach(() => {
 
 describe('ElecWidget', () => {
   it('shows an answer with no verdict as a vote that does not count, and too few as no quorum', async () => {
-    render(ElecWidget, { props: { paneId: 'e', state: { session: SESSION_ID } } as never })
+    render(ElecWidget, { props: paneProps({ paneId: 'e', state: { session: SESSION_ID } }) })
     await settle()
     const resolved = session([
       ballot(0, 'LOGOS would rather not say.', null),

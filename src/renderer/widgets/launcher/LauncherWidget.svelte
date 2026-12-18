@@ -1,5 +1,5 @@
 <script lang="ts">
-import type { LauncherEntry } from '@shared/launcher'
+import type { LauncherEntry, LaunchResult } from '@shared/launcher'
 import { untrack } from 'svelte'
 import { composing } from '../../lib/ime.ts'
 import { oneAtATime } from '../../lib/one-at-a-time.ts'
@@ -32,6 +32,8 @@ const { paneId, ondone }: WidgetProps = $props()
 
 let entries = $state.raw<LauncherEntry[]>([])
 let loading = $state(true)
+/** Main could not give the list: said in its place (the last one shown kept) until it can. */
+let listFailed = $state(false)
 let filter = $state(untrack(() => recallTyped(paneId, 'filter')))
 // Kept through a move, which remounts the pane (lib/pane-memory.ts).
 $effect(() => keepTyped(paneId, 'filter', filter))
@@ -59,11 +61,19 @@ $effect(() => {
   void launched
   void rescanned
   let stale = false
-  void window.elecdex.launcher.list().then((list) => {
-    if (stale) return
-    entries = list
-    loading = false
-  })
+  window.elecdex.launcher.list().then(
+    (list) => {
+      if (stale) return
+      entries = list
+      listFailed = false
+      loading = false
+    },
+    () => {
+      if (stale) return
+      listFailed = true
+      loading = false
+    },
+  )
   return () => {
     stale = true
   }
@@ -103,7 +113,9 @@ const launch = oneAtATime(async (entry: LauncherEntry | undefined): Promise<void
   const blinkDone = blinker.blink(entry.id)
   sfx.play('granted')
   status = { text: `starting ${entry.name}…`, error: false }
-  const result = await window.elecdex.launcher.launch(entry.id)
+  const result = await window.elecdex.launcher
+    .launch(entry.id)
+    .catch((): LaunchResult => ({ ok: false, error: 'main did not answer' }))
   status = result.ok
     ? { text: `started ${entry.name}`, error: false }
     : { text: `${entry.name}: ${result.error}`, error: true }
@@ -165,7 +177,11 @@ function tooltip(entry: LauncherEntry): string {
     <p class="empty">scanning applications…</p>
   {:else if visible.length === 0}
     <p class="empty" data-testid="launcher-empty">
-      {entries.length === 0 ? 'no applications found' : `nothing matches “${filter}”`}
+      {entries.length === 0
+        ? listFailed
+          ? 'the list could not be read: main did not answer'
+          : 'no applications found'
+        : `nothing matches “${filter}”`}
     </p>
   {:else}
     <AppGrid>

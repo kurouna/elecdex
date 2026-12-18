@@ -4,6 +4,7 @@ import { defaultSettings } from '@shared/settings'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubMatchMedia, stubResizeObserver } from './support/dom.ts'
+import { paneProps } from './support/pane-props.ts'
 import { settle } from './support/settle.ts'
 
 const { default: AiChatWidget } = await import(
@@ -108,7 +109,7 @@ afterEach(() => {
 })
 
 const mount = (state?: Record<string, unknown>) =>
-  render(AiChatWidget, { props: { paneId: 'p', state } as never })
+  render(AiChatWidget, { props: paneProps({ paneId: 'p', state }) })
 
 const emit = async (event: ChatEvent): Promise<void> => {
   for (const handler of [...handlers]) handler(event)

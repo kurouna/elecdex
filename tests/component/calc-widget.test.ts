@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubResizeObserver } from './support/dom.ts'
 import { mergePatch, stubElecdex } from './support/elecdex.ts'
+import { paneProps } from './support/pane-props.ts'
 import { settle } from './support/settle.ts'
 
 const { default: CalcWidget } = await import('../../src/renderer/widgets/calc/CalcWidget.svelte')
@@ -51,14 +52,14 @@ async function enter(): Promise<void> {
 
 describe('CalcWidget', () => {
   it('shows the answer as it is typed, before anything is committed', async () => {
-    render(CalcWidget, { props: { paneId: 'p', state: {} } as never })
+    render(CalcWidget, { props: paneProps({ paneId: 'p', state: {} }) })
     await type('1920*1080')
     expect(screen.getByTestId('calc-preview').textContent?.replace(/\s/g, '')).toBe('2,073,600')
     expect(state.tape).toBeUndefined()
   })
 
   it('puts a committed line on the tape and keeps the answer as ans', async () => {
-    render(CalcWidget, { props: { paneId: 'p', state: {} } as never })
+    render(CalcWidget, { props: paneProps({ paneId: 'p', state: {} }) })
     await type('2+2')
     await enter()
     expect(state.ans).toBe(4)
@@ -67,7 +68,7 @@ describe('CalcWidget', () => {
   })
 
   it('keeps a refused line where it is, and says why', async () => {
-    render(CalcWidget, { props: { paneId: 'p', state: {} } as never })
+    render(CalcWidget, { props: paneProps({ paneId: 'p', state: {} }) })
     await type('1/0')
     await enter()
     expect(screen.getByTestId('calc-error').textContent).toContain('Division by zero')
@@ -76,7 +77,7 @@ describe('CalcWidget', () => {
   })
 
   it('keeps a named value in the register row', async () => {
-    const view = render(CalcWidget, { props: { paneId: 'p', state: {} } as never })
+    const view = render(CalcWidget, { props: paneProps({ paneId: 'p', state: {} }) })
     await type('rate = 8 * percent')
     await enter()
     expect(state.vars).toEqual({ rate: 0.08 })
@@ -87,7 +88,7 @@ describe('CalcWidget', () => {
   })
 
   it('draws the bits of an integer when asked, and only then', async () => {
-    const view = render(CalcWidget, { props: { paneId: 'p', state: { hex: true } } as never })
+    const view = render(CalcWidget, { props: paneProps({ paneId: 'p', state: { hex: true } }) })
     await type('276')
     expect(screen.getByTestId('calc-bits').textContent?.replace(/\s/g, '')).toBe(
       '00000000000000000000000100010100',
@@ -99,7 +100,7 @@ describe('CalcWidget', () => {
   })
 
   it('walks back through the tape with the up arrow', async () => {
-    const view = render(CalcWidget, { props: { paneId: 'p', state: {} } as never })
+    const view = render(CalcWidget, { props: paneProps({ paneId: 'p', state: {} }) })
     await type('7*6')
     await enter()
     await view.rerender({ paneId: 'p', state } as never)
@@ -111,7 +112,7 @@ describe('CalcWidget', () => {
   })
 
   it('opens its help from the keyboard, but only on an empty line', async () => {
-    render(CalcWidget, { props: { paneId: 'p', state: {} } as never })
+    render(CalcWidget, { props: paneProps({ paneId: 'p', state: {} }) })
     await settle()
     await fireEvent.keyDown(input(), { key: '?' })
     await settle()
@@ -129,7 +130,7 @@ describe('CalcWidget', () => {
   })
 
   it('clears the line, then the tape', async () => {
-    const view = render(CalcWidget, { props: { paneId: 'p', state: {} } as never })
+    const view = render(CalcWidget, { props: paneProps({ paneId: 'p', state: {} }) })
     await type('2+2')
     await enter()
     await view.rerender({ paneId: 'p', state } as never)
@@ -148,7 +149,7 @@ describe('CalcWidget', () => {
   })
 
   it('takes a figure out of the tally into the calculator', async () => {
-    render(CalcWidget, { props: { paneId: 'p', state: { mode: 'tally' } } as never })
+    render(CalcWidget, { props: paneProps({ paneId: 'p', state: { mode: 'tally' } }) })
     await settle()
     await fireEvent.input(screen.getByTestId('calc-tally-input'), {
       target: { value: ['10', '20', '30'].join(String.fromCharCode(10)) },
@@ -165,7 +166,7 @@ describe('CalcWidget', () => {
   })
 
   it('summarises a column of numbers in the tally', async () => {
-    render(CalcWidget, { props: { paneId: 'p', state: { mode: 'tally' } } as never })
+    render(CalcWidget, { props: paneProps({ paneId: 'p', state: { mode: 'tally' } }) })
     await settle()
     await fireEvent.input(screen.getByTestId('calc-tally-input'), {
       target: { value: '10\n20\n30' },

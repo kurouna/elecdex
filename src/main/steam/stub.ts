@@ -51,6 +51,8 @@ export function stubPlatform(pathsIgnoreCase: boolean): SteamPlatform {
     installKind: () => 'test stub',
     deniedHint: null,
     pathsIgnoreCase,
+    // Launched as Linux's native Steam is: the steam:// line is asked only in full, as there.
+    launchesByProtocol: linuxPlatform.launchesByProtocol,
     launch: (appid, variant) => linuxPlatform.launch(appid, variant),
   }
 }

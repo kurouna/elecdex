@@ -236,10 +236,12 @@ describe('catalogOf', () => {
       acf(11, 'Velvet Signal'),
     ])
     const { installs } = await locate(platformOf([at('native'), at('flatpak')]), deps, fs)
+    const [native, flatpak] = installs
+    if (native === undefined || flatpak === undefined) throw new Error('both Steams are found')
     const reader = new LibraryReader(fs)
     const libraries = [
-      await reader.read(at('native'), installs[0] as never),
-      await reader.read(at('flatpak'), installs[1] as never),
+      await reader.read(at('native'), native),
+      await reader.read(at('flatpak'), flatpak),
     ]
     const catalog = catalogOf(libraries, (p) => p)
     expect(catalog.games.get(10)?.install.variant).toBe('flatpak')

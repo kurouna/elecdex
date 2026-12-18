@@ -2,6 +2,7 @@ import type { SteamBoard } from '@shared/steam/types'
 import { render, screen } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubIntersectionObserver } from './support/dom.ts'
+import { paneProps } from './support/pane-props.ts'
 import { settle } from './support/settle.ts'
 
 const { default: SteamWidget } = await import('../../src/renderer/widgets/steam/SteamWidget.svelte')
@@ -34,14 +35,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const board = (state: SteamBoard['state']): SteamBoard =>
-  ({
-    rev: 1,
-    state,
-    games: [],
-    libraries: 0,
-    hidden: { tools: 0, installing: 0, broken: 0, tooBig: 0, duplicate: 0 },
-  }) as SteamBoard
+const board = (state: SteamBoard['state']): SteamBoard => ({
+  rev: 1,
+  state,
+  games: [],
+  libraries: 0,
+  hidden: 0,
+})
 
 /** The shortcut, as layout/summon.ts calls it, and its answer a microtask late. */
 async function summon(): Promise<void> {
@@ -53,7 +53,7 @@ async function summon(): Promise<void> {
 
 describe('SteamWidget called up', () => {
   it('places the keyboard again on every press while scanning, then on LOOK AGAIN once none is found', async () => {
-    render(SteamWidget, { props: { paneId: 'p' } as never })
+    render(SteamWidget, { props: paneProps({ paneId: 'p' }) })
     await settle()
     const filter = screen.getByTestId('steam-filter')
     await summon()
@@ -65,5 +65,26 @@ describe('SteamWidget called up', () => {
     receive(board('missing'))
     await settle()
     expect(document.activeElement).toBe(screen.getByTestId('steam-look-again'))
+  })
+
+  it('says a failed LOOK AGAIN and offers it again, never leaving the promise to the page', async () => {
+    const steam = (window.elecdex as unknown as { steam: { lookAgain: ReturnType<typeof vi.fn> } })
+      .steam
+    steam.lookAgain.mockRejectedValueOnce(new Error('main went away'))
+    render(SteamWidget, { props: paneProps({ paneId: 'p' }) })
+    await settle()
+    receive(board('missing'))
+    await settle()
+    const again = screen.getByTestId('steam-look-again') as HTMLButtonElement
+    again.click()
+    await settle()
+    expect(screen.getByTestId('steam-diagnostics').textContent).toContain('looking again failed')
+    expect(again.disabled).toBe(false)
+    again.click()
+    await settle()
+    expect(steam.lookAgain).toHaveBeenCalledTimes(2)
+    expect(screen.getByTestId('steam-diagnostics').textContent).not.toContain(
+      'looking again failed',
+    )
   })
 })

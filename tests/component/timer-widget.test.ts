@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubResizeObserver } from './support/dom.ts'
 import { mergePatch, stubElecdex } from './support/elecdex.ts'
+import { paneProps } from './support/pane-props.ts'
 import { settle } from './support/settle.ts'
 
 const { default: TimerWidget } = await import('../../src/renderer/widgets/timer/TimerWidget.svelte')
@@ -62,7 +63,7 @@ const timersOf = (s: Record<string, unknown>) => s.timers as Record<string, unkn
 
 describe('TimerWidget', () => {
   it('counts the stopwatch from the moment it was started', async () => {
-    const view = render(TimerWidget, { props: { paneId: 'p', state: {} } as never })
+    const view = render(TimerWidget, { props: paneProps({ paneId: 'p', state: {} }) })
     await settle()
     await fireEvent.click(screen.getByTestId('timer-start'))
     await apply(view)
@@ -75,7 +76,7 @@ describe('TimerWidget', () => {
   })
 
   it('keeps both of two changes made before the pane state comes back', async () => {
-    render(TimerWidget, { props: { paneId: 'p', state: {} } as never })
+    render(TimerWidget, { props: paneProps({ paneId: 'p', state: {} }) })
     await settle()
     // Started, then another view chosen, with no render in between: the second save must not
     // carry the first one's field back from the state it was given.
@@ -86,7 +87,7 @@ describe('TimerWidget', () => {
   })
 
   it('leaves the countdowns alone when the stopwatch starts', async () => {
-    const view = render(TimerWidget, { props: { paneId: 'p', state: {} } as never })
+    const view = render(TimerWidget, { props: paneProps({ paneId: 'p', state: {} }) })
     await settle()
     await fireEvent.click(screen.getByTestId('timer-start'))
     await apply(view)
@@ -94,7 +95,7 @@ describe('TimerWidget', () => {
   })
 
   it('leaves the stopwatch alone when a countdown is reset', async () => {
-    const view = render(TimerWidget, { props: { paneId: 'p', state: {} } as never })
+    const view = render(TimerWidget, { props: paneProps({ paneId: 'p', state: {} }) })
     await settle()
     await fireEvent.click(screen.getByTestId('timer-start'))
     await apply(view)
@@ -108,7 +109,7 @@ describe('TimerWidget', () => {
   })
 
   it('runs a countdown and the stopwatch at the same time', async () => {
-    const view = render(TimerWidget, { props: { paneId: 'p', state: {} } as never })
+    const view = render(TimerWidget, { props: paneProps({ paneId: 'p', state: {} }) })
     await settle()
     await fireEvent.click(screen.getByTestId('timer-start'))
     await apply(view)
@@ -125,7 +126,7 @@ describe('TimerWidget', () => {
   })
 
   it('carries on across the remount a pane move causes', async () => {
-    const view = render(TimerWidget, { props: { paneId: 'p', state: {} } as never })
+    const view = render(TimerWidget, { props: paneProps({ paneId: 'p', state: {} }) })
     await settle()
     await fireEvent.click(screen.getByTestId('timer-start'))
     await apply(view)
@@ -133,13 +134,13 @@ describe('TimerWidget', () => {
 
     view.unmount()
     vi.setSystemTime(T0 + 30_000)
-    render(TimerWidget, { props: { paneId: 'p', state: saved } as never })
+    render(TimerWidget, { props: paneProps({ paneId: 'p', state: saved }) })
     await settle()
     expect(readout()).toContain('00:30')
   })
 
   it('banks what the stopwatch counted when it is stopped', async () => {
-    const view = render(TimerWidget, { props: { paneId: 'p', state: {} } as never })
+    const view = render(TimerWidget, { props: paneProps({ paneId: 'p', state: {} }) })
     await settle()
     await fireEvent.click(screen.getByTestId('timer-start'))
     await apply(view)
@@ -154,7 +155,7 @@ describe('TimerWidget', () => {
   })
 
   it('takes a lap as the time since the last one', async () => {
-    const view = render(TimerWidget, { props: { paneId: 'p', state: {} } as never })
+    const view = render(TimerWidget, { props: paneProps({ paneId: 'p', state: {} }) })
     await settle()
     await fireEvent.click(screen.getByTestId('timer-start'))
     await apply(view)
@@ -173,7 +174,9 @@ describe('TimerWidget', () => {
   })
 
   it('keeps several countdowns, each with its own duration', async () => {
-    const view = render(TimerWidget, { props: { paneId: 'p', state: { mode: 'timer' } } as never })
+    const view = render(TimerWidget, {
+      props: paneProps({ paneId: 'p', state: { mode: 'timer' } }),
+    })
     await settle()
     await fireEvent.click(
       screen.getByTestId('timer-add').querySelector('[data-minutes="3"]') as HTMLElement,
@@ -194,7 +197,9 @@ describe('TimerWidget', () => {
   })
 
   it('removes a countdown, and leaves one behind when the last goes', async () => {
-    const view = render(TimerWidget, { props: { paneId: 'p', state: { mode: 'timer' } } as never })
+    const view = render(TimerWidget, {
+      props: paneProps({ paneId: 'p', state: { mode: 'timer' } }),
+    })
     await settle()
     await fireEvent.click(
       screen.getByTestId('timer-add').querySelector('[data-minutes="3"]') as HTMLElement,
@@ -294,7 +299,9 @@ describe('TimerWidget', () => {
   })
 
   it('builds a countdown up by adding minutes, and sets it exactly by typing', async () => {
-    const view = render(TimerWidget, { props: { paneId: 'p', state: { mode: 'timer' } } as never })
+    const view = render(TimerWidget, {
+      props: paneProps({ paneId: 'p', state: { mode: 'timer' } }),
+    })
     await settle()
     const step = (minutes: number) =>
       screen
@@ -323,7 +330,7 @@ describe('TimerWidget', () => {
   })
 
   it('takes a duration through the calculator', async () => {
-    render(TimerWidget, { props: { paneId: 'p', state: { mode: 'timer' } } as never })
+    render(TimerWidget, { props: paneProps({ paneId: 'p', state: { mode: 'timer' } }) })
     await settle()
     const field = screen.getByTestId('timer-custom')
     await fireEvent.input(field, { target: { value: '90/2' } })

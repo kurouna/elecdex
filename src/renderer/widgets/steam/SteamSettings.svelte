@@ -1,6 +1,6 @@
 <script lang="ts">
 import { pathsIgnoreCaseOn } from '@shared/steam/paths'
-import type { SteamLook, SteamRootProblem } from '@shared/steam/types'
+import { readLook, type SteamRootProblem } from '@shared/steam/types'
 import { oneAtATime } from '../../lib/one-at-a-time.ts'
 import { appearance } from '../../stores/appearance.svelte.ts'
 import { homeShown } from './steam-view.ts'
@@ -23,9 +23,13 @@ const root = $derived(appearance.settings.steam.root)
 
 $effect(() => {
   let gone = false
-  void window.elecdex.system.info().then((info) => {
-    if (!gone) home = { path: info.host.home, ignoreCase: pathsIgnoreCaseOn(info.platform) }
-  })
+  window.elecdex.system.info().then(
+    (info) => {
+      if (!gone) home = { path: info.host.home, ignoreCase: pathsIgnoreCaseOn(info.platform) }
+    },
+    // Not known: the folder is shown as it is, home not written as ~.
+    () => {},
+  )
   return () => {
     gone = true
   }
@@ -83,7 +87,10 @@ const PROBLEM_TEXT: Readonly<Record<SteamRootProblem, string>> = {
   <span>pictures</span>
   <select
     value={appearance.settings.steam.look}
-    onchange={(e) => void appearance.patch({ steam: { look: e.currentTarget.value as SteamLook } })}
+    onchange={(e) => {
+      const look = readLook(e.currentTarget.value)
+      if (look !== null) void appearance.patch({ steam: { look } })
+    }}
     data-testid="settings-steam-look"
   >
     <option value="icon">icon</option>

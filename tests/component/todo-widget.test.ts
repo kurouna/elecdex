@@ -5,6 +5,7 @@ import { flushSync } from 'svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubMatchMedia, stubResizeObserver } from './support/dom.ts'
 import { stubElecdex } from './support/elecdex.ts'
+import { paneProps } from './support/pane-props.ts'
 import { settle } from './support/settle.ts'
 
 const { default: TodoWidget } = await import('../../src/renderer/widgets/todo/TodoWidget.svelte')
@@ -114,7 +115,7 @@ const input = (): HTMLInputElement => screen.getByTestId('todo-input') as HTMLIn
  * this test means, whether or not the store happened to re-read them.
  */
 async function mount(state: Record<string, unknown> = {}): Promise<void> {
-  render(TodoWidget, { props: { paneId: 'p', state } as never })
+  render(TodoWidget, { props: paneProps({ paneId: 'p', state }) })
   await settle()
   changed?.(structuredClone(file))
   await settle()
@@ -122,7 +123,7 @@ async function mount(state: Record<string, unknown> = {}): Promise<void> {
 
 describe('TodoWidget', () => {
   it('reads the line back before anything is added', async () => {
-    render(TodoWidget, { props: { paneId: 'p', state: {} } as never })
+    render(TodoWidget, { props: paneProps({ paneId: 'p', state: {} }) })
     await settle()
     await fireEvent.input(input(), { target: { value: '歯医者 明日 9:00' } })
     await settle()
@@ -134,7 +135,7 @@ describe('TodoWidget', () => {
   })
 
   it('says nothing about a line it did not understand', async () => {
-    render(TodoWidget, { props: { paneId: 'p', state: {} } as never })
+    render(TodoWidget, { props: paneProps({ paneId: 'p', state: {} }) })
     await settle()
     await fireEvent.input(input(), { target: { value: 'ask mon about the invoice' } })
     await settle()
@@ -142,7 +143,7 @@ describe('TodoWidget', () => {
   })
 
   it('adds nothing with the Enter that ends an IME conversion, nor clears the line with its Escape (found in review)', async () => {
-    render(TodoWidget, { props: { paneId: 'p', state: {} } as never })
+    render(TodoWidget, { props: paneProps({ paneId: 'p', state: {} }) })
     await settle()
     await fireEvent.input(input(), { target: { value: '明日 9:00 歯医者' } })
     await fireEvent.keyDown(input(), { key: 'Enter', isComposing: true })
@@ -158,7 +159,7 @@ describe('TodoWidget', () => {
       ...defaultSettings(),
       reminders: { ...defaultSettings().reminders, snoozeMinutes: 15, leadMinutes: 5 },
     }
-    render(TodoWidget, { props: { paneId: 'p', state: {} } as never })
+    render(TodoWidget, { props: paneProps({ paneId: 'p', state: {} }) })
     await settle()
     await fireEvent.click(screen.getByTestId('todo-settings-toggle'))
     await settle()
@@ -184,7 +185,7 @@ describe('TodoWidget', () => {
   })
 
   it('adds the task with the deadline it showed, and clears the line', async () => {
-    render(TodoWidget, { props: { paneId: 'p', state: {} } as never })
+    render(TodoWidget, { props: paneProps({ paneId: 'p', state: {} }) })
     await settle()
     await fireEvent.input(input(), { target: { value: 'review fri 18:30' } })
     await fireEvent.keyDown(input(), { key: 'Enter' })
@@ -238,7 +239,7 @@ describe('TodoWidget', () => {
       changed?.({ ...file, tasks: [made] })
       return made
     })
-    render(TodoWidget, { props: { paneId: 'p', state: {} } as never })
+    render(TodoWidget, { props: paneProps({ paneId: 'p', state: {} }) })
     await settle()
     await fireEvent.input(input(), { target: { value: 'buy milk' } })
     await fireEvent.keyDown(input(), { key: 'Enter' })
@@ -389,7 +390,7 @@ describe('TodoWidget behind another tab', () => {
   it('asks for no beat for a late task while it is not the tab shown', async () => {
     // Found in the sweep: a late row pulsed four times a second behind a tab, all day.
     file.tasks = [task({ id: 'late', title: 'overdue', due: NOW - 3_600_000 })]
-    render(TodoWidget, { props: { paneId: 'p', state: {}, visible: false } as never })
+    render(TodoWidget, { props: paneProps({ paneId: 'p', state: {}, visible: false }) })
     await settle()
     changed?.(structuredClone(file))
     await settle()

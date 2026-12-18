@@ -86,4 +86,29 @@ describe('the STEAM settings', () => {
     answer(null)
     await settle()
   })
+
+  it('shows the folder as it is when main cannot say where home is', async () => {
+    stubElecdex({
+      system: { info: async () => Promise.reject(new Error('main went away')) },
+      settings: { patch: async () => appearance.settings },
+      steam: { pickRoot, clearRoot },
+    })
+    render(SteamSettings)
+    await settle()
+    expect(screen.getByTestId('settings-steam-root').textContent?.trim()).toBe(
+      '/home/ada/games/Steam',
+    )
+  })
+
+  it('patches only a look it knows', async () => {
+    const patch = vi.spyOn(appearance, 'patch')
+    render(SteamSettings)
+    await settle()
+    const select = screen.getByTestId('settings-steam-look') as HTMLSelectElement
+    select.add(new Option('poster', 'poster'))
+    await fireEvent.change(select, { target: { value: 'poster' } })
+    expect(patch).not.toHaveBeenCalled()
+    await fireEvent.change(select, { target: { value: 'cover' } })
+    expect(patch).toHaveBeenCalledWith({ steam: { look: 'cover' } })
+  })
 })

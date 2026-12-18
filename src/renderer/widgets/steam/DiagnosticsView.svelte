@@ -55,11 +55,16 @@ function refresh(): void {
 $effect(() => untrack(refresh))
 
 let looking = $state(false)
+/** Main did not answer the last LOOK AGAIN: said beside it, and it can be pressed again. */
+let lookFailed = $state(false)
 const lookAgain = oneAtATime(async () => {
   if (onlookagain === undefined) return
   looking = true
+  lookFailed = false
   try {
     await onlookagain()
+  } catch {
+    if (!gone) lookFailed = true
   } finally {
     // Found, the pane shows the list and this is gone; not found, it says what it saw now.
     if (!gone) {
@@ -117,7 +122,9 @@ function takeFocus(node: HTMLElement): void {
   <h3>{over ? 'STEAM · DIAGNOSTICS' : 'STEAM NOT FOUND'}</h3>
   <pre data-testid="steam-diagnostics-text">{failed ? 'the diagnostics could not be made' : (text ?? 'looking…')}</pre>
   <div class="tools">
-    <span>home shown as ~ · other paths as they are</span>
+    <span class:error={lookFailed}
+      >{lookFailed ? 'looking again failed: main did not answer' : 'home shown as ~ · other paths as they are'}</span
+    >
     <button
       type="button"
       disabled={text === null}
@@ -186,6 +193,10 @@ pre {
   font-size: var(--step--2);
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
+}
+
+.tools span.error {
+  color: var(--danger);
 }
 
 button {

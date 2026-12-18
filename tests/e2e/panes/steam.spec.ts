@@ -25,7 +25,7 @@ const names = (page: Page) =>
   )
 
 test('lists the games, sorts and filters them, and starts the first with Enter', async () => {
-  const steam = fakeSteam(GAMES.slice(0, 2), [{ games: [GAMES[2] as never] }])
+  const steam = fakeSteam(GAMES.slice(0, 2), [{ games: GAMES.slice(2) }])
   const { app, page, close } = await launch(undefined, {
     layout: single('steam', { id: 's' }),
     settings: { steam: { root: steam.root } },

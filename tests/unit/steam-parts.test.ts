@@ -214,7 +214,7 @@ describe('the diagnostics as text', () => {
   it('says what to do when no Steam was found', () => {
     const text = diagnosticsText({
       ...d,
-      candidates: [{ ...d.candidates[1] } as never],
+      candidates: d.candidates.slice(1, 2),
       protocol: null,
     })
     expect(text).toContain('steam://  → (none)')

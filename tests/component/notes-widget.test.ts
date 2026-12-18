@@ -2,6 +2,7 @@ import type { Note, NotesFile } from '@shared/notes'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubElecdex } from './support/elecdex.ts'
+import { paneProps } from './support/pane-props.ts'
 import { settle } from './support/settle.ts'
 
 const { default: NotesWidget } = await import('../../src/renderer/widgets/notes/NotesWidget.svelte')
@@ -62,7 +63,7 @@ const body = (): HTMLTextAreaElement => screen.getByTestId('notes-body') as HTML
 describe('NotesWidget', () => {
   it('shows the note main has, and writes a change after the pause', async () => {
     vi.useFakeTimers()
-    render(NotesWidget, { props: { paneId: 'p', state: { noteId: 'n1' } } as never })
+    render(NotesWidget, { props: paneProps({ paneId: 'p', state: { noteId: 'n1' } }) })
     await settle()
     expect(body().value).toBe('first line\nsecond')
 
@@ -76,7 +77,7 @@ describe('NotesWidget', () => {
 
   it('writes what was typed when the pane goes, since a move remounts it', async () => {
     vi.useFakeTimers()
-    const view = render(NotesWidget, { props: { paneId: 'p', state: { noteId: 'n1' } } as never })
+    const view = render(NotesWidget, { props: paneProps({ paneId: 'p', state: { noteId: 'n1' } }) })
     await settle()
     await fireEvent.input(body(), { target: { value: 'half typed' } })
     view.unmount()
@@ -89,7 +90,7 @@ describe('NotesWidget', () => {
     // state's note, within the pause before a save: the keystrokes belong to the first note.
     vi.useFakeTimers()
     file = { version: 1, notes: [note(), note({ id: 'n2', body: 'the other', updatedAt: 500 })] }
-    const view = render(NotesWidget, { props: { paneId: 'p', state: { noteId: 'n1' } } as never })
+    const view = render(NotesWidget, { props: paneProps({ paneId: 'p', state: { noteId: 'n1' } }) })
     await settle()
     await fireEvent.input(body(), { target: { value: 'half typed' } })
     await view.rerender({ paneId: 'p', state: { noteId: 'n2' } } as never)
@@ -103,7 +104,7 @@ describe('NotesWidget', () => {
   })
 
   it('takes a change made elsewhere while nothing is being typed here', async () => {
-    render(NotesWidget, { props: { paneId: 'p', state: { noteId: 'n1' } } as never })
+    render(NotesWidget, { props: paneProps({ paneId: 'p', state: { noteId: 'n1' } }) })
     await settle()
     changed({ version: 1, notes: [note({ body: 'from another pane', rev: 4 })] })
     await settle()
@@ -112,7 +113,7 @@ describe('NotesWidget', () => {
 
   it('says so rather than overwriting what is half typed here', async () => {
     vi.useFakeTimers()
-    render(NotesWidget, { props: { paneId: 'p', state: { noteId: 'n1' } } as never })
+    render(NotesWidget, { props: paneProps({ paneId: 'p', state: { noteId: 'n1' } }) })
     await settle()
     await fireEvent.input(body(), { target: { value: 'mine' } })
     changed({ version: 1, notes: [note({ body: 'theirs', rev: 9 })] })
@@ -122,7 +123,7 @@ describe('NotesWidget', () => {
   })
 
   it('falls back to the newest note when the one it showed is gone', async () => {
-    render(NotesWidget, { props: { paneId: 'p', state: { noteId: 'missing' } } as never })
+    render(NotesWidget, { props: paneProps({ paneId: 'p', state: { noteId: 'missing' } }) })
     await settle()
     expect(body().value).toBe('first line\nsecond')
   })
@@ -135,7 +136,7 @@ describe('NotesWidget', () => {
       version: 1,
       notes: [note({ id: 'n2', body: 'second note', updatedAt: 2000, rev: 1 }), note()],
     }
-    render(NotesWidget, { props: { paneId: 'p', state: { noteId: 'n2' } } as never })
+    render(NotesWidget, { props: paneProps({ paneId: 'p', state: { noteId: 'n2' } }) })
     await settle()
     expect(body().value).toBe('second note')
 
@@ -149,7 +150,7 @@ describe('NotesWidget', () => {
     // notes.json broken by hand, or a layout opened where there are no notes: the list is
     // empty, and the pane must not forget which note was its own for when it is back.
     const patch = vi.spyOn(layout, 'patchPaneState')
-    render(NotesWidget, { props: { paneId: 'p', state: { noteId: 'n1' } } as never })
+    render(NotesWidget, { props: paneProps({ paneId: 'p', state: { noteId: 'n1' } }) })
     await settle()
     changed({ version: 1, notes: [] })
     await settle()
@@ -162,7 +163,7 @@ describe('NotesWidget', () => {
       version: 1,
       notes: [note({ id: 'n2', body: 'second note', updatedAt: 2000, rev: 1 }), note()],
     }
-    render(NotesWidget, { props: { paneId: 'p', state: { noteId: 'n2' } } as never })
+    render(NotesWidget, { props: paneProps({ paneId: 'p', state: { noteId: 'n2' } }) })
     await settle()
     await fireEvent.click(screen.getByTestId('notes-switcher-toggle'))
     await settle()
@@ -176,7 +177,7 @@ describe('NotesWidget', () => {
 
   it('works out the sum under the caret, and leaves prose alone', async () => {
     vi.useFakeTimers()
-    render(NotesWidget, { props: { paneId: 'p', state: { noteId: 'n1' } } as never })
+    render(NotesWidget, { props: paneProps({ paneId: 'p', state: { noteId: 'n1' } }) })
     await settle()
 
     await fireEvent.input(body(), { target: { value: 'budget 1200*3' } })
