@@ -1,6 +1,6 @@
 import { readdir } from 'node:fs/promises'
 import type { GpuInfo, GpuUsage } from '@shared/metrics'
-import { numberIn, readSysfs as read } from '../sysfs.js'
+import { byNumber, numberIn, readSysfs as read } from '../sysfs.js'
 import { NO_GPU, vendorName } from './common.js'
 
 /**
@@ -32,9 +32,7 @@ export async function readSysfsGpus(root: string = DRM): Promise<SysfsGpu[]> {
   } catch {
     return []
   }
-  const cards = names
-    .filter((name) => /^card\d+$/.test(name))
-    .sort((a, b) => Number(a.slice(4)) - Number(b.slice(4)))
+  const cards = names.filter((name) => /^card\d+$/.test(name)).sort(byNumber)
   const gpus = await Promise.all(
     cards.map(async (card): Promise<SysfsGpu | null> => {
       const at = (file: string): Promise<string | null> => read(`${root}/${card}/device/${file}`)

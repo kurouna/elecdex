@@ -1,7 +1,7 @@
 import { readdir, readlink } from 'node:fs/promises'
 import path from 'node:path'
 import type { CpuTemperature } from '@shared/metrics'
-import { numberIn, readSysfs } from './sysfs.js'
+import { byNumber, numberIn, readSysfs } from './sysfs.js'
 
 /**
  * Linux: the CPU's temperature from the driver's own hwmon files, files only, no process.
@@ -133,9 +133,6 @@ const isUsed = (name: string, label: string) =>
   AMD.has(name)
     ? [TDIE, TCTL, TCCD].some((p) => p.test(label))
     : [PACKAGE, CORE].some((p) => p.test(label))
-
-/** Numbered sysfs entries (hwmon2, temp10_label) in their numbers' order, never as text. */
-const byNumber = (a: string, b: string) => Number(a.match(/\d+/)?.[0]) - Number(b.match(/\d+/)?.[0])
 
 /**
  * The CPU chips' sensors, found by reading every chip's `name` and only a CPU driver's labels,

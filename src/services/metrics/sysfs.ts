@@ -16,3 +16,11 @@ export function numberIn(text: string | null): number | null {
   const value = Number(trimmed)
   return Number.isFinite(value) ? value : null
 }
+
+/**
+ * Numbered sysfs entries (hwmon2, card10, temp10_label) in their numbers' order, never as text:
+ * as text, hwmon10 comes before hwmon2. Entries are filtered to their pattern first, so each has
+ * a number.
+ */
+export const byNumber = (a: string, b: string): number =>
+  Number(a.match(/\d+/)?.[0]) - Number(b.match(/\d+/)?.[0])
