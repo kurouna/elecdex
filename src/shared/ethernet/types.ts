@@ -16,13 +16,7 @@ export type Duplex = 'full' | 'half'
 
 /** Driver settings that lower the speed or sleep the link when idle, by what they do. */
 export type PowerKey =
-  | 'eee'
-  | 'advancedEee'
-  | 'green'
-  | 'gigaLite'
-  | 'powerSave'
-  | 'autoDisableGigabit'
-  | 'reduceSpeed'
+  'eee' | 'advancedEee' | 'green' | 'gigaLite' | 'powerSave' | 'autoDisableGigabit' | 'reduceSpeed'
 
 export const POWER_LABELS: Record<PowerKey, string> = {
   eee: 'EEE',

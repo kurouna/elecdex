@@ -101,8 +101,7 @@ export interface SnippetDraft {
 
 /** How keeping one went: its id, and whether it was already there. */
 export type SnippetAdded =
-  | { id: string; added: boolean }
-  | { error: 'full' | 'missing' | 'not-kept' | 'invalid' }
+  { id: string; added: boolean } | { error: 'full' | 'missing' | 'not-kept' | 'invalid' }
 
 /** Whether a text is already kept, and as which snippet. */
 export function findSnippet(file: SnippetsFile, text: string): Snippet | undefined {

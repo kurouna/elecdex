@@ -172,16 +172,7 @@ export type Block =
 
 /** Icons the host can draw on a button. */
 export type ButtonIcon =
-  | 'refresh'
-  | 'play'
-  | 'pause'
-  | 'stop'
-  | 'skip'
-  | 'reset'
-  | 'add'
-  | 'remove'
-  | 'settings'
-  | 'open'
+  'refresh' | 'play' | 'pause' | 'stop' | 'skip' | 'reset' | 'add' | 'remove' | 'settings' | 'open'
 
 /** A click on a list item or a button, from one pane. */
 export interface PluginAction {

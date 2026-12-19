@@ -4,13 +4,7 @@
  */
 
 export type SettingsSection =
-  | 'general'
-  | 'window'
-  | 'keyboard'
-  | 'alerts'
-  | 'ai'
-  | 'plugins'
-  | 'updates'
+  'general' | 'window' | 'keyboard' | 'alerts' | 'ai' | 'plugins' | 'updates'
 
 export function settingsSections(): Array<{ id: SettingsSection; label: string }> {
   return [

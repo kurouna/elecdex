@@ -191,18 +191,7 @@ export const MAJOR = {
 
 /** How an operation sits in 32 bits: its format, major opcode, funct3 and its extra selector. */
 export type Format =
-  | 'R'
-  | 'Rsh'
-  | 'I'
-  | 'S'
-  | 'B'
-  | 'U'
-  | 'J'
-  | 'Ish'
-  | 'Iun'
-  | 'Isys'
-  | 'Icsr'
-  | 'Icsri'
+  'R' | 'Rsh' | 'I' | 'S' | 'B' | 'U' | 'J' | 'Ish' | 'Iun' | 'Isys' | 'Icsr' | 'Icsri'
 interface Encoding {
   format: Format
   major: number

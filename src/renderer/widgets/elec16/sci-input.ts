@@ -8,9 +8,7 @@ import type { PcKey } from './pc-keys.js'
  */
 
 export type SciKeyFate =
-  | { kind: 'pass' }
-  | { kind: 'brk' }
-  | { kind: 'key'; code: number; shift: boolean }
+  { kind: 'pass' } | { kind: 'brk' } | { kind: 'key'; code: number; shift: boolean }
 
 /** By the place of the keys that type nothing (`event.code`). */
 const BY_PLACE: Readonly<Record<string, string>> = {

@@ -3,14 +3,7 @@ import type { UnitIndex } from '@shared/elec'
 
 /** What a seat shows: its state, and the words for it. */
 export type UnitState =
-  | 'standby'
-  | 'queued'
-  | 'tx'
-  | 'rx'
-  | 'approve'
-  | 'reject'
-  | 'abstain'
-  | 'invalid'
+  'standby' | 'queued' | 'tx' | 'rx' | 'approve' | 'reject' | 'abstain' | 'invalid'
 
 export interface UnitView {
   unit: UnitIndex

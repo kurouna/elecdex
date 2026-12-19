@@ -27,8 +27,7 @@ export interface JudgedLevel {
 }
 
 export type Verdict =
-  | { ok: true; level: Level; switched: boolean }
-  | { ok: false; errors: WriteError[] }
+  { ok: true; level: Level; switched: boolean } | { ok: false; errors: WriteError[] }
 
 /** A source as compared: LF ends, no trailing spaces on a line, no blank lines at the end. */
 function normalized(source: string): string {

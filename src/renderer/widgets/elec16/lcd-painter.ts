@@ -34,8 +34,7 @@ export const FULL = 6
  * of its own, `height` rows down from `y`.
  */
 export type Cursor =
-  | { shape: 1 | 2; column: number; row: number }
-  | { shape: 3; x: number; y: number; height: number }
+  { shape: 1 | 2; column: number; row: number } | { shape: 3; x: number; y: number; height: number }
 
 export interface Rect {
   x: number

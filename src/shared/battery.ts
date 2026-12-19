@@ -90,9 +90,7 @@ export interface BatteryReportOk {
 }
 
 export type BatteryReport =
-  | { kind: 'none' }
-  | { kind: 'failed'; reason: ReportFailure }
-  | BatteryReportOk
+  { kind: 'none' } | { kind: 'failed'; reason: ReportFailure } | BatteryReportOk
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -227,8 +225,7 @@ export function lastFull(usage: readonly UsageSpan[], last: ReportEnd | null): n
 
 /** Where the last full charge, or failing one the last charge, left the battery. */
 export type LastCharge =
-  | { kind: 'full'; at: number }
-  | { kind: 'charge'; at: number; percent: number }
+  { kind: 'full'; at: number } | { kind: 'charge'; at: number; percent: number }
 
 /**
  * The last full charge; on a machine whose maker stops charging at 80 %, which never

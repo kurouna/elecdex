@@ -37,6 +37,9 @@
     },
     "incremental": true
   },
+  // TypeScript 7.1 reads Svelte files only through a content mapper: svelte-check --tsgo
+  // checks nothing in them without this entry.
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
   "include": [
     "src/renderer/**/*.ts",
     "src/renderer/**/*.svelte",

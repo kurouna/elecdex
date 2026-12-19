@@ -37,7 +37,7 @@ Electron 45 · TypeScript 7 (native) · electron-vite 6 / Vite 8 · Svelte 5 (ru
 | 部分 | パッケージとバージョン（package.json） |
 | --- | --- |
 | ランタイム | `electron` 45.0.0。ツールには Node.js 22 以上（`engines`） |
-| 言語 | 型チェックは TypeScript 7（`@typescript/native` 7.0.2）、JavaScript API には `typescript` 6.0.3。`strict`、`noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`、`erasableSyntaxOnly` |
+| 言語 | 型チェックは TypeScript 7（`@typescript/native` 7.1.2、Svelte ファイルは `@sveltejs/ts-content-mapper` を通して読む）、JavaScript API には `typescript` 6.0.3。`strict`、`noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`、`erasableSyntaxOnly` |
 | ビルド | `electron-vite` 6.0.0、`vite` 8.3.5。ページは minify してビルドします |
 | UI | `svelte` 5.57.2（runes）、`svelte-check` 4.7.7 |
 | ターミナル | `@xterm/xterm` 6、`@xterm/headless` 6、`node-pty` 1.1 |

@@ -54,8 +54,7 @@ export interface ScanOptions {
 }
 
 export type ScanResult =
-  | { ok: true; tree: DirNode }
-  | { ok: false; reason: 'stopped' | 'denied' | 'not-found' }
+  { ok: true; tree: DirNode } | { ok: false; reason: 'stopped' | 'denied' | 'not-found' }
 
 const DENIED = new Set(['EACCES', 'EPERM'])
 const codeOf = (error: unknown): string => String((error as { code?: unknown }).code ?? '')

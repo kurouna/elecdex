@@ -200,8 +200,7 @@ export function keptToast(row: ForgottenRow, masked: boolean): { title: string; 
 
 /** A tile, or a skeleton for a kind not read yet. */
 export type TileSlot =
-  | { kind: 'tile'; tile: ResourceTile }
-  | { kind: 'pending'; service: AwsService }
+  { kind: 'tile'; tile: ResourceTile } | { kind: 'pending'; service: AwsService }
 
 /**
  * The groups as main ordered them, each with a skeleton tile for its kinds still being read the
@@ -343,8 +342,7 @@ export function bedrockUse(bedrock: BedrockTile): {
  * lists its operations (the user's decision 2026-11-08: a dozen "?" cards hid the account's own).
  */
 export type CardSlot =
-  | { kind: 'card'; tile: ResourceTile }
-  | { kind: 'pending'; service: AwsService }
+  { kind: 'card'; tile: ResourceTile } | { kind: 'pending'; service: AwsService }
 
 /**
  * The cards in the groups' fixed order, always (§14.12, 4): a card keeps its place, and the

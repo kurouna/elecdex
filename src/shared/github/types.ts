@@ -35,13 +35,7 @@ export interface QueueItem {
 }
 
 export type InboxReason =
-  | 'review'
-  | 'mention'
-  | 'assign'
-  | 'ci'
-  | 'security'
-  | 'subscribed'
-  | 'other'
+  'review' | 'mention' | 'assign' | 'ci' | 'security' | 'subscribed' | 'other'
 
 export interface InboxItem {
   id: string

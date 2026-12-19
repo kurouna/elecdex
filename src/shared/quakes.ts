@@ -240,8 +240,7 @@ export function parseQuakeList(raw: unknown, limit = QUAKES_KEPT): Quake[] {
 
 /** What is announced: by intensity for Japan, by magnitude for the world. */
 export type QuakeAlertRule =
-  | { source: 'jma'; minIntensity: Intensity }
-  | { source: 'usgs'; minMagnitude: number }
+  { source: 'jma'; minIntensity: Intensity } | { source: 'usgs'; minMagnitude: number }
 
 function reachesRule(quake: Quake, rule: QuakeAlertRule): boolean {
   if (rule.source === 'jma') {

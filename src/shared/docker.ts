@@ -67,13 +67,7 @@ export interface DockerContainer {
  * not use (a remote engine, TLS, ssh) or an engine too old.
  */
 export type DockerLink =
-  | 'standby'
-  | 'linking'
-  | 'linked'
-  | 'no-daemon'
-  | 'denied'
-  | 'unsupported'
-  | 'error'
+  'standby' | 'linking' | 'linked' | 'no-daemon' | 'denied' | 'unsupported' | 'error'
 
 export interface DockerEngineInfo {
   version: string | null
@@ -106,13 +100,7 @@ export type DockerAction = (typeof DOCKER_ACTIONS)[number]
 
 /** How a press ended: said beside the row when it was not done. */
 export type DockerControlResult =
-  | 'ok'
-  | 'not-found'
-  | 'refused'
-  | 'no-daemon'
-  | 'denied'
-  | 'failed'
-  | 'unsupported'
+  'ok' | 'not-found' | 'refused' | 'no-daemon' | 'denied' | 'failed' | 'unsupported'
 
 /**
  * The list is read again at the next quarter second after the engine says a

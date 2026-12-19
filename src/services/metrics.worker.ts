@@ -20,9 +20,7 @@ import { SOURCES, setEchoHost } from './metrics/sources.js'
 import { endAllPings } from './metrics/wifi/ping-stream.js'
 
 export type WorkerRequest =
-  | { t: 'echoHost'; host: string }
-  | { t: 'active'; ids: string[] }
-  | { t: 'stats'; nonce: number }
+  { t: 'echoHost'; host: string } | { t: 'active'; ids: string[] } | { t: 'stats'; nonce: number }
 
 export type WorkerMessage =
   | { t: 'sample'; id: string; at: number; data: unknown }

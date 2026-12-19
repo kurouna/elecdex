@@ -21,9 +21,7 @@ export type Edges = Frame
 
 /** What one pane plays after a change: it flies, it extends, or its moved edges light. */
 export type PaneEffect =
-  | { kind: 'land'; flip: Flip }
-  | { kind: 'extend'; inset: Inset }
-  | { kind: 'edge'; edges: Edges }
+  { kind: 'land'; flip: Flip } | { kind: 'extend'; inset: Inset } | { kind: 'edge'; edges: Edges }
 
 /** What each shown pane plays after a change, by pane id: one effect each, or none. */
 export type Reflow = Map<string, PaneEffect>

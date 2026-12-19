@@ -37,7 +37,7 @@ Electron 45 · TypeScript 7 (native) · electron-vite 6 / Vite 8 · Svelte 5 (ru
 | 部分 | 包和版本（package.json） |
 | --- | --- |
 | 运行时 | `electron` 45.0.0；工具需要 Node.js 22 或更高版本（`engines`） |
-| 语言 | 类型检查用 TypeScript 7（`@typescript/native` 7.0.2），JavaScript API 用 `typescript` 6.0.3；`strict`、`noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`、`erasableSyntaxOnly` |
+| 语言 | 类型检查用 TypeScript 7（`@typescript/native` 7.1.2，Svelte 文件通过 `@sveltejs/ts-content-mapper` 读取），JavaScript API 用 `typescript` 6.0.3；`strict`、`noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`、`erasableSyntaxOnly` |
 | 构建 | `electron-vite` 6.0.0、`vite` 8.3.5；页面以压缩形式构建 |
 | 界面 | `svelte` 5.57.2（runes）、`svelte-check` 4.7.7 |
 | 终端 | `@xterm/xterm` 6、`@xterm/headless` 6、`node-pty` 1.1 |

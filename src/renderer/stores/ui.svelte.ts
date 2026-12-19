@@ -27,15 +27,7 @@ export interface LocationRequest {
 
 /** The overlays over the workspace, of which one at most is showing - but for `OVER`. */
 type Overlay =
-  | 'picker'
-  | 'palette'
-  | 'layouts'
-  | 'switch'
-  | 'paste'
-  | 'quit'
-  | 'settings'
-  | 'location'
-  | 'popup'
+  'picker' | 'palette' | 'layouts' | 'switch' | 'paste' | 'quit' | 'settings' | 'location' | 'popup'
 
 /** Those the user closes; a layout switch is answered instead. */
 const CLOSABLE = ['picker', 'palette', 'layouts', 'settings', 'location', 'popup'] as const

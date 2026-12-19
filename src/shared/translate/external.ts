@@ -5,8 +5,7 @@
  */
 
 export type ExternalUrl =
-  | { ok: true; origin: string; host: string; loopback: boolean }
-  | { ok: false; problem: string }
+  { ok: true; origin: string; host: string; loopback: boolean } | { ok: false; problem: string }
 
 export function parseExternalUrl(raw: unknown): ExternalUrl {
   if (typeof raw !== 'string' || raw.trim() === '' || raw.length > 300) {
