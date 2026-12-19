@@ -50,6 +50,9 @@ the files above is read or edited.
   docs/decisions.md): k10temp, zenpower and coretemp are read from their own files alone, no
   process. A reading that fails shows no temperature that time: never the Tctl for a Tdie,
   another die or socket, the other cores' mean, or systeminformation (which answers with the
-  Tctl, and counts a file it cannot read as 0 °C). Any other machine asks systeminformation, 0 as
-  none, given up after three empty answers and asked again every 60th reading. Held by
-  tests/unit/cpu-temperature.test.ts.
+  Tctl, and counts a file it cannot read as 0 °C). The CPU is socket 0 by its chip's PCI address,
+  never by hwmon number. Sensors are found once, looked for again at the next reading when none
+  can be read, and only every 60th reading when found the same. Any other machine asks
+  systeminformation, 0 as none, given up after three empty answers and asked again every 60th
+  reading. Held by tests/unit/cpu-temperature.test.ts. Numbered sysfs entries (hwmon, card) sort
+  by their number, never as text.

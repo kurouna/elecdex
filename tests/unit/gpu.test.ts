@@ -212,6 +212,16 @@ describe('the Linux GPU reading', () => {
     expect(gpus[0]).toMatchObject({ busy: 5, vramUsed: null, vramTotal: null })
   })
 
+  it('lists the cards in their numbers’ order, card2 before card10', async () => {
+    root = mkdtempSync(join(tmpdir(), 'elecdex-drm-'))
+    const same = { vendor: '0x1002\n', gpu_busy_percent: '1\n', mem_info_vram_total: String(GIB) }
+    card('card10', same)
+    card('card2', same)
+    const gpus = await readSysfsGpus(root)
+    expect(gpus.map((gpu) => gpu.card)).toEqual(['card2', 'card10'])
+    expect(linuxGpuUsage(gpus).name).toBe('AMD card2')
+  })
+
   it('says none where there is no DRM folder at all', async () => {
     const gpus = await readSysfsGpus(join(tmpdir(), 'elecdex-no-such-drm'))
     expect(gpus).toEqual([])

@@ -32,7 +32,9 @@ export async function readSysfsGpus(root: string = DRM): Promise<SysfsGpu[]> {
   } catch {
     return []
   }
-  const cards = names.filter((name) => /^card\d+$/.test(name)).sort()
+  const cards = names
+    .filter((name) => /^card\d+$/.test(name))
+    .sort((a, b) => Number(a.slice(4)) - Number(b.slice(4)))
   const gpus = await Promise.all(
     cards.map(async (card): Promise<SysfsGpu | null> => {
       const at = (file: string): Promise<string | null> => read(`${root}/${card}/device/${file}`)

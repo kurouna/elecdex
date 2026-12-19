@@ -1,4 +1,4 @@
-import { readdir } from 'node:fs/promises'
+import { readdir, readlink } from 'node:fs/promises'
 import path from 'node:path'
 import type { CpuTemperature } from '@shared/metrics'
 import { numberIn, readSysfs } from './sysfs.js'
@@ -107,13 +107,18 @@ export function fromSystemInformation(t: { main: unknown; max: unknown }): CpuTe
   return { main, max: main === null ? null : (above(t.max) ?? main) }
 }
 
-/** What the reader reads with: node:fs, or a test's folders. A file it cannot read is null. */
+/** What the reader reads with: node:fs, or a test's folders. A file or link it cannot read is null. */
 export interface HwmonFs {
   readdir(dir: string): Promise<string[]>
   readFile(file: string): Promise<string | null>
+  readlink(file: string): Promise<string | null>
 }
 
-const nodeFs: HwmonFs = { readdir: (dir) => readdir(dir), readFile: readSysfs }
+const nodeFs: HwmonFs = {
+  readdir: (dir) => readdir(dir),
+  readFile: readSysfs,
+  readlink: (file) => readlink(file).catch(() => null),
+}
 
 /** One temperature of a CPU chip: which chip, its label, and the file its reading is in. */
 interface Sensor {
@@ -139,13 +144,31 @@ async function findSensors(fs: HwmonFs, root: string): Promise<Sensor[]> {
   const hwmons = entries
     .filter((e) => /^hwmon\d+$/.test(e))
     .sort((a, b) => Number(a.slice(5)) - Number(b.slice(5)))
-  const sensors: Sensor[] = []
+  const chips: { device: string | null; sensors: Sensor[] }[] = []
   for (const [chip, hwmon] of hwmons.entries()) {
     const dir = path.posix.join(root, hwmon)
     const name = (await fs.readFile(path.posix.join(dir, 'name')))?.trim() ?? ''
-    if (isCpuDriver(name)) sensors.push(...(await chipSensors(fs, dir, chip, name)))
+    if (!isCpuDriver(name)) continue
+    const sensors = await chipSensors(fs, dir, chip, name)
+    if (sensors.length > 0) chips.push({ device: await deviceOf(fs, dir), sensors })
   }
-  return sensors
+  return chips.sort(bySocket).flatMap((c) => c.sensors)
+}
+
+/** The chip's device: an AMD die's PCI function, 0000:00:18.3 on socket 0, 0000:00:19.3 on 1. */
+async function deviceOf(fs: HwmonFs, dir: string): Promise<string | null> {
+  const link = await fs.readlink(path.posix.join(dir, 'device'))
+  return link === null ? null : path.posix.basename(link)
+}
+
+/**
+ * Socket 0 first: the hwmon numbers follow the order the drivers bound, which need not be the
+ * sockets'. PCI addresses are fixed-width hex, so they sort as text; a chip with no device goes
+ * after them in its hwmon order (the sort is stable).
+ */
+function bySocket(a: { device: string | null }, b: { device: string | null }): number {
+  const [x, y] = [a.device ?? '~', b.device ?? '~']
+  return Number(x > y) - Number(x < y)
 }
 
 async function chipSensors(fs: HwmonFs, dir: string, chip: number, name: string) {
@@ -169,15 +192,22 @@ async function chipSensors(fs: HwmonFs, dir: string, chip: number, name: string)
   return hasTdie ? own.filter((s) => !TCTL.test(s.label)) : own
 }
 
+/** When the sensors are looked for again: not, at the next reading, or every few minutes. */
+type LookFor = 'no' | 'next' | 'later'
+
+const sameInputs = (a: readonly Sensor[], b: readonly Sensor[]) =>
+  a.length === b.length && a.every((s, i) => s.input === b[i]?.input)
+
 /**
  * The CPU temperature, read every few seconds: on Linux the CPU driver's hwmon files where it is
  * one known here, a failed reading being no reading; else systeminformation. The sensors are
- * found once and found again when none of them can be read (a driver reloaded under another
- * hwmon number; a few file reads). systeminformation, which starts processes each time, is no
- * longer asked once it has answered nothing a few times running. Every LOOK_AGAIN_EVERY readings
- * (5 minutes at 5 s, while the reading is subscribed), for a driver loaded after elecdex
- * started, the sensors are looked for again if none was found, and systeminformation, if given
- * up on, is asked once more.
+ * found once and found again at the next reading when none of them can be read (a driver
+ * reloaded under another hwmon number). Found the same, they go on failing (a driver answering
+ * EIO) and are looked for only every few minutes. systeminformation, which starts processes
+ * each time, is no longer asked once it has answered nothing a few times running. Every
+ * LOOK_AGAIN_EVERY readings (5 minutes at 5 s, while the reading is subscribed), the sensors are
+ * looked for again if none was found (a driver loaded after elecdex started) or they failed, and
+ * systeminformation, if given up on, is asked once more.
  */
 export class CpuTemperatureReader {
   static readonly GIVE_UP_AFTER = 3
@@ -187,6 +217,7 @@ export class CpuTemperatureReader {
   readonly #root: string
   readonly #systemInformation: () => Promise<{ main: unknown; max: unknown }>
   #sensors: Sensor[] | null = null
+  #lookFor: LookFor = 'no'
   #emptyAnswers = 0
   #readings = 0
 
@@ -204,16 +235,27 @@ export class CpuTemperatureReader {
   async read(): Promise<CpuTemperature> {
     this.#readings += 1
     const lookAgain = this.#readings % CpuTemperatureReader.LOOK_AGAIN_EVERY === 0
-    if (lookAgain && this.#sensors?.length === 0) this.#sensors = null
     if (this.#fs !== null) {
-      this.#sensors ??= await findSensors(this.#fs, this.#root)
-      if (this.#sensors.length > 0) {
+      const sensors = await this.#sensorsNow(this.#fs, lookAgain)
+      if (sensors.length > 0) {
         // Read here: systeminformation, if asked again later, starts with a clean count.
         this.#emptyAnswers = 0
-        return this.#readSensors(this.#fs, this.#sensors)
+        return this.#readSensors(this.#fs, sensors)
       }
     }
     return this.#askSystemInformation(lookAgain)
+  }
+
+  /** The sensors, looked for first when none were yet, or when it is time to look again. */
+  async #sensorsNow(fs: HwmonFs, lookAgain: boolean): Promise<Sensor[]> {
+    const due = this.#lookFor === 'next' || (this.#lookFor === 'later' && lookAgain)
+    if (this.#sensors !== null && !due) return this.#sensors
+    const found = await findSensors(fs, this.#root)
+    // The same sensors that failed would fail again: look every few minutes, not every reading.
+    const same = this.#sensors !== null && sameInputs(found, this.#sensors)
+    this.#lookFor = found.length === 0 || same ? 'later' : 'no'
+    this.#sensors = found
+    return found
   }
 
   async #readSensors(fs: HwmonFs, sensors: readonly Sensor[]): Promise<CpuTemperature> {
@@ -221,8 +263,10 @@ export class CpuTemperatureReader {
       const value = numberIn(text)
       return value === null ? null : value / 1000
     })
-    // Nothing readable: the chips may have gone (a driver reloaded), so look again next time.
-    if (values.every((v) => v === null)) this.#sensors = null
+    // Nothing readable: the chips may have gone (a driver reloaded), so look again next time,
+    // unless they were looked for since they failed and found the same.
+    if (values.some((v) => v !== null)) this.#lookFor = 'no'
+    else if (this.#lookFor === 'no') this.#lookFor = 'next'
     const chips = new Map<number, HwmonChip>()
     sensors.forEach((sensor, i) => {
       const chip = chips.get(sensor.chip) ?? { name: sensor.name, temps: [] }

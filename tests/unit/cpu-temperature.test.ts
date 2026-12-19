@@ -28,6 +28,11 @@ function sysfs(given: Record<string, string | null>) {
       read.push(file)
       return files[file] ?? null
     },
+    // A link is given as a file whose content is where it points.
+    async readlink(file) {
+      read.push(file)
+      return files[file] ?? null
+    },
   }
   return { fs, files, read }
 }
@@ -285,6 +290,45 @@ describe('CpuTemperatureReader on Linux', () => {
     const every = CpuTemperatureReader.LOOK_AGAIN_EVERY
     for (let i = 1; i <= 2 * every - 1; i += 1) await reader.read()
     expect(asked.count).toBe(CpuTemperatureReader.GIVE_UP_AFTER + 1)
+  })
+
+  it('takes socket 0 as the CPU by its PCI address, whatever hwmon number it was given', async () => {
+    // Found in review: hwmon numbers follow the order the drivers bound, not the sockets.
+    const { fs } = sysfs({
+      [`${h}/hwmon2/name`]: 'k10temp\n',
+      [`${h}/hwmon2/device`]: '../../../0000:00:19.3',
+      [`${h}/hwmon2/temp1_label`]: 'Tdie\n',
+      [`${h}/hwmon2/temp1_input`]: '70000\n',
+      [`${h}/hwmon3/name`]: 'k10temp\n',
+      [`${h}/hwmon3/device`]: '../../../0000:00:18.3',
+      [`${h}/hwmon3/temp1_label`]: 'Tdie\n',
+      [`${h}/hwmon3/temp1_input`]: '50000\n',
+    })
+    expect(await readerOf(fs).reader.read()).toEqual({ main: 50, max: 70 })
+  })
+
+  it('looks again only once for sensors that go on failing, then every few minutes', async () => {
+    // Found in review: a driver answering EIO had every chip's name read every 5 seconds.
+    const machine = sysfs(RYZEN_2700X)
+    const { reader, asked } = readerOf(machine.fs)
+    await reader.read()
+    machine.files[`${h}/hwmon2/temp2_input`] = null
+    const looks = () => machine.read.filter((f) => f === `${h}/hwmon0/name`).length
+    const every = CpuTemperatureReader.LOOK_AGAIN_EVERY
+    for (let i = 2; i < every; i += 1) {
+      expect(await reader.read()).toEqual({ main: null, max: null })
+    }
+    expect(looks()).toBe(2)
+    await reader.read()
+    expect(looks()).toBe(3)
+    machine.files[`${h}/hwmon2/temp2_input`] = '59000\n'
+    expect(await reader.read()).toEqual({ main: 59, max: 59 })
+    // Read again: a failure later is looked into at once, as the first one was.
+    machine.files[`${h}/hwmon2/temp2_input`] = null
+    await reader.read()
+    await reader.read()
+    expect(looks()).toBe(4)
+    expect(asked.count).toBe(0)
   })
 
   it('takes the lower hwmon number as the CPU, hwmon9 before hwmon10', async () => {
