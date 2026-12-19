@@ -49,7 +49,7 @@ export interface SteamBoard {
   games: SteamGame[]
   /** Libraries found (the footer's count). */
   libraries: number
-  /** Manifests left out: tools, unfinished installs, broken, too big, duplicates. */
+  /** Manifests left out: tools, soundtracks, unfinished installs, broken, too big, duplicates. */
   hidden: number
 }
 
@@ -64,6 +64,8 @@ export type SteamRootProblem = 'no Steam library here' | 'cannot save it'
 /** Why manifests were left out, counted for the diagnostics. */
 export interface SteamHidden {
   tools: number
+  /** Soundtracks, which Steam installs under steamapps/music/ and lists as apps. */
+  soundtracks: number
   installing: number
   broken: number
   tooBig: number

@@ -50,7 +50,7 @@ export function diagnosticsText(d: SteamDiagnostics): string {
     ...libraryLines(d),
     `watching  ${d.watching.length === 0 ? '(nothing)' : d.watching.join(' · ')}`,
     `vdf    libraryfolders: ${d.vdf.format === 'none' ? 'none read' : `${d.vdf.format} format`}${d.vdf.skipped.length === 0 ? '' : ` (not read: ${d.vdf.skipped.join(', ')})`} · manifests: ${d.vdf.manifests} read, ${d.vdf.withLastPlayed} with LastPlayed`,
-    `games  ${d.shown} shown · hidden: ${h.tools} tools, ${h.installing} not fully installed, ${h.broken} broken, ${h.tooBig} too big, ${h.duplicate} duplicate`,
+    `games  ${d.shown} shown · hidden: ${h.tools} tools, ${h.soundtracks} soundtracks, ${h.installing} not fully installed, ${h.broken} broken, ${h.tooBig} too big, ${h.duplicate} duplicate`,
     `art    layout: ${d.art.flat} flat, ${d.art.folders} per-appid folders (${d.art.hashFolders} in hash subfolders) · ${d.art.found} icons · ${d.art.none} none`,
   ]
   if (d.registry !== null) lines.push(`registry: ${d.registry}`)

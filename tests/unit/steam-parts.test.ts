@@ -196,7 +196,7 @@ describe('the diagnostics as text', () => {
     watching: ['~/.local/share/Steam/steamapps'],
     vdf: { format: 'new', skipped: [], manifests: 3, withLastPlayed: 2 },
     shown: 2,
-    hidden: { tools: 1, installing: 0, broken: 0, tooBig: 0, duplicate: 0 },
+    hidden: { tools: 1, soundtracks: 2, installing: 0, broken: 0, tooBig: 0, duplicate: 0 },
     art: { flat: 0, folders: 2, hashFolders: 1, found: 2, none: 0 },
     registry: null,
   }
@@ -208,7 +208,7 @@ describe('the diagnostics as text', () => {
     expect(text).toContain('~/.steam/steam → ~/.local/share/Steam')
     expect(text).toContain('/mnt/games/SteamLibrary')
     expect(text).toContain('2 games')
-    expect(text).toContain('hidden: 1 tools')
+    expect(text).toContain('hidden: 1 tools, 2 soundtracks,')
     expect(text).not.toContain('steam not found')
   })
   it('says what to do when no Steam was found', () => {

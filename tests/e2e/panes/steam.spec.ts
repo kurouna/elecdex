@@ -354,6 +354,40 @@ test('the logo look draws a logo kept by language, with no name under it, and th
   }
 })
 
+test('the UPDATE badge is drawn over the icon, whole, on a tile whose name takes two lines', async () => {
+  // Found on a real Steam in a narrow pane: the icon was drawn over the badge, leaving "DATE".
+  const steam = fakeSteam([{ appid: 10, name: 'Little Lantern, Big Harbor Deluxe', flags: 6 }])
+  addIcon(steam.root, 10)
+  const { page, close } = await launch(undefined, {
+    layout: single('steam', { id: 's' }),
+    settings: { steam: { root: steam.root, look: 'icon' } },
+  })
+  try {
+    const tile = page.locator('[data-testid=steam-game][data-id="10"]')
+    await expect(tile.locator('img')).toHaveAttribute('src', /^data:image/)
+    const badge = tile.locator('.badge')
+    await expect(badge).toHaveText(/update/i)
+    const [box, icon] = await Promise.all([
+      badge.evaluate((e) => e.getBoundingClientRect().toJSON()),
+      tile.locator('.icon').evaluate((e) => e.getBoundingClientRect().toJSON()),
+    ])
+    // The case found: the badge and the icon overlap.
+    expect(box.left).toBeLessThan(icon.right)
+    expect(box.bottom).toBeGreaterThan(icon.top)
+    const topmost = await page.evaluate(
+      ({ b }) =>
+        [b.left + 2, (b.left + b.right) / 2, b.right - 2].map((x) => {
+          const hit = document.elementFromPoint(x, (b.top + b.bottom) / 2)
+          return hit?.closest('.badge') !== null
+        }),
+      { b: box },
+    )
+    expect(topmost).toEqual([true, true, true])
+  } finally {
+    await close()
+  }
+})
+
 test('a logo that is not wide stays inside its tile, taking the room the name would have', async () => {
   const steam = fakeSteam([{ appid: 10, name: 'Hollow Lantern' }])
   // Nearly square, as many logos are (found by hand: one spilled out of its tile's frame).

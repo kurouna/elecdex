@@ -352,6 +352,7 @@ Windows はまれで、診断が重複を示す）。
 |---|---|
 | 初回のインストールが終わっていない: `StateFlags` に 4（完全にインストール済み）のビットが無く、**かつ** `InstalledDepots` が無いか空 | 初回のダウンロード中。起動できない。インストール済みのゲームは更新中に 4 のビットが消えることがある（たとえば 1026 = 更新が要る + 更新を開始。未確認）ので、ビットだけでは決めない。一度でもインストールが終わったゲームは `InstalledDepots` を持つはず（未確認）。「`common/<installdir>` が無い」は使わない: Steam はダウンロードの初めにそのフォルダーを作って容量を取るはずで（未確認）、初回のダウンロード中でもほとんど成り立たない。§12 の 7 で、ダウンロード中の acf を 1 つ取っておいてもらい確かめる（`BytesDownloaded` < `BytesToDownload` も見比べる） |
 | ゲームでない道具: `common/<installdir>/toolmanifest.vdf` があるもの（Proton・Steam Linux Runtime などの互換ツールが持つはず。未確認）、appid の表（Steamworks Common Redistributables の 228980 など、`toolmanifest.vdf` を持たないもの）、名前の型（`^Proton( |$)`、`^Steam Linux Runtime`、`^Steamworks Common Redistributables$`） | Linux では Proton が何本も入る。`toolmanifest.vdf` で分かれば、新しい版が出るたびに表を直さなくて済む。表は実装時に公開情報で確かめ、`library.ts` の 1 か所に置く。`stat` が 1 ゲームに 1 回増えるので、acf の mtime が変わったときだけ見る |
+| サウンドトラック: `music/<installdir>` がフォルダーであるもの（Steam はサウンドトラックを `common/` でなく `music/` に入れ、アプリとして acf を書く。依頼者の実機で 2 本がタイルになっていた、2026-12-19） | 起動するものが無い。SteamVR のように道具の扱いだが `toolmanifest.vdf` を持たないものは出す（利用者の決定 2026-12-19: 出しておくと便利なため仕様とする） |
 | 名前の無いもの、appid が数でないもの | 壊れたファイル |
 
 除外した件数は理由ごとに数えて診断に出す。インストール済みで更新待ち・更新中・一時停止のビット（2、4 の欠け
@@ -673,7 +674,7 @@ libraries
   /mnt/games/SteamLibrary   native   missing (listed in libraryfolders.vdf)
 watching  ~/.local/share/Steam/steamapps
 vdf   libraryfolders: new format · manifests: 43 read, 38 with LastPlayed
-games 38 shown · hidden: 4 tools, 1 not fully installed, 0 broken, 0 too big, 0 duplicate
+games 38 shown · hidden: 4 tools, 0 soundtracks, 1 not fully installed, 0 broken, 0 too big, 0 duplicate
 art   layout: per-appid folders (2 in hash subfolders) · 32 icons · 6 none
 ```
 

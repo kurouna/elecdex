@@ -93,12 +93,14 @@ function stillInstalling(state: VdfObject, flags: number): boolean {
 
 /**
  * An acf's text read into a game or a reason to leave it out. `isTool` asks whether its folder
- * has a toolmanifest.vdf (asked only for a game that would be shown).
+ * has a toolmanifest.vdf, `isSoundtrack` whether it is a folder under steamapps/music (both asked
+ * only for a game that would be shown).
  */
 export async function readManifest(
   source: string,
   fileAppid: number,
   isTool: (installdir: string) => Promise<boolean>,
+  isSoundtrack: (installdir: string) => Promise<boolean> = async () => false,
 ): Promise<Manifest> {
   const state = child(parseVdf(source) ?? {}, 'AppState')
   const appid = integer(text(state, 'appid'))
@@ -118,6 +120,10 @@ export async function readManifest(
     (isFolderName(installdir) && (await isTool(installdir)))
   ) {
     return { kind: 'hidden', reason: 'tools', hasLastPlayed }
+  }
+  // A soundtrack is an app Steam installs under music/ rather than common/: nothing to start.
+  if (isFolderName(installdir) && (await isSoundtrack(installdir))) {
+    return { kind: 'hidden', reason: 'soundtracks', hasLastPlayed }
   }
   return {
     kind: 'game',
@@ -284,15 +290,19 @@ export class LibraryReader {
     const manifest =
       read === 'too big'
         ? 'too big'
-        : await readManifest(read.text, appid, async (installdir) =>
-            Boolean(
+        : await readManifest(
+            read.text,
+            appid,
+            async (installdir) =>
               (
                 await statOrNull(
                   this.#fs,
                   path.join(steamapps, 'common', installdir, 'toolmanifest.vdf'),
                 )
-              )?.isFile,
-            ),
+              )?.isFile === true,
+            async (installdir) =>
+              (await statOrNull(this.#fs, path.join(steamapps, 'music', installdir)))
+                ?.isDirectory === true,
           )
     this.#seen.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, manifest })
     return manifest
@@ -340,7 +350,7 @@ export function catalogOf(
 ): Catalog {
   const catalog: Catalog = {
     games: new Map(),
-    hidden: { tools: 0, installing: 0, broken: 0, tooBig: 0, duplicate: 0 },
+    hidden: { tools: 0, soundtracks: 0, installing: 0, broken: 0, tooBig: 0, duplicate: 0 },
     manifests: 0,
     withLastPlayed: 0,
   }

@@ -55,6 +55,7 @@ elecdex 是一款科幻风格的终端模拟器兼系统监视器，用 Electron
 | --- | --- |
 | 首次下载中的安装 | 其清单既没有“已安装”标志，也还没有任何 depot。正在更新的游戏保留，并标有 UPDATE |
 | 工具 | Proton、Steam Linux Runtime、Steamworks Common Redistributables 等 Steam 安装的工具，按 appid、名称或其文件夹中的 `toolmanifest.vdf` 识别 |
+| 原声音乐 | Steam 将原声音乐安装在 `steamapps/music/` 而不是 `common/` 下，并作为应用列出：没有可启动的内容，因此不显示。没有 `toolmanifest.vdf` 的工具 SteamVR 会显示 |
 | 损坏的清单 | 无法解析、没有名称，或其中的 appid 与文件名不符 |
 | 过大的清单 | 超过 1 MB：不读取 |
 | 重复 | 第二个 Steam 中的同一游戏 |

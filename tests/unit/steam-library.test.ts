@@ -170,11 +170,23 @@ describe('readManifest', () => {
 
   it('asks for no toolmanifest.vdf outside common/', async () => {
     const asked: string[] = []
-    await readManifest(acf(15, 'Escape', { installdir: '../../x' }), 15, async (dir) => {
+    const ask = async (dir: string) => {
       asked.push(dir)
       return false
-    })
+    }
+    await readManifest(acf(15, 'Escape', { installdir: '../../x' }), 15, ask, ask)
     expect(asked).toEqual([])
+  })
+
+  it('leaves out a soundtrack, which Steam installs under music/ rather than common/', async () => {
+    // Found on a real Steam: two soundtracks were tiles that started nothing worth starting.
+    const inMusic = async (dir: string) => dir === 'OrbitDriftSoundtrack'
+    expect(
+      await readManifest(acf(16, 'Orbit Drift Soundtrack'), 16, noTool, inMusic),
+    ).toMatchObject({ kind: 'hidden', reason: 'soundtracks' })
+    expect(await readManifest(acf(17, 'Orbit Drift'), 17, noTool, inMusic)).toMatchObject({
+      kind: 'game',
+    })
   })
 
   it('calls broken a manifest with no name, another appid inside, or that does not parse', async () => {
@@ -239,6 +251,22 @@ describe('LibraryReader', () => {
     fs.busy.clear()
     const free = await reader.read(at('r'), install)
     expect([...free.manifests.values()]).toMatchObject([{ kind: 'game', lastPlayed: 5 }])
+  })
+
+  it('tells a soundtrack by its folder under steamapps/music, and counts it as hidden', async () => {
+    const fs = new MemoryFs()
+    steamRoot(fs, at('r'), [acf(10, 'Glacier Line'), acf(11, 'Glacier Line Soundtrack')])
+    fs.dir(at('r', 'steamapps', 'common', 'GlacierLine'))
+    fs.dir(at('r', 'steamapps', 'music', 'GlacierLineSoundtrack'))
+    const [install] = (await locate(platformOf([at('r')]), deps, fs)).installs
+    if (!install) throw new Error('no install')
+    const library = await new LibraryReader(fs).read(at('r'), install)
+    expect(
+      [...library.manifests.values()].map((m) => (m.kind === 'game' ? m.name : m.reason)),
+    ).toEqual(['Glacier Line', 'soundtracks'])
+    const catalog = catalogOf([library], (folder) => folder)
+    expect([...catalog.games.values()].map((g) => g.name)).toEqual(['Glacier Line'])
+    expect(catalog.hidden.soundtracks).toBe(1)
   })
 
   it('says a library that is not there is missing, and a refused one unreadable', async () => {

@@ -459,7 +459,7 @@ export class SteamService {
 function emptyCatalog(): Catalog {
   return {
     games: new Map(),
-    hidden: { tools: 0, installing: 0, broken: 0, tooBig: 0, duplicate: 0 },
+    hidden: { tools: 0, soundtracks: 0, installing: 0, broken: 0, tooBig: 0, duplicate: 0 },
     manifests: 0,
     withLastPlayed: 0,
   }

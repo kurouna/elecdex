@@ -141,6 +141,9 @@ const tiled: Attachment<HTMLElement> = (element) => attach?.(element)
 
 .badge {
   position: absolute;
+  /* Over the icon: its picture (a mask, isolated) is drawn in a layer of its own after the
+     badge, and in a narrow tile, or under a name of two lines, the two meet. */
+  z-index: 1;
   top: 0.15rem;
   right: 0.2rem;
   font-family: var(--font-ui);

@@ -55,6 +55,7 @@ On this page:
 | --- | --- |
 | A first install still downloading | Its manifest has neither the *installed* flag nor any depot yet. A game being updated stays, marked UPDATE |
 | Tools | Proton, the Steam Linux Runtime, Steamworks Common Redistributables and other tools Steam installs, by their appid, their name, or a `toolmanifest.vdf` in their folder |
+| Soundtracks | Steam installs a soundtrack under `steamapps/music/` rather than `common/`, and lists it as an app: there is nothing to start. SteamVR, a tool with no `toolmanifest.vdf`, is shown |
 | Broken manifests | One that does not parse, has no name, or names another appid than its file |
 | Very large manifests | Over 1 MB: not read |
 | Duplicates | The same game in a second Steam |
