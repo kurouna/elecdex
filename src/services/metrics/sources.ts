@@ -27,7 +27,7 @@ import type {
 import { lostAfter } from '@shared/metrics'
 import si from 'systeminformation'
 import { batteryStub, readBatteryReport, stubBattery } from './battery-report/index.js'
-import { cpuTemperatureOf, fromSystemInformation, readHwmon } from './cpu-temperature.js'
+import { CpuTemperatureReader } from './cpu-temperature.js'
 import { type DiskCounters, diskIoBetween, parseDiskstats, posixVolumes } from './disks.js'
 import { readEthernet } from './ethernet/index.js'
 import { summarizeConnections } from './geoip.js'
@@ -130,16 +130,17 @@ async function cpuSpeed(): Promise<CpuSpeed> {
   return { avg: num(s.avg), min: num(s.min), max: num(s.max) }
 }
 
+// Linux: the CPU driver's own hwmon files where it is one we know (cpu-temperature.ts).
+const cpuTemperatureReader = new CpuTemperatureReader({
+  hwmon: process.platform === 'linux' ? 'node' : null,
+  systemInformation: () => si.cpuTemperature(),
+})
+
 async function cpuTemperature(): Promise<CpuTemperature> {
   // Windows does not expose it to unprivileged processes: systeminformation
   // spends ~400ms asking WMI and gets null back. Do not pay for nothing.
   if (isWindows) return { main: null, max: null }
-  // Linux: the CPU driver's own hwmon files where it is one we know (cpu-temperature.ts).
-  if (process.platform === 'linux') {
-    const own = cpuTemperatureOf(await readHwmon())
-    if (own !== null) return own
-  }
-  return fromSystemInformation(await si.cpuTemperature())
+  return cpuTemperatureReader.read()
 }
 
 async function memUsage(): Promise<MemUsage> {

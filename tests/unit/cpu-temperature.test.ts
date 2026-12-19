@@ -1,14 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CpuTemperatureReader,
   cpuTemperatureOf,
   fromSystemInformation,
   type HwmonFs,
-  readHwmon,
 } from '../../src/services/metrics/cpu-temperature.js'
 
-/** A made-up /sys/class/hwmon: file path to content; a value of null cannot be read. */
-function sysfs(files: Record<string, string | null>): HwmonFs {
-  return {
+const h = '/sys/class/hwmon'
+
+/**
+ * A made-up /sys/class/hwmon: file path to content, null for a file that cannot be read. Files
+ * may be changed between readings, and every file read is noted.
+ */
+function sysfs(given: Record<string, string | null>) {
+  const files = { ...given }
+  const read: string[] = []
+  const fs: HwmonFs = {
     async readdir(dir) {
       const prefix = `${dir}/`
       const names = Object.keys(files)
@@ -18,50 +25,84 @@ function sysfs(files: Record<string, string | null>): HwmonFs {
       return [...new Set(names)]
     },
     async readFile(file) {
-      const content = files[file]
-      if (content === undefined || content === null) throw new Error(`EIO ${file}`)
-      return content
+      read.push(file)
+      return files[file] ?? null
     },
   }
+  return { fs, files, read }
 }
 
-const h = '/sys/class/hwmon'
+/** A reader over made-up files, with a systeminformation that answers `si` and counts its calls. */
+function readerOf(
+  fs: HwmonFs | null,
+  si: { main: unknown; max: unknown } = { main: null, max: null },
+) {
+  const asked = { count: 0 }
+  const reader = new CpuTemperatureReader({
+    hwmon: fs,
+    systemInformation: async () => {
+      asked.count += 1
+      return si
+    },
+  })
+  return { reader, asked }
+}
 
-describe('readHwmon and cpuTemperatureOf', () => {
+/** The tester's machine (issue #50): a GPU and a drive first, then k10temp with Tctl before Tdie. */
+const RYZEN_2700X = {
+  [`${h}/hwmon0/name`]: 'nouveau\n',
+  [`${h}/hwmon0/temp1_input`]: '41000\n',
+  [`${h}/hwmon1/name`]: 'nvme\n',
+  [`${h}/hwmon1/temp1_label`]: 'Composite\n',
+  [`${h}/hwmon1/temp1_input`]: '38850\n',
+  [`${h}/hwmon2/name`]: 'k10temp\n',
+  [`${h}/hwmon2/temp1_label`]: 'Tctl\n',
+  [`${h}/hwmon2/temp1_input`]: '68000\n',
+  [`${h}/hwmon2/temp2_label`]: 'Tdie\n',
+  [`${h}/hwmon2/temp2_input`]: '58000\n',
+}
+
+describe('CpuTemperatureReader on Linux', () => {
   it('reads a Ryzen 7 2700X as its Tdie, not the Tctl ten degrees above it (issue #50)', async () => {
-    // The tester's machine: a GPU and a drive first, then k10temp with Tctl before Tdie.
-    const fs = sysfs({
-      [`${h}/hwmon0/name`]: 'nouveau\n',
-      [`${h}/hwmon0/temp1_input`]: '41000\n',
-      [`${h}/hwmon1/name`]: 'nvme\n',
-      [`${h}/hwmon1/temp1_label`]: 'Composite\n',
-      [`${h}/hwmon1/temp1_input`]: '38850\n',
-      [`${h}/hwmon2/name`]: 'k10temp\n',
-      [`${h}/hwmon2/temp1_label`]: 'Tctl\n',
-      [`${h}/hwmon2/temp1_input`]: '68000\n',
-      [`${h}/hwmon2/temp2_label`]: 'Tdie\n',
-      [`${h}/hwmon2/temp2_input`]: '58000\n',
-    })
-    const chips = await readHwmon(fs)
-    expect(chips.map((c) => c.name)).toEqual(['k10temp'])
-    expect(cpuTemperatureOf(chips)).toEqual({ main: 58, max: 58 })
+    const { reader, asked } = readerOf(sysfs(RYZEN_2700X).fs, { main: 0, max: 0 })
+    expect(await reader.read()).toEqual({ main: 58, max: 58 })
+    expect(asked.count).toBe(0)
   })
 
-  it('takes Tctl where there is no Tdie, and the hottest chiplet as the maximum', async () => {
-    const fs = sysfs({
-      [`${h}/hwmon3/name`]: 'k10temp\n',
-      [`${h}/hwmon3/temp1_label`]: 'Tctl\n',
-      [`${h}/hwmon3/temp1_input`]: '52125\n',
-      [`${h}/hwmon3/temp3_label`]: 'Tccd1\n',
-      [`${h}/hwmon3/temp3_input`]: '49500\n',
-      [`${h}/hwmon3/temp4_label`]: 'Tccd2\n',
-      [`${h}/hwmon3/temp4_input`]: '61250\n',
+  it('reads zenpower, whose Tdie comes first, the same way', async () => {
+    const { fs } = sysfs({
+      [`${h}/hwmon4/name`]: 'zenpower\n',
+      [`${h}/hwmon4/temp1_label`]: 'Tdie\n',
+      [`${h}/hwmon4/temp1_input`]: '55500\n',
+      [`${h}/hwmon4/temp2_label`]: 'Tctl\n',
+      [`${h}/hwmon4/temp2_input`]: '55500\n',
+      [`${h}/hwmon4/temp3_label`]: 'Tccd1\n',
+      [`${h}/hwmon4/temp3_input`]: '57250\n',
     })
-    expect(cpuTemperatureOf(await readHwmon(fs))).toEqual({ main: 52.1, max: 61.3 })
+    expect(await readerOf(fs).reader.read()).toEqual({ main: 55.5, max: 57.3 })
+  })
+
+  it('finds the sensors once, then reads only their inputs', async () => {
+    const machine = sysfs(RYZEN_2700X)
+    const { reader } = readerOf(machine.fs)
+    await reader.read()
+    machine.read.length = 0
+    machine.files[`${h}/hwmon2/temp2_input`] = '61000\n'
+    expect(await reader.read()).toEqual({ main: 61, max: 61 })
+    expect(machine.read.sort()).toEqual([`${h}/hwmon2/temp1_input`, `${h}/hwmon2/temp2_input`])
+  })
+
+  it('reads only the CPU drivers: of any other chip, its name alone', async () => {
+    const machine = sysfs(RYZEN_2700X)
+    await readerOf(machine.fs).reader.read()
+    expect(machine.read.filter((f) => !f.startsWith(`${h}/hwmon2/`))).toEqual([
+      `${h}/hwmon0/name`,
+      `${h}/hwmon1/name`,
+    ])
   })
 
   it('never takes an unreadable or empty file for 0 °C', async () => {
-    const fs = sysfs({
+    const { fs } = sysfs({
       [`${h}/hwmon0/name`]: 'k10temp\n',
       [`${h}/hwmon0/temp1_label`]: 'Tctl\n',
       [`${h}/hwmon0/temp1_input`]: '61000\n',
@@ -70,22 +111,113 @@ describe('readHwmon and cpuTemperatureOf', () => {
       [`${h}/hwmon0/temp3_label`]: 'Tccd1\n',
       [`${h}/hwmon0/temp3_input`]: '\n',
     })
-    expect(cpuTemperatureOf(await readHwmon(fs))).toEqual({ main: 61, max: 61 })
+    expect(await readerOf(fs).reader.read()).toEqual({ main: 61, max: 61 })
   })
 
-  it('reads an Intel CPU as its first package, and the hottest core as the maximum', async () => {
-    const fs = sysfs({
-      [`${h}/hwmon10/name`]: 'coretemp\n',
-      [`${h}/hwmon10/temp1_label`]: 'Package id 0\n',
-      [`${h}/hwmon10/temp1_input`]: '47000\n',
-      [`${h}/hwmon10/temp2_label`]: 'Core 0\n',
-      [`${h}/hwmon10/temp2_input`]: '45000\n',
-      [`${h}/hwmon10/temp3_label`]: 'Core 1\n',
-      [`${h}/hwmon10/temp3_input`]: '53000\n',
-      [`${h}/hwmon2/name`]: 'acpitz\n',
-      [`${h}/hwmon2/temp1_input`]: '27800\n',
+  it('looks for the sensors again once none of them can be read', async () => {
+    const machine = sysfs(RYZEN_2700X)
+    const { reader } = readerOf(machine.fs)
+    await reader.read()
+    // The driver reloaded under another hwmon number.
+    for (const file of Object.keys(machine.files)) {
+      if (file.startsWith(`${h}/hwmon2/`)) {
+        machine.files[file.replace('hwmon2', 'hwmon7')] = machine.files[file] ?? null
+        delete machine.files[file]
+      }
+    }
+    expect(await reader.read()).toEqual({ main: null, max: null })
+    expect(await reader.read()).toEqual({ main: 58, max: 58 })
+  })
+
+  it('asks systeminformation where no CPU driver known here is found, a 0 taken as none', async () => {
+    const { fs } = sysfs({
+      [`${h}/hwmon0/name`]: 'cpu_thermal\n',
+      [`${h}/hwmon0/temp1_input`]: '44000\n',
     })
-    expect(cpuTemperatureOf(await readHwmon(fs))).toEqual({ main: 47, max: 53 })
+    expect(await readerOf(fs, { main: 44, max: 44 }).reader.read()).toEqual({ main: 44, max: 44 })
+    expect(await readerOf(fs, { main: 0, max: 0 }).reader.read()).toEqual({
+      main: null,
+      max: null,
+    })
+    expect(await readerOf(sysfs({}).fs, { main: 51, max: 0 }).reader.read()).toEqual({
+      main: 51,
+      max: 51,
+    })
+  })
+
+  it('stops asking systeminformation, which starts processes, after it answered nothing a few times', async () => {
+    const { reader, asked } = readerOf(sysfs({}).fs, { main: null, max: null })
+    for (let i = 0; i < CpuTemperatureReader.GIVE_UP_AFTER + 3; i += 1) {
+      expect(await reader.read()).toEqual({ main: null, max: null })
+    }
+    expect(asked.count).toBe(CpuTemperatureReader.GIVE_UP_AFTER)
+  })
+
+  it('keeps asking systeminformation while it answers', async () => {
+    const { reader, asked } = readerOf(sysfs({}).fs, { main: 47, max: 50 })
+    for (let i = 0; i < CpuTemperatureReader.GIVE_UP_AFTER + 3; i += 1) await reader.read()
+    expect(asked.count).toBe(CpuTemperatureReader.GIVE_UP_AFTER + 3)
+  })
+})
+
+describe('CpuTemperatureReader off Linux', () => {
+  it('asks systeminformation alone (macOS), a 0 taken as none', async () => {
+    const { reader, asked } = readerOf(null, { main: 0, max: 0 })
+    expect(await reader.read()).toEqual({ main: null, max: null })
+    expect(asked.count).toBe(1)
+    expect(await readerOf(null, { main: 49.5, max: 0 }).reader.read()).toEqual({
+      main: 49.5,
+      max: 49.5,
+    })
+  })
+})
+
+describe('cpuTemperatureOf', () => {
+  it('takes Tctl where there is no Tdie, and the hottest chiplet as the maximum', () => {
+    expect(
+      cpuTemperatureOf([
+        {
+          name: 'k10temp',
+          temps: [
+            { label: 'Tctl', celsius: 52.125 },
+            { label: 'Tccd1', celsius: 49.5 },
+            { label: 'Tccd2', celsius: 61.25 },
+          ],
+        },
+      ]),
+    ).toEqual({ main: 52.1, max: 61.3 })
+  })
+
+  it('takes the first die or socket as the CPU and the hottest of them as the maximum', () => {
+    expect(
+      cpuTemperatureOf([
+        { name: 'k10temp', temps: [{ label: 'Tdie', celsius: 50 }] },
+        { name: 'k10temp', temps: [{ label: 'Tdie', celsius: 66 }] },
+      ]),
+    ).toEqual({ main: 50, max: 66 })
+  })
+
+  it('reads an Intel CPU as package 0, whatever hwmon it has, and the hottest core as the maximum', () => {
+    expect(
+      cpuTemperatureOf([
+        {
+          name: 'coretemp',
+          temps: [
+            { label: 'Package id 1', celsius: 60 },
+            { label: 'Core 0', celsius: 58 },
+          ],
+        },
+        {
+          name: 'coretemp',
+          temps: [
+            { label: 'Package id 0', celsius: 47 },
+            { label: 'Core 0', celsius: 45 },
+            { label: 'Core 1', celsius: 53 },
+          ],
+        },
+        { name: 'acpitz', temps: [{ label: 'temp1', celsius: 27.8 }] },
+      ]),
+    ).toEqual({ main: 47, max: 60 })
   })
 
   it('takes the cores mean where coretemp gives no package', () => {
@@ -102,31 +234,12 @@ describe('readHwmon and cpuTemperatureOf', () => {
     ).toEqual({ main: 42.5, max: 45 })
   })
 
-  it('answers null for a machine with no CPU driver known here, or no hwmon at all', async () => {
-    const fs = sysfs({
-      [`${h}/hwmon0/name`]: 'cpu_thermal\n',
-      [`${h}/hwmon0/temp1_input`]: '44000\n',
-    })
-    expect(cpuTemperatureOf(await readHwmon(fs))).toBeNull()
-    expect(await readHwmon(sysfs({}))).toEqual([])
+  it('answers null for no CPU driver known here, or one with no label it reads', () => {
+    expect(cpuTemperatureOf([{ name: 'cpu_thermal', temps: [] }])).toBeNull()
     expect(cpuTemperatureOf([{ name: 'k10temp', temps: [] }])).toBeNull()
-  })
-
-  it('reads only the CPU drivers, never another chip temperature files', async () => {
-    const read: string[] = []
-    const base = sysfs({
-      [`${h}/hwmon0/name`]: 'nvme\n',
-      [`${h}/hwmon0/temp1_label`]: 'Composite\n',
-      [`${h}/hwmon0/temp1_input`]: '38850\n',
-    })
-    await readHwmon({
-      readdir: base.readdir,
-      readFile: (file) => {
-        read.push(file)
-        return base.readFile(file)
-      },
-    })
-    expect(read).toEqual([`${h}/hwmon0/name`])
+    expect(
+      cpuTemperatureOf([{ name: 'coretemp', temps: [{ label: 'x', celsius: 40 }] }]),
+    ).toBeNull()
   })
 })
 

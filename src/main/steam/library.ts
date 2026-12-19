@@ -92,7 +92,6 @@ function stillInstalling(state: VdfObject, flags: number): boolean {
 }
 
 /**
-/**
  * What an app's install folder says about it, asked only for an app that would be shown, with a
  * plain folder name.
  */

@@ -354,7 +354,7 @@ test('the logo look draws a logo kept by language, with no name under it, and th
   }
 })
 
-test('the UPDATE badge is drawn over the icon, whole, on a tile whose name takes two lines', async () => {
+test('the UPDATE badge is drawn over the icon where they meet, on a tile whose name takes two lines', async () => {
   // Found on a real Steam in a narrow pane: the icon was drawn over the badge, leaving "DATE".
   const steam = fakeSteam([{ appid: 10, name: 'Little Lantern, Big Harbor Deluxe', flags: 6 }])
   addIcon(steam.root, 10)
@@ -387,6 +387,13 @@ test('the UPDATE badge is drawn over the icon, whole, on a tile whose name takes
       return badge.contains(first) ? 'badge' : 'icon'
     })
     expect(order).toBe('badge')
+    // The case found: a name of two lines pushes the icon up under the badge.
+    const lines = await tile.locator('.name').evaluate((name) => {
+      const range = document.createRange()
+      range.selectNodeContents(name)
+      return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size
+    })
+    expect(lines).toBe(2)
   } finally {
     await close()
   }

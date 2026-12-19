@@ -1,5 +1,6 @@
-import { readdir, readFile } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import type { GpuInfo, GpuUsage } from '@shared/metrics'
+import { numberIn, readSysfs as read } from '../sysfs.js'
 import { NO_GPU, vendorName } from './common.js'
 
 /**
@@ -21,22 +22,6 @@ export interface SysfsGpu {
   vramTotal: number | null
   gttUsed: number | null
   gttTotal: number | null
-}
-
-const numberIn = (text: string | null): number | null => {
-  // An empty file is no reading: Number('') is 0.
-  const trimmed = text?.trim() ?? ''
-  if (trimmed === '') return null
-  const value = Number(trimmed)
-  return Number.isFinite(value) ? value : null
-}
-
-async function read(path: string): Promise<string | null> {
-  try {
-    return await readFile(path, 'utf8')
-  } catch {
-    return null
-  }
 }
 
 /** The cards (card0, card1 - not their connectors, card0-DP-1) whose driver reports a load. */
