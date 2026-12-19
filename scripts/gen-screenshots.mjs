@@ -18,7 +18,7 @@
  * Shots for posting (`social-elec-sitting`, `social-elec-approved`, `social-ethernet-popup`,
  * `social-paper-cockpit`, `social-paper-earth`, `social-black-translate`, `social-aws-forward`,
  * `social-github-forward`, `social-markets-forward` and `social-black-battery`, the last four each with an `-alone`,
- * and `social-light-steam`) are taken only when named,
+ * and `social-light-steam` with an `-alone`) are taken only when named,
  * as PNG into release/social, which is not committed: the ELEC system pane alone,
  * so nothing of the machine is in them.
  */
@@ -1842,7 +1842,25 @@ if (only.includes('social-light-steam')) {
     layout: { ...standard, root: addSteam(standard.root) },
     settings: { steam: { root: shotSteam() } },
     social: true,
-    extra: offCards,
+    // `-alone` is the pane's own box at 2x, for a phone: the page drawn at twice its size, as a
+    // high-density screen would, so the tiles are legible and wrap into rows. Set after the
+    // whole-window shot is planned, and only for this crop.
+    extra: async (page) => {
+      await offCards(page)
+      const pane = page.locator('[data-testid=pane][data-widget=steam]').first()
+      await pane.locator('[data-testid=steam-game] img').first().waitFor()
+      await page.evaluate(() => {
+        document.documentElement.style.zoom = '2'
+      })
+      await page.waitForTimeout(1500)
+      await page.mouse.move(W / 2, 5)
+      mkdirSync(SOCIAL, { recursive: true })
+      await pane.screenshot({ path: path.join(SOCIAL, 'social-light-steam-alone.png') })
+      await page.evaluate(() => {
+        document.documentElement.style.zoom = ''
+      })
+      await page.waitForTimeout(1500)
+    },
   })
 }
 console.log(`wrote ${OUT}`)
