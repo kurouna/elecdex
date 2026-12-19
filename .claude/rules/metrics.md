@@ -30,8 +30,7 @@ paths:
 # The metrics collector: sockets, the GPU, the CPU temperature
 
 The connections pane's socket table, the GPU reading (architecture.md §5.22) and the CPU
-temperature, all read in the
-collector (src/services/metrics) without a process per reading.
+temperature, all read in the collector (src/services/metrics) without a process per reading.
 The always-loaded rules in [CLAUDE.md](../../CLAUDE.md) apply as well; this file loads when one of
 the files above is read or edited.
 
