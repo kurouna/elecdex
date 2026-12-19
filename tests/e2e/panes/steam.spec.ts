@@ -10,6 +10,7 @@ import {
   fakeSteam,
   launches,
   listings,
+  pngOf,
   steamStub,
 } from '../support/steam.js'
 import { beside, launch, pickerAnswers, quietFor, single, tabbed, watching } from '../support.js'
@@ -348,6 +349,32 @@ test('the logo look draws a logo kept by language, with no name under it, and th
     await expect(hollow).toHaveAccessibleName('Hollow Lantern')
     await expect(orbit.locator('img')).toHaveAttribute('src', /^data:image/)
     await expect(orbit.locator('.name')).toHaveText('Orbit Drift')
+  } finally {
+    await close()
+  }
+})
+
+test('a logo that is not wide stays inside its tile, taking the room the name would have', async () => {
+  const steam = fakeSteam([{ appid: 10, name: 'Hollow Lantern' }])
+  // Nearly square, as many logos are (found by hand: one spilled out of its tile's frame).
+  addLogo(steam.root, 10, undefined, pngOf(400, 360))
+  const { page, close } = await launch(undefined, {
+    layout: single('steam', { id: 's' }),
+    settings: { steam: { root: steam.root, look: 'logo' } },
+  })
+  try {
+    const tile = page.locator('[data-testid=steam-game][data-id="10"]')
+    await expect(tile.locator('img')).toHaveAttribute('src', /^data:image\/png/)
+    const [frame, picture] = await Promise.all([
+      tile.evaluate((e) => e.getBoundingClientRect().toJSON()),
+      tile.locator('img').evaluate((e) => e.getBoundingClientRect().toJSON()),
+    ])
+    expect(picture.top).toBeGreaterThanOrEqual(frame.top)
+    expect(picture.bottom).toBeLessThanOrEqual(frame.bottom)
+    expect(picture.left).toBeGreaterThanOrEqual(frame.left)
+    expect(picture.right).toBeLessThanOrEqual(frame.right)
+    // With no name under it, the logo has more than the name's line of height.
+    expect(picture.height).toBeGreaterThan(frame.height * 0.6)
   } finally {
     await close()
   }

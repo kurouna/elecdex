@@ -17,7 +17,8 @@
  *
  * Shots for posting (`social-elec-sitting`, `social-elec-approved`, `social-ethernet-popup`,
  * `social-paper-cockpit`, `social-paper-earth`, `social-black-translate`, `social-aws-forward`,
- * `social-github-forward`, `social-markets-forward` and `social-black-battery`, the last four each with an `-alone`) are taken only when named,
+ * `social-github-forward`, `social-markets-forward` and `social-black-battery`, the last four each with an `-alone`,
+ * and `social-light-steam`) are taken only when named,
  * as PNG into release/social, which is not committed: the ELEC system pane alone,
  * so nothing of the machine is in them.
  */
@@ -1824,6 +1825,24 @@ if (only.includes('social-black-translate')) {
         .click({ clickCount: 3, position: { x: 40, y: 14 } })
       await page.waitForTimeout(800)
     },
+  })
+}
+// For posting: the STEAM pane as a tab of the standard layout's shells, brought forward, on the
+// made-up Steam of the pane's own shot, in Business Light. Only when named.
+if (only.includes('social-light-steam')) {
+  const steam = { kind: 'pane', id: 'social-steam', widget: 'steam' }
+  const standard = preset('standard')
+  const addSteam = (node) => {
+    if (node.kind === 'split') return { ...node, children: node.children.map(addSteam) }
+    if (node.kind === 'tabs' && node.children.some((c) => c.widget === 'terminal'))
+      return { ...node, children: [...node.children, steam], activeIndex: node.children.length }
+    return node
+  }
+  await shoot('business-light', 'social-light-steam', {
+    layout: { ...standard, root: addSteam(standard.root) },
+    settings: { steam: { root: shotSteam() } },
+    social: true,
+    extra: offCards,
   })
 }
 console.log(`wrote ${OUT}`)

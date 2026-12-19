@@ -60,6 +60,7 @@ const tiled: Attachment<HTMLElement> = (element) => attach?.(element)
   aria-label={nameShown ? undefined : name}
   class:first
   class:blinking
+  class:nameless={!nameShown}
   data-app-tile
   data-aspect={aspect}
   data-pinned={pinned ? '' : undefined}
@@ -114,6 +115,9 @@ const tiled: Attachment<HTMLElement> = (element) => attach?.(element)
 
 .icon {
   display: grid;
+  /* One cell the box's own size: an auto row would grow to the picture's height, and a picture
+     not of the box's shape (a logo nearly square in a wide box) spilled out of the tile. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   width: 2rem;
   height: 2rem;
@@ -128,6 +132,11 @@ const tiled: Attachment<HTMLElement> = (element) => attach?.(element)
 .tile[data-aspect="wide"] .icon {
   width: 4.4rem;
   height: 2rem;
+}
+
+/* A logo with no name under it (it is the title) takes the name's room too. */
+.tile.nameless[data-aspect="wide"] .icon {
+  height: 3.6rem;
 }
 
 .badge {
