@@ -54,5 +54,5 @@ the files above is read or edited.
   never by hwmon number. Sensors are found once, looked for again at the next reading when none
   can be read, and only every 60th reading when found the same. Any other machine asks
   systeminformation, 0 as none, given up after three empty answers and asked again every 60th
-  reading. Held by tests/unit/cpu-temperature.test.ts. Numbered sysfs entries (hwmon, card) sort
-  by their number, never as text.
+  reading. Held by tests/unit/cpu-temperature.test.ts. Numbered sysfs entries (hwmon, temp
+  labels, card) sort by their number, never as text.

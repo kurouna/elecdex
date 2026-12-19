@@ -351,6 +351,20 @@ describe('CpuTemperatureReader on Linux', () => {
     expect(await readerOf(fs).reader.read()).toEqual({ main: 46.1, max: 46.1 })
   })
 
+  it('keeps a chip’s sensors in their numbers’ order, temp2 before temp10', async () => {
+    const files: Record<string, string> = { [`${h}/hwmon0/name`]: 'coretemp\n' }
+    for (const n of [10, 2, 11, 3]) {
+      files[`${h}/hwmon0/temp${n}_label`] = `Core ${n - 2}\n`
+      files[`${h}/hwmon0/temp${n}_input`] = `${40 + n}000\n`
+    }
+    const machine = sysfs(files)
+    const { reader } = readerOf(machine.fs)
+    await reader.read()
+    machine.read.length = 0
+    await reader.read()
+    expect(machine.read).toEqual([2, 3, 10, 11].map((n) => `${h}/hwmon0/temp${n}_input`))
+  })
+
   it('finds coretemp packages and cores by their labels', async () => {
     const { fs } = sysfs({
       [`${h}/hwmon0/name`]: 'acpitz\n',

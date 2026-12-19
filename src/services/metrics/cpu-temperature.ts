@@ -134,6 +134,9 @@ const isUsed = (name: string, label: string) =>
     ? [TDIE, TCTL, TCCD].some((p) => p.test(label))
     : [PACKAGE, CORE].some((p) => p.test(label))
 
+/** Numbered sysfs entries (hwmon2, temp10_label) in their numbers' order, never as text. */
+const byNumber = (a: string, b: string) => Number(a.match(/\d+/)?.[0]) - Number(b.match(/\d+/)?.[0])
+
 /**
  * The CPU chips' sensors, found by reading every chip's `name` and only a CPU driver's labels,
  * keeping the labels used. Labels and drivers stay put while the system runs, so this is done
@@ -141,9 +144,7 @@ const isUsed = (name: string, label: string) =>
  */
 async function findSensors(fs: HwmonFs, root: string): Promise<Sensor[]> {
   const entries = await fs.readdir(root).catch(() => [] as string[])
-  const hwmons = entries
-    .filter((e) => /^hwmon\d+$/.test(e))
-    .sort((a, b) => Number(a.slice(5)) - Number(b.slice(5)))
+  const hwmons = entries.filter((e) => /^hwmon\d+$/.test(e)).sort(byNumber)
   const chips: { device: string | null; sensors: Sensor[] }[] = []
   for (const [chip, hwmon] of hwmons.entries()) {
     const dir = path.posix.join(root, hwmon)
@@ -173,7 +174,7 @@ function bySocket(a: { device: string | null }, b: { device: string | null }): n
 
 async function chipSensors(fs: HwmonFs, dir: string, chip: number, name: string) {
   const files = await fs.readdir(dir).catch(() => [] as string[])
-  const labels = files.filter((f) => /^temp\d+_label$/.test(f)).sort()
+  const labels = files.filter((f) => /^temp\d+_label$/.test(f)).sort(byNumber)
   const own: Sensor[] = []
   for (const file of labels) {
     const label = (await fs.readFile(path.posix.join(dir, file)))?.trim() ?? ''
