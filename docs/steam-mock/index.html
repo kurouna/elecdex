@@ -91,7 +91,7 @@ button { font: inherit; color: inherit; }
 .tile:hover, .tile:focus-visible, .tile.first { border-color: var(--panel-border); background: var(--accent-faint); outline: none; }
 .tile.blinking { animation: tile-blink 100ms linear infinite; }
 @keyframes tile-blink { 50% { background: var(--accent); color: var(--text-inverse); } }
-.badge { position: absolute; top: 0.15rem; right: 0.2rem; font-size: var(--step--2); letter-spacing: var(--tracking-wide); color: var(--warn); }
+.badge { position: absolute; z-index: 1; top: 0.15rem; right: 0.2rem; font-size: var(--step--2); letter-spacing: var(--tracking-wide); color: var(--warn); }
 
 .icon { display: grid; place-items: center; width: 2rem; height: 2rem; }
 .look-cover .icon { width: 4.8rem; height: 7.2rem; }

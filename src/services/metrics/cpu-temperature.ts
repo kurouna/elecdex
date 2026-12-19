@@ -113,10 +113,15 @@ async function findSensors(fs: HwmonFs, root: string): Promise<Sensor[]> {
     const name = (await fs.readFile(path.posix.join(dir, 'name')))?.trim() ?? ''
     if (!isCpuDriver(name)) continue
     const files = await fs.readdir(dir).catch(() => [] as string[])
-    for (const file of files.filter((f) => /^temp\d+_label$/.test(f)).sort()) {
+    const labels = files.filter((f) => /^temp\d+_label$/.test(f)).sort()
+    for (const file of labels) {
       const label = (await fs.readFile(path.posix.join(dir, file)))?.trim() ?? ''
       const input = path.posix.join(dir, file.replace(/_label$/, '_input'))
       if (label !== '') sensors.push({ chip, name, label, input })
+    }
+    // k10temp before Linux 5.6 labels nothing on a model with no offset: its one input is Tctl.
+    if (labels.length === 0 && AMD.has(name) && files.includes('temp1_input')) {
+      sensors.push({ chip, name, label: 'Tctl', input: path.posix.join(dir, 'temp1_input') })
     }
   }
   return sensors
@@ -125,17 +130,21 @@ async function findSensors(fs: HwmonFs, root: string): Promise<Sensor[]> {
 /**
  * The CPU temperature, read every few seconds: on Linux the CPU driver's hwmon files where it is
  * one known here, else systeminformation. The sensors are found once and found again when none
- * of them can be read; systeminformation, which starts processes each time, is no longer asked
- * once it has answered nothing a few times running.
+ * of them can be read. systeminformation, which starts processes each time, is no longer asked
+ * once it has answered nothing a few times running; every LOOK_AGAIN_EVERY readings (5 minutes
+ * at 5 s) the sensors are looked for and systeminformation asked once more, for a driver loaded
+ * after elecdex started.
  */
 export class CpuTemperatureReader {
   static readonly GIVE_UP_AFTER = 3
+  static readonly LOOK_AGAIN_EVERY = 60
 
   readonly #fs: HwmonFs | null
   readonly #root: string
   readonly #systemInformation: () => Promise<{ main: unknown; max: unknown }>
   #sensors: Sensor[] | null = null
   #emptyAnswers = 0
+  #readings = 0
 
   /** `hwmon` is null off Linux; `systemInformation` is si.cpuTemperature. */
   constructor(deps: {
@@ -149,9 +158,16 @@ export class CpuTemperatureReader {
   }
 
   async read(): Promise<CpuTemperature> {
+    this.#readings += 1
+    const lookAgain = this.#readings % CpuTemperatureReader.LOOK_AGAIN_EVERY === 0
+    if (lookAgain && this.#sensors?.length === 0) this.#sensors = null
     const own = this.#fs === null ? null : await this.#readHwmon(this.#fs)
-    if (own !== null) return own
-    if (this.#emptyAnswers >= CpuTemperatureReader.GIVE_UP_AFTER) return { main: null, max: null }
+    if (own !== null) {
+      this.#emptyAnswers = 0
+      return own
+    }
+    const givenUp = this.#emptyAnswers >= CpuTemperatureReader.GIVE_UP_AFTER
+    if (givenUp && !lookAgain) return { main: null, max: null }
     const answer = fromSystemInformation(await this.#systemInformation())
     this.#emptyAnswers = answer.main === null ? this.#emptyAnswers + 1 : 0
     return answer

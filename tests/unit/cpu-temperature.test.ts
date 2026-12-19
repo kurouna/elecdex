@@ -153,6 +153,74 @@ describe('CpuTemperatureReader on Linux', () => {
     expect(asked.count).toBe(CpuTemperatureReader.GIVE_UP_AFTER)
   })
 
+  it('looks for the sensors and asks systeminformation again every few minutes, for a driver loaded later', async () => {
+    const machine = sysfs({})
+    const { reader, asked } = readerOf(machine.fs, { main: null, max: null })
+    const every = CpuTemperatureReader.LOOK_AGAIN_EVERY
+    for (let i = 1; i < every; i += 1) await reader.read()
+    expect(asked.count).toBe(CpuTemperatureReader.GIVE_UP_AFTER)
+    // modprobe k10temp, after elecdex started.
+    Object.assign(machine.files, {
+      [`${h}/hwmon3/name`]: 'k10temp\n',
+      [`${h}/hwmon3/temp1_label`]: 'Tctl\n',
+      [`${h}/hwmon3/temp1_input`]: '49000\n',
+    })
+    expect(await reader.read()).toEqual({ main: 49, max: 49 })
+    expect(await reader.read()).toEqual({ main: 49, max: 49 })
+  })
+
+  it('counts systeminformation empty answers in a row: a reading of its own in between starts again', async () => {
+    // A k10temp whose input fails now and then (EIO): systeminformation answers nothing there.
+    const machine = sysfs({
+      [`${h}/hwmon2/name`]: 'k10temp\n',
+      [`${h}/hwmon2/temp1_label`]: 'Tctl\n',
+      [`${h}/hwmon2/temp1_input`]: null,
+    })
+    const { reader, asked } = readerOf(machine.fs, { main: 0, max: 0 })
+    await reader.read()
+    await reader.read()
+    machine.files[`${h}/hwmon2/temp1_input`] = '50000\n'
+    expect(await reader.read()).toEqual({ main: 50, max: 50 })
+    machine.files[`${h}/hwmon2/temp1_input`] = null
+    for (let i = 0; i < 5; i += 1) await reader.read()
+    expect(asked.count).toBe(2 + CpuTemperatureReader.GIVE_UP_AFTER)
+  })
+
+  it('takes the lower hwmon number as the CPU, hwmon9 before hwmon10', async () => {
+    const { fs } = sysfs({
+      [`${h}/hwmon10/name`]: 'k10temp\n',
+      [`${h}/hwmon10/temp1_label`]: 'Tdie\n',
+      [`${h}/hwmon10/temp1_input`]: '70000\n',
+      [`${h}/hwmon9/name`]: 'k10temp\n',
+      [`${h}/hwmon9/temp1_label`]: 'Tdie\n',
+      [`${h}/hwmon9/temp1_input`]: '50000\n',
+    })
+    expect(await readerOf(fs).reader.read()).toEqual({ main: 50, max: 70 })
+  })
+
+  it('reads an unlabelled k10temp (Linux before 5.6, a model with no offset) as its Tctl', async () => {
+    const { fs } = sysfs({
+      [`${h}/hwmon1/name`]: 'k10temp\n',
+      [`${h}/hwmon1/temp1_input`]: '46125\n',
+    })
+    expect(await readerOf(fs).reader.read()).toEqual({ main: 46.1, max: 46.1 })
+  })
+
+  it('finds coretemp packages and cores by their labels', async () => {
+    const { fs } = sysfs({
+      [`${h}/hwmon0/name`]: 'acpitz\n',
+      [`${h}/hwmon0/temp1_input`]: '27800\n',
+      [`${h}/hwmon5/name`]: 'coretemp\n',
+      [`${h}/hwmon5/temp1_label`]: 'Package id 0\n',
+      [`${h}/hwmon5/temp1_input`]: '47000\n',
+      [`${h}/hwmon5/temp2_label`]: 'Core 0\n',
+      [`${h}/hwmon5/temp2_input`]: '45000\n',
+      [`${h}/hwmon5/temp6_label`]: 'Core 8\n',
+      [`${h}/hwmon5/temp6_input`]: '55000\n',
+    })
+    expect(await readerOf(fs).reader.read()).toEqual({ main: 47, max: 55 })
+  })
+
   it('keeps asking systeminformation while it answers', async () => {
     const { reader, asked } = readerOf(sysfs({}).fs, { main: 47, max: 50 })
     for (let i = 0; i < CpuTemperatureReader.GIVE_UP_AFTER + 3; i += 1) await reader.read()
