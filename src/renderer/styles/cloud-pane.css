@@ -150,6 +150,17 @@
   cursor: pointer;
 }
 
+.cloudpane .chip {
+  text-transform: uppercase;
+  clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 0 100%);
+}
+
+.cloudpane .chip em {
+  font-style: normal;
+  font-family: var(--font-mono);
+  margin-left: 0.25rem;
+}
+
 .cloudpane .tool:hover,
 .cloudpane .chip:hover {
   color: var(--text);
@@ -166,17 +177,6 @@
 .cloudpane .tool:disabled {
   border-style: dashed;
   cursor: not-allowed;
-}
-
-.cloudpane .chip {
-  text-transform: uppercase;
-  clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 0 100%);
-}
-
-.cloudpane .chip em {
-  font-style: normal;
-  font-family: var(--font-mono);
-  margin-left: 0.25rem;
 }
 
 .cloudpane .notice {
@@ -586,6 +586,7 @@
   white-space: nowrap;
 }
 
+/* biome-ignore lint/style/noDescendingSpecificity: a .figure is never in the .foot, so .figure:hover > span never meets this span */
 .cloudpane .foot span {
   overflow: hidden;
   text-overflow: ellipsis;

@@ -63,7 +63,7 @@
           const settings = stream.getVideoTracks()[0].getSettings()
           ipcRenderer.send('going', { mimeType, width: settings.width, height: settings.height })
         } catch (error) {
-          ipcRenderer.send('fault', String(error && error.message ? error.message : error))
+          ipcRenderer.send('fault', String(error?.message ? error.message : error))
         }
       })
 
@@ -120,7 +120,7 @@
             frames,
           })
         } catch (error) {
-          ipcRenderer.send('fault', String(error && error.message ? error.message : error))
+          ipcRenderer.send('fault', String(error?.message ? error.message : error))
         }
       })
 

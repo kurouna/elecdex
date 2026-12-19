@@ -243,7 +243,7 @@ describe('NEW 7 D and the memory', () => {
   it('remembers what it saw, marks gone only where the list answered, and forgets the gone after 30 days', () => {
     const before = {
       ...emptyMemory(),
-      seen: { [`ebs:${R}:vol-old`]: NOW - 40 * DAY, [`ebs:us-east-1:vol-far`]: NOW - 40 * DAY },
+      seen: { [`ebs:${R}:vol-old`]: NOW - 40 * DAY, 'ebs:us-east-1:vol-far': NOW - 40 * DAY },
       gone: { [`ebs:${R}:vol-ancient`]: { at: NOW - 31 * DAY, name: 'vol-ancient' } },
     }
     const r = readings({ volumes: { [R]: [volume('vol-new', 'available')] } }, { memory: before })

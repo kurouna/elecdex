@@ -3,7 +3,7 @@ import { DEFAULT_ECHO_HOST, isEchoHost } from '@shared/echo-host'
 const isLoopback = (value: string): boolean => {
   if (value === '::1') return true
   const octets = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(value)
-  return octets !== null && octets.slice(1).every((n) => Number(n) <= 255)
+  return octets?.slice(1).every((n) => Number(n) <= 255) ?? false
 }
 
 /**

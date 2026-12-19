@@ -631,9 +631,13 @@ export const snapReadingScale = (scale: number): number =>
  * type size, the reminders' minutes). The field is then given the value back, since one fitted
  * to the value kept changes nothing that would draw it again.
  */
-export function fieldNumber(text: string, current: number, fit: (typed: number) => number): number {
+export function fieldNumber(
+  text: string,
+  current: number,
+  fitTo: (typed: number) => number,
+): number {
   const typed = text.trim() === '' ? Number.NaN : Number(text)
-  return Number.isFinite(typed) ? fit(typed) : current
+  return Number.isFinite(typed) ? fitTo(typed) : current
 }
 
 /** The scale a reading type field asks for (`fieldNumber`, snapped to the grid). */
