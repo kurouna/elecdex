@@ -102,8 +102,8 @@ describe('CpuTemperatureReader on Linux', () => {
     ])
   })
 
-  it('never takes an unreadable or empty file for 0 °C', async () => {
-    // A 0 would show: the cores' mean would halve.
+  it('never takes an unreadable or empty file for 0 °C, nor the other cores for the mean', async () => {
+    // A 0 would halve the cores' mean; the readable core alone would stand in for all.
     const { fs } = sysfs({
       [`${h}/hwmon0/name`]: 'coretemp\n',
       [`${h}/hwmon0/temp2_label`]: 'Core 0\n',
@@ -113,7 +113,7 @@ describe('CpuTemperatureReader on Linux', () => {
       [`${h}/hwmon0/temp4_label`]: 'Core 2\n',
       [`${h}/hwmon0/temp4_input`]: null,
     })
-    expect(await readerOf(fs).reader.read()).toEqual({ main: 40, max: 40 })
+    expect(await readerOf(fs).reader.read()).toEqual({ main: null, max: null })
   })
 
   it('never shows the Tctl, 10 °C high, for a Tdie that failed one reading, nor asks systeminformation', async () => {
@@ -205,7 +205,7 @@ describe('CpuTemperatureReader on Linux', () => {
     expect(asked.count).toBe(CpuTemperatureReader.GIVE_UP_AFTER)
   })
 
-  it('looks for the sensors and asks systeminformation again every few minutes, for a driver loaded later', async () => {
+  it('looks for the sensors again every few minutes, for a driver loaded later, then reads it alone', async () => {
     const machine = sysfs({})
     const { reader, asked } = readerOf(machine.fs, { main: null, max: null })
     const every = CpuTemperatureReader.LOOK_AGAIN_EVERY
@@ -219,6 +219,41 @@ describe('CpuTemperatureReader on Linux', () => {
     })
     expect(await reader.read()).toEqual({ main: 49, max: 49 })
     expect(await reader.read()).toEqual({ main: 49, max: 49 })
+    expect(asked.count).toBe(CpuTemperatureReader.GIVE_UP_AFTER)
+  })
+
+  it('asks systeminformation at once when a driver read here is gone, its count started again', async () => {
+    const machine = sysfs({})
+    const { reader, asked } = readerOf(machine.fs, { main: null, max: null })
+    const every = CpuTemperatureReader.LOOK_AGAIN_EVERY
+    for (let i = 1; i < every; i += 1) await reader.read()
+    Object.assign(machine.files, {
+      [`${h}/hwmon3/name`]: 'k10temp\n',
+      [`${h}/hwmon3/temp1_label`]: 'Tctl\n',
+      [`${h}/hwmon3/temp1_input`]: '49000\n',
+    })
+    await reader.read()
+    expect(asked.count).toBe(CpuTemperatureReader.GIVE_UP_AFTER)
+    // rmmod k10temp: the next reading reads nothing, the one after finds no driver.
+    for (const file of Object.keys(machine.files)) delete machine.files[file]
+    await reader.read()
+    await reader.read()
+    expect(asked.count).toBe(CpuTemperatureReader.GIVE_UP_AFTER + 1)
+  })
+
+  it('asks systeminformation for a driver known here whose labels are not read here', async () => {
+    const machine = sysfs({
+      [`${h}/hwmon0/name`]: 'coretemp\n',
+      [`${h}/hwmon0/temp1_label`]: 'Physical id 0\n',
+      [`${h}/hwmon0/temp1_input`]: '47000\n',
+      [`${h}/hwmon1/name`]: 'k10temp\n',
+      [`${h}/hwmon1/temp3_label`]: 'Tccd1\n',
+      [`${h}/hwmon1/temp3_input`]: '52000\n',
+    })
+    const { reader, asked } = readerOf(machine.fs, { main: 47, max: 47 })
+    expect(await reader.read()).toEqual({ main: 47, max: 47 })
+    expect(asked.count).toBe(1)
+    expect(machine.read.filter((f) => f.endsWith('_input'))).toEqual([])
   })
 
   it('asks a given-up systeminformation once more every few minutes, where no driver is read', async () => {

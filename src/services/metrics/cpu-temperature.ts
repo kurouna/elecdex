@@ -73,7 +73,8 @@ function amdTemperature(chips: readonly HwmonChip[]): CpuTemperature | null {
 
 /**
  * A chip a socket: package 0 is the CPU, whichever hwmon it was given; without a package, the
- * cores' mean. The hottest package or core (performance and efficiency alike) is the maximum.
+ * cores' mean, none when a core failed (the others' mean would stand in for it). The hottest
+ * package or core (performance and efficiency alike) is the maximum.
  */
 function intelTemperature(chips: readonly HwmonChip[]): CpuTemperature | null {
   const temps = chips.flatMap((c) => c.temps)
@@ -81,15 +82,17 @@ function intelTemperature(chips: readonly HwmonChip[]): CpuTemperature | null {
   const packages = labelled(temps, PACKAGE).sort((a, b) => packageId(a) - packageId(b))
   const cores = labelled(temps, CORE)
   if (packages.length === 0 && cores.length === 0) return null
-  const coreValues = readable(cores)
-  const main =
-    packages.length > 0
-      ? (packages[0]?.celsius ?? null)
-      : coreValues.length > 0
-        ? coreValues.reduce((sum, c) => sum + c, 0) / coreValues.length
-        : null
+  const [first] = packages
+  const main = first === undefined ? meanOfAll(cores) : first.celsius
   if (main === null) return NONE
   return { main: round1(main), max: round1(Math.max(...readable([...packages, ...cores]))) }
+}
+
+/** The mean of the temperatures, or null when there is none or one of them was not read. */
+function meanOfAll(temps: readonly Temp[]): number | null {
+  const values = readable(temps)
+  if (values.length === 0 || values.length < temps.length) return null
+  return values.reduce((sum, c) => sum + c, 0) / values.length
 }
 
 /**
@@ -157,8 +160,11 @@ async function chipSensors(fs: HwmonFs, dir: string, chip: number, name: string)
   if (labels.length === 0 && AMD.has(name) && files.includes('temp1_input')) {
     own.push({ chip, name, label: 'Tctl', input: path.posix.join(dir, 'temp1_input') })
   }
-  // A chip with a Tdie keeps no Tctl: it is never shown, not even for a Tdie that failed.
+  if (!AMD.has(name)) return own
+  // An AMD chip is read only by its die, and one with a Tdie keeps no Tctl: the Tctl is never
+  // shown, not even for a Tdie that failed.
   const hasTdie = own.some((s) => TDIE.test(s.label))
+  if (!hasTdie && !own.some((s) => TCTL.test(s.label))) return []
   return hasTdie ? own.filter((s) => !TCTL.test(s.label)) : own
 }
 
@@ -200,7 +206,11 @@ export class CpuTemperatureReader {
     if (lookAgain && this.#sensors?.length === 0) this.#sensors = null
     if (this.#fs !== null) {
       this.#sensors ??= await findSensors(this.#fs, this.#root)
-      if (this.#sensors.length > 0) return this.#readSensors(this.#fs, this.#sensors)
+      if (this.#sensors.length > 0) {
+        // Read here: systeminformation, if asked again later, starts with a clean count.
+        this.#emptyAnswers = 0
+        return this.#readSensors(this.#fs, this.#sensors)
+      }
     }
     return this.#askSystemInformation(lookAgain)
   }
