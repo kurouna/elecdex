@@ -347,8 +347,8 @@ has neither says so instead of showing a switch that does nothing. All off until
   explicit quit always quits. It asks first, yes or no, since Q lies under 1 and 2,
   the layouts' keys. The keyboard starts on no, so Enter and Escape stay; → then
   Enter quits.
-- Whatever happens, starting elecdex again brings the running one back, so the window is never out
-  of reach.
+- Whatever happens, starting elecdex again on the same data folder brings the running one back, so
+  the window is never out of reach.
 
 ## Utility
 
@@ -414,6 +414,8 @@ them as your keyboard prints them, as they are bound now.
   is set to keep running there, and otherwise quits after asking.
 - App flags: `--windowed` (not fullscreen), `--no-intro` (skip the boot sequence), `--monitor=N`
   (open on the Nth display from the left, for this launch; settings.json's
-  `window.display` chooses for every launch, [Themes and settings](themes-settings.md)).
+  `window.display` chooses for every launch, [Themes and settings](themes-settings.md)),
+  `--user-data-dir=<folder>` (use that folder for data: a second profile runs beside the first,
+  [Two profiles side by side](themes-settings.md#two-profiles-side-by-side)).
 - The window opens on the primary display unless one is chosen, and is never moved to another
   display while it runs: to move it, leave fullscreen (F11) and drag it there.

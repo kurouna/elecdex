@@ -155,7 +155,7 @@ xattr -dr com.apple.quarantine /Applications/elecdex.app
 
 elecdex 以全屏启动。**F11** 退出全屏，**Ctrl+Shift+Q** 在确认 yes 后退出程序；`--windowed` 以窗口模式启动，
 `--no-intro` 跳过启动动画。有多个显示器时，`--monitor=N` 在从左数第 N 个上打开，settings › window
-可选择每次启动用的显示器。
+可选择每次启动用的显示器。`--user-data-dir=<文件夹>` 以与第一个并排运行的另一个配置启动（见[并排运行两个配置](docs/guide/themes-settings.zh-CN.md#并排运行两个配置)）。
 
 ### 从源码运行
 

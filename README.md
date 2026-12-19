@@ -182,7 +182,8 @@ xattr -dr com.apple.quarantine /Applications/elecdex.app
 
 elecdex starts fullscreen. **F11** leaves fullscreen and **Ctrl+Shift+Q** quits after a yes; `--windowed`
 starts in a window and `--no-intro` skips the boot sequence. On several displays, `--monitor=N` opens on the
-Nth from the left, and settings › window chooses one for every launch.
+Nth from the left, and settings › window chooses one for every launch. `--user-data-dir=<folder>` starts a
+second profile that runs beside the first ([Two profiles side by side](docs/guide/themes-settings.md#two-profiles-side-by-side)).
 
 ### Build from source
 

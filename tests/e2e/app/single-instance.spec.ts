@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import electronPath from 'electron'
 import { exited, launch, MAIN, SINGLE_CLOCK, STUB_ENV } from '../support.js'
@@ -55,6 +56,31 @@ test('a second start on the same profile ends, and the first goes on in front', 
       .toBe(true)
   } finally {
     await close()
+  }
+})
+
+// The lock is the profile's, not the app's: two profiles (--user-data-dir) run side by side, each
+// with its own files. The user guide promises this (themes-settings.md, "Two profiles side by side").
+test('a start on another profile runs beside the first, each with its own files', async () => {
+  const first = await launch(undefined, { layout: SINGLE_CLOCK })
+  try {
+    const second = await launch(undefined, { layout: SINGLE_CLOCK })
+    try {
+      expect(second.userData).not.toBe(first.userData)
+      await expect(first.page.getByTestId('workspace')).toHaveAttribute('data-loaded', 'true')
+      await expect(second.page.getByTestId('workspace')).toHaveAttribute('data-loaded', 'true')
+      expect(first.app.process().exitCode).toBeNull()
+      expect(second.app.process().exitCode).toBeNull()
+      // Each app answers from its own folder, not the other's.
+      const folder = (launched: typeof first) =>
+        launched.app.evaluate(({ app }) => app.getPath('userData'))
+      expect(path.resolve(await folder(first))).toBe(path.resolve(first.userData))
+      expect(path.resolve(await folder(second))).toBe(path.resolve(second.userData))
+    } finally {
+      await second.close()
+    }
+  } finally {
+    await first.close()
   }
 })
 

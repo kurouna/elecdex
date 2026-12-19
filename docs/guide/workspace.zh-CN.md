@@ -281,7 +281,7 @@ elecdex 继续运行），其登录项也无法以隐藏方式启动；Linux 上
 - *登录时启动*：如果系统把它关掉了（Windows 上是任务管理器的启动应用），设置中也会显示为已关闭。只有安装版应用可用。
   *start in the background* 让 elecdex 在登录时以隐藏方式启动。
 - **Ctrl+Shift+Q** 会退出，即使关闭窗口只是把 elecdex 收到通知区域时也是如此。明确的退出总是会退出。Q 就在布局键 1、2 的下方，所以会先以 yes / no 确认。键盘焦点在 no 上，Enter 和 Escape 不会退出。按 → 再按 Enter 即退出。
-- 无论发生什么，再次启动 elecdex 都会把正在运行的那个带回来，所以窗口永远不会找不到。
+- 无论发生什么，在同一个数据文件夹上再次启动 elecdex 都会把正在运行的那个带回来，所以窗口永远不会找不到。
 
 ## 实用工具
 
@@ -341,5 +341,7 @@ Ctrl+Shift+@ / [）。应用自己的列表和提示会按你的键盘印字显�
   关闭会把 elecdex 收到那里，否则会先询问再退出。
 - 启动参数：`--windowed`（不全屏）、`--no-intro`（跳过启动动画）、`--monitor=N`
   （仅本次启动，在从左数第 N 个显示器上打开；每次启动用哪个显示器由 settings.json 的
-  `window.display` 选择，见[主题与设置](themes-settings.zh-CN.md)）。
+  `window.display` 选择，见[主题与设置](themes-settings.zh-CN.md)）、`--user-data-dir=<文件夹>`
+  （数据使用该文件夹：另一个配置与第一个并排运行，见
+  [并排运行两个配置](themes-settings.zh-CN.md#并排运行两个配置)）。
 - 未选择时窗口在主显示器上打开，运行中不会被移到其他显示器：如需移动，请先退出全屏（F11）再拖过去。

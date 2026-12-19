@@ -162,7 +162,7 @@ xattr -dr com.apple.quarantine /Applications/elecdex.app
 
 elecdex はフルスクリーンで起動します。**F11** でフルスクリーンを抜け、**Ctrl+Shift+Q** で、yes で確かめてから終了します。
 `--windowed` を付けるとウィンドウで起動し、`--no-intro` を付けると起動シーケンスを省略します。
-ディスプレイが複数あるときは、`--monitor=N` で左から N 番目に開き、settings › window で毎回のディスプレイを選べます。
+ディスプレイが複数あるときは、`--monitor=N` で左から N 番目に開き、settings › window で毎回のディスプレイを選べます。`--user-data-dir=<フォルダー>` を付けると、最初のものと並んで動く別のプロファイルで起動します（[二つのプロファイルを並べて使う](docs/guide/themes-settings.ja.md#二つのプロファイルを並べて使う)）。
 
 ### ソースから動かす
 

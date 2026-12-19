@@ -13,6 +13,7 @@ elecdex is a science-fiction terminal emulator and system monitor for Windows, m
 - [Settings dialog](#settings-dialog)
 - [settings.json](#settingsjson)
 - [Where the files are](#where-the-files-are)
+- [Two profiles side by side](#two-profiles-side-by-side)
 - [Layout files](#layout-files)
 - [Updates](#updates)
 
@@ -275,6 +276,27 @@ cannot be read; its panes show the defaults and no change is saved to it. elecde
 by itself, after a second and then less often, at most every 30 seconds; once it has, the panes
 show the file and a short notice says so. A plugin whose `plugin-data/<id>.json` cannot be read
 is not started: its pane says why, and *restart* tries again.
+
+## Two profiles side by side
+
+A profile is one data folder. elecdex runs once per profile: starting it again on the same folder
+brings the running one forward and ends. Started with `--user-data-dir=<folder>`, elecdex uses that
+folder in place of the one above, and runs beside an elecdex on another folder, each with its own
+settings, layouts, notes, keys and history.
+
+```powershell
+elecdex.exe --user-data-dir=D:\elecdex-work
+```
+
+| | Each profile has its own | Shared by every profile |
+| --- | --- | --- |
+| Files | everything in the table above, the web panes' sign-ins and TRANSLATE's model and engine (fetched again for each profile) | nothing |
+| Window | its own window and notification-area icon | the displays: both open fullscreen on the primary display unless `--monitor=N` or `--windowed` says otherwise |
+| *Launch elecdex when you sign in* | | one entry for the app, which does not carry the folder: it starts the default profile, whichever profile turned it on |
+| System-wide show/hide shortcut | | the keys: the first profile to take them holds them, and in the other the switch is turned back off with a note, as when another app holds them |
+
+A new folder starts as on a first launch. The folder must be given on every start: without the
+flag elecdex opens the default profile.
 
 ## Layout files
 
