@@ -43,7 +43,8 @@ const CORE = /^core \d+$/i
 
 /**
  * The temperature the chips give: none for a reading that failed, never another sensor standing
- * in for it; null when no chip is a CPU driver known here with a label read here.
+ * in for it; null when no chip is a CPU driver known here with a label read here. The maximum is
+ * of the sensors read that time.
  */
 export function cpuTemperatureOf(chips: readonly HwmonChip[]): CpuTemperature | null {
   const amd = chips.filter((c) => AMD.has(c.name))

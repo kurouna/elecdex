@@ -27,7 +27,7 @@ alone tends to break a promise the code quietly depends on. The design is in
 | Shell panes: sizing, the folder | [terminal.md](.claude/rules/terminal.md) | §6.2 |
 | CLOCK and its faces | [clock.md](.claude/rules/clock.md) | decisions.md; docs/clock-faces-mock |
 | Running in the background (tray, shortcut, sign-in entry) | [background.md](.claude/rules/background.md) | decisions.md |
-| The metrics collector: sockets, GPU | [metrics.md](.claude/rules/metrics.md) | §5.22 |
+| The metrics collector: sockets, GPU, CPU temperature | [metrics.md](.claude/rules/metrics.md) | §5.22 |
 | Wi-Fi and Ethernet panes | [wifi-ethernet.md](.claude/rules/wifi-ethernet.md) | §5.12, §5.23; docs/ethernet-mock |
 | SKY: the star chart, its catalogue, ASK | [sky.md](.claude/rules/sky.md) | §5.28; docs/sky.md, sky-mock |
 | CLIPBOARD | [clipboard.md](.claude/rules/clipboard.md) | §5.14 |

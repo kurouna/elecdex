@@ -389,6 +389,17 @@ describe('cpuTemperatureOf', () => {
     ).toEqual({ main: 47, max: 60 })
   })
 
+  it('takes an empty input for no reading, never 0 °C', async () => {
+    const { fs } = sysfs({
+      [`${h}/hwmon0/name`]: 'coretemp\n',
+      [`${h}/hwmon0/temp1_label`]: 'Package id 0\n',
+      [`${h}/hwmon0/temp1_input`]: '\n',
+      [`${h}/hwmon0/temp2_label`]: 'Core 0\n',
+      [`${h}/hwmon0/temp2_input`]: '45000\n',
+    })
+    expect(await readerOf(fs).reader.read()).toEqual({ main: null, max: null })
+  })
+
   it('shows no temperature when package 0 fails one reading, never package 1 standing in', () => {
     expect(
       cpuTemperatureOf([

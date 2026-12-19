@@ -27,9 +27,10 @@ paths:
   - "tests/component/pane-metrics*"
 ---
 
-# The metrics collector: sockets and the GPU
+# The metrics collector: sockets, the GPU, the CPU temperature
 
-The connections pane's socket table and the GPU reading (architecture.md §5.22), both read in the
+The connections pane's socket table, the GPU reading (architecture.md §5.22) and the CPU
+temperature, all read in the
 collector (src/services/metrics) without a process per reading.
 The always-loaded rules in [CLAUDE.md](../../CLAUDE.md) apply as well; this file loads when one of
 the files above is read or edited.
@@ -46,3 +47,10 @@ the files above is read or edited.
   nothing. Where it cannot be read, `gpu.usage`'s `name` is null: the pane says so and CLUSTER
   leaves out its lane, VRAM lamp, slot and spec item - never drawn dark. No lamp on GPU load (user
   decision 2026-10-17).
+- **The CPU temperature on Linux is read from hwmon** (services/metrics/cpu-temperature.ts,
+  docs/decisions.md): k10temp, zenpower and coretemp are read from their own files alone, no
+  process. A reading that fails shows no temperature that time: never the Tctl for a Tdie,
+  another die or socket, the other cores' mean, or systeminformation (which answers with the
+  Tctl, and counts a file it cannot read as 0 °C). Any other machine asks systeminformation, 0 as
+  none, given up after three empty answers and asked again every 60th reading. Held by
+  tests/unit/cpu-temperature.test.ts.
