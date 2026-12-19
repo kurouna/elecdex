@@ -381,7 +381,7 @@ test('the UPDATE badge is drawn over the icon where they meet, on a tile whose n
       const top = Math.max(b.top, i.top)
       const bottom = Math.min(b.bottom, i.bottom)
       if (right - left < 1 || bottom - top < 1) return 'apart'
-      // elementsFromPoint skips what has pointer-events: none; the badge and icon have none.
+      // elementsFromPoint skips what has pointer-events: none; neither the badge nor the icon sets it.
       const stack = document.elementsFromPoint((left + right) / 2, (top + bottom) / 2)
       const first = stack.find((e) => badge.contains(e) || icon.contains(e))
       if (first === undefined) return 'nothing'

@@ -6,10 +6,11 @@ import { numberIn, readSysfs } from './sysfs.js'
 /**
  * Linux: the CPU's temperature from the driver's own hwmon files, files only, no process.
  *
- * systeminformation runs a shell and `cat` for each reading, and its reading of hwmon drops an
- * AMD Ryzen's Tctl once a Tdie appears and then uses neither; a temperature file it cannot read
- * counts as 0 °C. A tester's Ryzen 7 2700X showed 0 °C where `sensors` read 58 °C (issue #50).
- * The drivers named here are read directly; any other machine keeps systeminformation.
+ * systeminformation runs a shell and `cat` for each reading, and its reading of hwmon drops
+ * every line before the first Tdie (on k10temp, the Tctl) and then does not take the Tdie; a
+ * temperature file it cannot read counts as 0 °C. A tester's Ryzen 7 2700X showed 0 °C where
+ * `sensors` read 58 °C (issue #50). A machine with a driver named here is read here alone, a
+ * failed reading being no reading; any other machine keeps systeminformation.
  */
 
 const ROOT = '/sys/class/hwmon'
@@ -19,17 +20,31 @@ const AMD = new Set(['k10temp', 'zenpower'])
 const INTEL = 'coretemp'
 const isCpuDriver = (name: string) => AMD.has(name) || name === INTEL
 
-/** One hwmon chip as read: its driver, and its labelled temperatures in °C. */
+/** One hwmon chip as read: its driver, and its temperatures in °C, null for one not read. */
 export interface HwmonChip {
   name: string
-  temps: { label: string; celsius: number }[]
+  temps: { label: string; celsius: number | null }[]
 }
 
+type Temp = HwmonChip['temps'][number]
+
+const NONE: CpuTemperature = { main: null, max: null }
 const round1 = (n: number) => Math.round(n * 10) / 10
-const labelled = (temps: HwmonChip['temps'], pattern: RegExp) =>
+const readable = (temps: readonly Temp[]) =>
+  temps.map((t) => t.celsius).filter((c): c is number => c !== null)
+const labelled = (temps: readonly Temp[], pattern: RegExp) =>
   temps.filter((t) => pattern.test(t.label))
 
-/** The temperature the chips give, or null when none of them is a CPU driver known here. */
+const TDIE = /^tdie$/i
+const TCTL = /^tctl$/i
+const TCCD = /^tccd\d+$/i
+const PACKAGE = /^package id \d+$/i
+const CORE = /^core \d+$/i
+
+/**
+ * The temperature the chips give: none for a reading that failed, never another sensor standing
+ * in for it; null when no chip is a CPU driver known here with a label read here.
+ */
 export function cpuTemperatureOf(chips: readonly HwmonChip[]): CpuTemperature | null {
   const amd = chips.filter((c) => AMD.has(c.name))
   if (amd.length > 0) return amdTemperature(amd)
@@ -38,20 +53,22 @@ export function cpuTemperatureOf(chips: readonly HwmonChip[]): CpuTemperature | 
   return null
 }
 
+/** A chip's die: its Tdie, else its Tctl. */
+const dieOf = (chip: HwmonChip): Temp | undefined =>
+  labelled(chip.temps, TDIE)[0] ?? labelled(chip.temps, TCTL)[0]
+
 /**
  * Tdie is the die; Tctl is what the fans are driven by, on some models (the 2700X, the
  * Threadrippers) Tdie plus an offset of 10 to 27 °C. Each chip is a die or a socket: the first
  * is the CPU, and the hottest of them all, or of their chiplets (Tccd<n>), is the maximum.
  */
 function amdTemperature(chips: readonly HwmonChip[]): CpuTemperature | null {
-  const dies = chips.flatMap((c) => {
-    const die = labelled(c.temps, /^tdie$/i)[0] ?? labelled(c.temps, /^tctl$/i)[0]
-    return die === undefined ? [] : [die.celsius]
-  })
-  const [main] = dies
-  if (main === undefined) return null
-  const chiplets = chips.flatMap((c) => labelled(c.temps, /^tccd\d+$/i).map((t) => t.celsius))
-  return { main: round1(main), max: round1(Math.max(...dies, ...chiplets)) }
+  const dies = chips.map(dieOf).filter((d): d is Temp => d !== undefined)
+  const [first] = dies
+  if (first === undefined) return null
+  if (first.celsius === null) return NONE
+  const all = readable([...dies, ...chips.flatMap((c) => labelled(c.temps, TCCD))])
+  return { main: round1(first.celsius), max: round1(Math.max(...all)) }
 }
 
 /**
@@ -60,15 +77,19 @@ function amdTemperature(chips: readonly HwmonChip[]): CpuTemperature | null {
  */
 function intelTemperature(chips: readonly HwmonChip[]): CpuTemperature | null {
   const temps = chips.flatMap((c) => c.temps)
-  const packages = labelled(temps, /^package id \d+$/i)
-    .map((t) => ({ id: Number(t.label.replace(/\D+/g, '')), celsius: t.celsius }))
-    .sort((a, b) => a.id - b.id)
-    .map((t) => t.celsius)
-  const cores = labelled(temps, /^core \d+$/i).map((t) => t.celsius)
-  const all = [...packages, ...cores]
-  if (all.length === 0) return null
-  const main = packages[0] ?? cores.reduce((sum, c) => sum + c, 0) / cores.length
-  return { main: round1(main), max: round1(Math.max(...all)) }
+  const packageId = (t: Temp) => Number(t.label.replace(/\D+/g, ''))
+  const packages = labelled(temps, PACKAGE).sort((a, b) => packageId(a) - packageId(b))
+  const cores = labelled(temps, CORE)
+  if (packages.length === 0 && cores.length === 0) return null
+  const coreValues = readable(cores)
+  const main =
+    packages.length > 0
+      ? (packages[0]?.celsius ?? null)
+      : coreValues.length > 0
+        ? coreValues.reduce((sum, c) => sum + c, 0) / coreValues.length
+        : null
+  if (main === null) return NONE
+  return { main: round1(main), max: round1(Math.max(...readable([...packages, ...cores]))) }
 }
 
 /**
@@ -98,11 +119,16 @@ interface Sensor {
   input: string
 }
 
+/** The labels read of each driver: the ones cpuTemperatureOf uses. */
+const isUsed = (name: string, label: string) =>
+  AMD.has(name)
+    ? [TDIE, TCTL, TCCD].some((p) => p.test(label))
+    : [PACKAGE, CORE].some((p) => p.test(label))
+
 /**
- * The CPU chips' sensors, found by reading every chip's `name` and only a CPU driver's labels.
- * Labels and drivers stay put while the system runs, so this is done once, and again only when
- * nothing can be read or none was found (CpuTemperatureReader). An AMD chip with a Tdie keeps no
- * Tctl, which would stand in for a Tdie that failed one reading, 10 to 27 °C high.
+ * The CPU chips' sensors, found by reading every chip's `name` and only a CPU driver's labels,
+ * keeping the labels used. Labels and drivers stay put while the system runs, so this is done
+ * once, and again only when nothing can be read or none was found (CpuTemperatureReader).
  */
 async function findSensors(fs: HwmonFs, root: string): Promise<Sensor[]> {
   const entries = await fs.readdir(root).catch(() => [] as string[])
@@ -113,35 +139,38 @@ async function findSensors(fs: HwmonFs, root: string): Promise<Sensor[]> {
   for (const [chip, hwmon] of hwmons.entries()) {
     const dir = path.posix.join(root, hwmon)
     const name = (await fs.readFile(path.posix.join(dir, 'name')))?.trim() ?? ''
-    if (!isCpuDriver(name)) continue
-    const files = await fs.readdir(dir).catch(() => [] as string[])
-    const labels = files.filter((f) => /^temp\d+_label$/.test(f)).sort()
-    for (const file of labels) {
-      const label = (await fs.readFile(path.posix.join(dir, file)))?.trim() ?? ''
-      const input = path.posix.join(dir, file.replace(/_label$/, '_input'))
-      if (label !== '') sensors.push({ chip, name, label, input })
-    }
-    const own = sensors.filter((s) => s.chip === chip)
-    if (AMD.has(name) && own.some((s) => /^tdie$/i.test(s.label))) {
-      const tctl = own.find((s) => /^tctl$/i.test(s.label))
-      if (tctl !== undefined) sensors.splice(sensors.indexOf(tctl), 1)
-    }
-    // k10temp before Linux 5.6 labels nothing on a model with no offset: its one input is Tctl.
-    if (labels.length === 0 && AMD.has(name) && files.includes('temp1_input')) {
-      sensors.push({ chip, name, label: 'Tctl', input: path.posix.join(dir, 'temp1_input') })
-    }
+    if (isCpuDriver(name)) sensors.push(...(await chipSensors(fs, dir, chip, name)))
   }
   return sensors
 }
 
+async function chipSensors(fs: HwmonFs, dir: string, chip: number, name: string) {
+  const files = await fs.readdir(dir).catch(() => [] as string[])
+  const labels = files.filter((f) => /^temp\d+_label$/.test(f)).sort()
+  const own: Sensor[] = []
+  for (const file of labels) {
+    const label = (await fs.readFile(path.posix.join(dir, file)))?.trim() ?? ''
+    const input = path.posix.join(dir, file.replace(/_label$/, '_input'))
+    if (isUsed(name, label)) own.push({ chip, name, label, input })
+  }
+  // k10temp before Linux 5.6 labels nothing on a model with no offset: its one input is Tctl.
+  if (labels.length === 0 && AMD.has(name) && files.includes('temp1_input')) {
+    own.push({ chip, name, label: 'Tctl', input: path.posix.join(dir, 'temp1_input') })
+  }
+  // A chip with a Tdie keeps no Tctl: it is never shown, not even for a Tdie that failed.
+  const hasTdie = own.some((s) => TDIE.test(s.label))
+  return hasTdie ? own.filter((s) => !TCTL.test(s.label)) : own
+}
+
 /**
  * The CPU temperature, read every few seconds: on Linux the CPU driver's hwmon files where it is
- * one known here, else systeminformation. The sensors are found once and found again when none
- * of them can be read (a driver reloaded under another hwmon number; a few file reads).
- * systeminformation, which starts processes each time, is no longer asked once it has answered
- * nothing a few times running. Every LOOK_AGAIN_EVERY readings (5 minutes at 5 s, while the
- * reading is subscribed), for a driver loaded after elecdex started, the sensors are looked for
- * again if none was found, and systeminformation, if given up on, is asked once more.
+ * one known here, a failed reading being no reading; else systeminformation. The sensors are
+ * found once and found again when none of them can be read (a driver reloaded under another
+ * hwmon number; a few file reads). systeminformation, which starts processes each time, is no
+ * longer asked once it has answered nothing a few times running. Every LOOK_AGAIN_EVERY readings
+ * (5 minutes at 5 s, while the reading is subscribed), for a driver loaded after elecdex
+ * started, the sensors are looked for again if none was found, and systeminformation, if given
+ * up on, is asked once more.
  */
 export class CpuTemperatureReader {
   static readonly GIVE_UP_AFTER = 3
@@ -169,33 +198,34 @@ export class CpuTemperatureReader {
     this.#readings += 1
     const lookAgain = this.#readings % CpuTemperatureReader.LOOK_AGAIN_EVERY === 0
     if (lookAgain && this.#sensors?.length === 0) this.#sensors = null
-    const own = this.#fs === null ? null : await this.#readHwmon(this.#fs)
-    if (own !== null) {
-      this.#emptyAnswers = 0
-      return own
+    if (this.#fs !== null) {
+      this.#sensors ??= await findSensors(this.#fs, this.#root)
+      if (this.#sensors.length > 0) return this.#readSensors(this.#fs, this.#sensors)
     }
+    return this.#askSystemInformation(lookAgain)
+  }
+
+  async #readSensors(fs: HwmonFs, sensors: readonly Sensor[]): Promise<CpuTemperature> {
+    const values = (await Promise.all(sensors.map((s) => fs.readFile(s.input)))).map((text) => {
+      const value = numberIn(text)
+      return value === null ? null : value / 1000
+    })
+    // Nothing readable: the chips may have gone (a driver reloaded), so look again next time.
+    if (values.every((v) => v === null)) this.#sensors = null
+    const chips = new Map<number, HwmonChip>()
+    sensors.forEach((sensor, i) => {
+      const chip = chips.get(sensor.chip) ?? { name: sensor.name, temps: [] }
+      chip.temps.push({ label: sensor.label, celsius: values[i] ?? null })
+      chips.set(sensor.chip, chip)
+    })
+    return cpuTemperatureOf([...chips.values()]) ?? NONE
+  }
+
+  async #askSystemInformation(lookAgain: boolean): Promise<CpuTemperature> {
     const givenUp = this.#emptyAnswers >= CpuTemperatureReader.GIVE_UP_AFTER
-    if (givenUp && !lookAgain) return { main: null, max: null }
+    if (givenUp && !lookAgain) return NONE
     const answer = fromSystemInformation(await this.#systemInformation())
     this.#emptyAnswers = answer.main === null ? this.#emptyAnswers + 1 : 0
     return answer
-  }
-
-  async #readHwmon(fs: HwmonFs): Promise<CpuTemperature | null> {
-    this.#sensors ??= await findSensors(fs, this.#root)
-    const sensors = this.#sensors
-    if (sensors.length === 0) return null
-    const readings = await Promise.all(sensors.map((s) => fs.readFile(s.input)))
-    const chips = new Map<number, HwmonChip>()
-    sensors.forEach((sensor, i) => {
-      const value = numberIn(readings[i] ?? null)
-      if (value === null) return
-      const chip = chips.get(sensor.chip) ?? { name: sensor.name, temps: [] }
-      chip.temps.push({ label: sensor.label, celsius: value / 1000 })
-      chips.set(sensor.chip, chip)
-    })
-    // Nothing readable: the chips may have gone (a driver reloaded), so look again next time.
-    if (chips.size === 0) this.#sensors = null
-    return cpuTemperatureOf([...chips.values()])
   }
 }

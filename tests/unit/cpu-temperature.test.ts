@@ -103,25 +103,67 @@ describe('CpuTemperatureReader on Linux', () => {
   })
 
   it('never takes an unreadable or empty file for 0 °C', async () => {
+    // A 0 would show: the cores' mean would halve.
     const { fs } = sysfs({
-      [`${h}/hwmon0/name`]: 'k10temp\n',
-      [`${h}/hwmon0/temp1_label`]: 'Tctl\n',
-      [`${h}/hwmon0/temp1_input`]: '61000\n',
-      [`${h}/hwmon0/temp3_label`]: 'Tccd1\n',
+      [`${h}/hwmon0/name`]: 'coretemp\n',
+      [`${h}/hwmon0/temp2_label`]: 'Core 0\n',
+      [`${h}/hwmon0/temp2_input`]: '40000\n',
+      [`${h}/hwmon0/temp3_label`]: 'Core 1\n',
       [`${h}/hwmon0/temp3_input`]: '\n',
-      [`${h}/hwmon0/temp4_label`]: 'Tccd2\n',
+      [`${h}/hwmon0/temp4_label`]: 'Core 2\n',
       [`${h}/hwmon0/temp4_input`]: null,
     })
-    expect(await readerOf(fs).reader.read()).toEqual({ main: 61, max: 61 })
+    expect(await readerOf(fs).reader.read()).toEqual({ main: 40, max: 40 })
   })
 
-  it('never shows the Tctl, 10 °C high, for a Tdie that failed one reading', async () => {
-    const machine = sysfs(RYZEN_2700X)
-    const { reader } = readerOf(machine.fs)
-    machine.files[`${h}/hwmon2/temp2_input`] = null
+  it('never shows the Tctl, 10 °C high, for a Tdie that failed one reading, nor asks systeminformation', async () => {
+    // zenpower lists its Tdie first, and systeminformation would answer with the Tctl after it.
+    const machine = sysfs({
+      [`${h}/hwmon4/name`]: 'zenpower\n',
+      [`${h}/hwmon4/temp1_label`]: 'Tdie\n',
+      [`${h}/hwmon4/temp1_input`]: null,
+      [`${h}/hwmon4/temp2_label`]: 'Tctl\n',
+      [`${h}/hwmon4/temp2_input`]: '65500\n',
+      [`${h}/hwmon4/temp3_label`]: 'Tccd1\n',
+      [`${h}/hwmon4/temp3_input`]: '57000\n',
+    })
+    const { reader, asked } = readerOf(machine.fs, { main: 65.5, max: 65.5 })
     expect(await reader.read()).toEqual({ main: null, max: null })
-    machine.files[`${h}/hwmon2/temp2_input`] = '58000\n'
-    expect(await reader.read()).toEqual({ main: 58, max: 58 })
+    expect(asked.count).toBe(0)
+    machine.files[`${h}/hwmon4/temp1_input`] = '55500\n'
+    expect(await reader.read()).toEqual({ main: 55.5, max: 57 })
+  })
+
+  it('keeps per chip only the die it shows: two Ryzen dies, Tdie each, no Tctl read', async () => {
+    const machine = sysfs({
+      [`${h}/hwmon2/name`]: 'k10temp\n',
+      [`${h}/hwmon2/temp1_label`]: 'Tctl\n',
+      [`${h}/hwmon2/temp1_input`]: '77000\n',
+      [`${h}/hwmon2/temp2_label`]: 'Tdie\n',
+      [`${h}/hwmon2/temp2_input`]: '50000\n',
+      [`${h}/hwmon3/name`]: 'k10temp\n',
+      [`${h}/hwmon3/temp1_label`]: 'Tctl\n',
+      [`${h}/hwmon3/temp1_input`]: '90000\n',
+      [`${h}/hwmon3/temp2_label`]: 'Tdie\n',
+      [`${h}/hwmon3/temp2_input`]: '63000\n',
+    })
+    const { reader } = readerOf(machine.fs)
+    expect(await reader.read()).toEqual({ main: 50, max: 63 })
+    machine.read.length = 0
+    await reader.read()
+    expect(machine.read.sort()).toEqual([`${h}/hwmon2/temp2_input`, `${h}/hwmon3/temp2_input`])
+  })
+
+  it('shows no temperature when the first die fails one reading, never the second standing in', async () => {
+    const machine = sysfs({
+      [`${h}/hwmon2/name`]: 'k10temp\n',
+      [`${h}/hwmon2/temp1_label`]: 'Tdie\n',
+      [`${h}/hwmon2/temp1_input`]: null,
+      [`${h}/hwmon3/name`]: 'k10temp\n',
+      [`${h}/hwmon3/temp1_label`]: 'Tdie\n',
+      [`${h}/hwmon3/temp1_input`]: '63000\n',
+    })
+    expect(await readerOf(machine.fs).reader.read()).toEqual({ main: null, max: null })
   })
 
   it('looks for the sensors again once none of them can be read', async () => {
@@ -208,23 +250,6 @@ describe('CpuTemperatureReader on Linux', () => {
     const every = CpuTemperatureReader.LOOK_AGAIN_EVERY
     for (let i = 1; i <= 2 * every - 1; i += 1) await reader.read()
     expect(asked.count).toBe(CpuTemperatureReader.GIVE_UP_AFTER + 1)
-  })
-
-  it('counts systeminformation empty answers in a row: a reading of its own in between starts again', async () => {
-    // A k10temp whose input fails now and then (EIO): systeminformation answers nothing there.
-    const machine = sysfs({
-      [`${h}/hwmon2/name`]: 'k10temp\n',
-      [`${h}/hwmon2/temp1_label`]: 'Tctl\n',
-      [`${h}/hwmon2/temp1_input`]: null,
-    })
-    const { reader, asked } = readerOf(machine.fs, { main: 0, max: 0 })
-    await reader.read()
-    await reader.read()
-    machine.files[`${h}/hwmon2/temp1_input`] = '50000\n'
-    expect(await reader.read()).toEqual({ main: 50, max: 50 })
-    machine.files[`${h}/hwmon2/temp1_input`] = null
-    for (let i = 0; i < 5; i += 1) await reader.read()
-    expect(asked.count).toBe(2 + CpuTemperatureReader.GIVE_UP_AFTER)
   })
 
   it('takes the lower hwmon number as the CPU, hwmon9 before hwmon10', async () => {
@@ -327,6 +352,15 @@ describe('cpuTemperatureOf', () => {
         { name: 'acpitz', temps: [{ label: 'temp1', celsius: 27.8 }] },
       ]),
     ).toEqual({ main: 47, max: 60 })
+  })
+
+  it('shows no temperature when package 0 fails one reading, never package 1 standing in', () => {
+    expect(
+      cpuTemperatureOf([
+        { name: 'coretemp', temps: [{ label: 'Package id 1', celsius: 60 }] },
+        { name: 'coretemp', temps: [{ label: 'Package id 0', celsius: null }] },
+      ]),
+    ).toEqual({ main: null, max: null })
   })
 
   it('takes the cores mean where coretemp gives no package', () => {
