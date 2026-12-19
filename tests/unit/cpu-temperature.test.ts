@@ -89,7 +89,8 @@ describe('CpuTemperatureReader on Linux', () => {
     machine.read.length = 0
     machine.files[`${h}/hwmon2/temp2_input`] = '61000\n'
     expect(await reader.read()).toEqual({ main: 61, max: 61 })
-    expect(machine.read.sort()).toEqual([`${h}/hwmon2/temp1_input`, `${h}/hwmon2/temp2_input`])
+    // Only the Tdie: the Tctl beside it is never used.
+    expect(machine.read).toEqual([`${h}/hwmon2/temp2_input`])
   })
 
   it('reads only the CPU drivers: of any other chip, its name alone', async () => {
@@ -106,12 +107,21 @@ describe('CpuTemperatureReader on Linux', () => {
       [`${h}/hwmon0/name`]: 'k10temp\n',
       [`${h}/hwmon0/temp1_label`]: 'Tctl\n',
       [`${h}/hwmon0/temp1_input`]: '61000\n',
-      [`${h}/hwmon0/temp2_label`]: 'Tdie\n',
-      [`${h}/hwmon0/temp2_input`]: null,
       [`${h}/hwmon0/temp3_label`]: 'Tccd1\n',
       [`${h}/hwmon0/temp3_input`]: '\n',
+      [`${h}/hwmon0/temp4_label`]: 'Tccd2\n',
+      [`${h}/hwmon0/temp4_input`]: null,
     })
     expect(await readerOf(fs).reader.read()).toEqual({ main: 61, max: 61 })
+  })
+
+  it('never shows the Tctl, 10 °C high, for a Tdie that failed one reading', async () => {
+    const machine = sysfs(RYZEN_2700X)
+    const { reader } = readerOf(machine.fs)
+    machine.files[`${h}/hwmon2/temp2_input`] = null
+    expect(await reader.read()).toEqual({ main: null, max: null })
+    machine.files[`${h}/hwmon2/temp2_input`] = '58000\n'
+    expect(await reader.read()).toEqual({ main: 58, max: 58 })
   })
 
   it('looks for the sensors again once none of them can be read', async () => {
@@ -167,6 +177,37 @@ describe('CpuTemperatureReader on Linux', () => {
     })
     expect(await reader.read()).toEqual({ main: 49, max: 49 })
     expect(await reader.read()).toEqual({ main: 49, max: 49 })
+  })
+
+  it('asks a given-up systeminformation once more every few minutes, where no driver is read', async () => {
+    let answer: { main: unknown; max: unknown } = { main: null, max: null }
+    const asked = { count: 0 }
+    const machine = sysfs({ [`${h}/hwmon0/name`]: 'nvme\n' })
+    const reader = new CpuTemperatureReader({
+      hwmon: machine.fs,
+      systemInformation: async () => {
+        asked.count += 1
+        return answer
+      },
+    })
+    const every = CpuTemperatureReader.LOOK_AGAIN_EVERY
+    await reader.read()
+    machine.read.length = 0
+    for (let i = 2; i < every; i += 1) await reader.read()
+    expect(asked.count).toBe(CpuTemperatureReader.GIVE_UP_AFTER)
+    // The empty search is not repeated between looks.
+    expect(machine.read).toEqual([])
+    // A cpu_thermal module loaded, which systeminformation reads.
+    answer = { main: 44, max: 44 }
+    expect(await reader.read()).toEqual({ main: 44, max: 44 })
+    expect(asked.count).toBe(CpuTemperatureReader.GIVE_UP_AFTER + 1)
+  })
+
+  it('asks nothing more between looks when the look finds nothing again', async () => {
+    const { reader, asked } = readerOf(null, { main: null, max: null })
+    const every = CpuTemperatureReader.LOOK_AGAIN_EVERY
+    for (let i = 1; i <= 2 * every - 1; i += 1) await reader.read()
+    expect(asked.count).toBe(CpuTemperatureReader.GIVE_UP_AFTER + 1)
   })
 
   it('counts systeminformation empty answers in a row: a reading of its own in between starts again', async () => {

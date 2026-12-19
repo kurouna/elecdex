@@ -100,7 +100,9 @@ interface Sensor {
 
 /**
  * The CPU chips' sensors, found by reading every chip's `name` and only a CPU driver's labels.
- * Labels and drivers stay put while the system runs, so this is done once.
+ * Labels and drivers stay put while the system runs, so this is done once, and again only when
+ * nothing can be read or none was found (CpuTemperatureReader). An AMD chip with a Tdie keeps no
+ * Tctl, which would stand in for a Tdie that failed one reading, 10 to 27 °C high.
  */
 async function findSensors(fs: HwmonFs, root: string): Promise<Sensor[]> {
   const entries = await fs.readdir(root).catch(() => [] as string[])
@@ -119,6 +121,11 @@ async function findSensors(fs: HwmonFs, root: string): Promise<Sensor[]> {
       const input = path.posix.join(dir, file.replace(/_label$/, '_input'))
       if (label !== '') sensors.push({ chip, name, label, input })
     }
+    const own = sensors.filter((s) => s.chip === chip)
+    if (AMD.has(name) && own.some((s) => /^tdie$/i.test(s.label))) {
+      const tctl = own.find((s) => /^tctl$/i.test(s.label))
+      if (tctl !== undefined) sensors.splice(sensors.indexOf(tctl), 1)
+    }
     // k10temp before Linux 5.6 labels nothing on a model with no offset: its one input is Tctl.
     if (labels.length === 0 && AMD.has(name) && files.includes('temp1_input')) {
       sensors.push({ chip, name, label: 'Tctl', input: path.posix.join(dir, 'temp1_input') })
@@ -130,10 +137,11 @@ async function findSensors(fs: HwmonFs, root: string): Promise<Sensor[]> {
 /**
  * The CPU temperature, read every few seconds: on Linux the CPU driver's hwmon files where it is
  * one known here, else systeminformation. The sensors are found once and found again when none
- * of them can be read. systeminformation, which starts processes each time, is no longer asked
- * once it has answered nothing a few times running; every LOOK_AGAIN_EVERY readings (5 minutes
- * at 5 s) the sensors are looked for and systeminformation asked once more, for a driver loaded
- * after elecdex started.
+ * of them can be read (a driver reloaded under another hwmon number; a few file reads).
+ * systeminformation, which starts processes each time, is no longer asked once it has answered
+ * nothing a few times running. Every LOOK_AGAIN_EVERY readings (5 minutes at 5 s, while the
+ * reading is subscribed), for a driver loaded after elecdex started, the sensors are looked for
+ * again if none was found, and systeminformation, if given up on, is asked once more.
  */
 export class CpuTemperatureReader {
   static readonly GIVE_UP_AFTER = 3
