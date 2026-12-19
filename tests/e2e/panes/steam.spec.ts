@@ -367,22 +367,26 @@ test('the UPDATE badge is drawn over the icon, whole, on a tile whose name takes
     await expect(tile.locator('img')).toHaveAttribute('src', /^data:image/)
     const badge = tile.locator('.badge')
     await expect(badge).toHaveText(/update/i)
-    const [box, icon] = await Promise.all([
-      badge.evaluate((e) => e.getBoundingClientRect().toJSON()),
-      tile.locator('.icon').evaluate((e) => e.getBoundingClientRect().toJSON()),
-    ])
-    // The case found: the badge and the icon overlap.
-    expect(box.left).toBeLessThan(icon.right)
-    expect(box.bottom).toBeGreaterThan(icon.top)
-    const topmost = await page.evaluate(
-      ({ b }) =>
-        [b.left + 2, (b.left + b.right) / 2, b.right - 2].map((x) => {
-          const hit = document.elementFromPoint(x, (b.top + b.bottom) / 2)
-          return hit?.closest('.badge') !== null
-        }),
-      { b: box },
-    )
-    expect(topmost).toEqual([true, true, true])
+    // Where the badge and the icon overlap, what is painted on top: the badge, or the icon's
+    // picture. Asked of the paint order itself, so the test holds whatever the fonts make of the
+    // layout, and fails on a layout where the two do not meet.
+    const order = await tile.evaluate((t) => {
+      const badge = t.querySelector('.badge')
+      const icon = t.querySelector('.icon')
+      if (badge === null || icon === null) return 'missing'
+      const b = badge.getBoundingClientRect()
+      const i = icon.getBoundingClientRect()
+      const left = Math.max(b.left, i.left)
+      const right = Math.min(b.right, i.right)
+      const top = Math.max(b.top, i.top)
+      const bottom = Math.min(b.bottom, i.bottom)
+      if (right - left < 1 || bottom - top < 1) return 'apart'
+      const stack = document.elementsFromPoint((left + right) / 2, (top + bottom) / 2)
+      const first = stack.find((e) => badge.contains(e) || icon.contains(e))
+      if (first === undefined) return 'nothing'
+      return badge.contains(first) ? 'badge' : 'icon'
+    })
+    expect(order).toBe('badge')
   } finally {
     await close()
   }

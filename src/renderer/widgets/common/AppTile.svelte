@@ -76,6 +76,8 @@ const tiled: Attachment<HTMLElement> = (element) => attach?.(element)
 <style>
 .tile {
   position: relative;
+  /* The badge's z-index stays inside its tile, under anything later laid over the grid. */
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   align-items: center;

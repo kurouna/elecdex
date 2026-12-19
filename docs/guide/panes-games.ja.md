@@ -55,7 +55,7 @@ elecdex は SF 映画風のターミナルエミュレーター兼システム�
 | --- | --- |
 | 初回のダウンロード中のもの | マニフェストに「インストール済み」のフラグもデポもまだ無い。更新中のゲームは UPDATE の札を付けて残す |
 | ツール | Proton、Steam Linux Runtime、Steamworks Common Redistributables など Steam が入れるツール。appid・名前・フォルダーの `toolmanifest.vdf` で見分ける |
-| サウンドトラック | Steam はサウンドトラックを `common/` ではなく `steamapps/music/` に入れ、アプリとして一覧に載せます。起動するものが無いので出しません。`toolmanifest.vdf` を持たないツールの SteamVR は出します |
+| サウンドトラック | Steam はサウンドトラックを `common/` ではなく `steamapps/music/` に入れ、アプリとして一覧に載せます。起動するものが無いので出しません。`common/` にもフォルダーがあるものは出します。`toolmanifest.vdf` を持たないツールの SteamVR は出します |
 | 壊れたマニフェスト | 読めない、名前が無い、ファイル名と違う appid を持つ |
 | とても大きいマニフェスト | 1 MB を超えるものは読まない |
 | 重複 | 2 つめの Steam にある同じゲーム |

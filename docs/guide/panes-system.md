@@ -227,6 +227,7 @@ The clock has **faces**: one look for every clock pane, chosen in the settings d
 - Two graphs of the cores' average load (the cores split into two halves), or a bar per logical core, as Task Manager shows them. A toggle in the pane switches between them; the choice is kept in the pane's state.
 - Under the graphs: the temperature (or the core count where no temperature can be read), minimum and maximum frequency, and the number of tasks.
 - On Windows the temperature is not read: an unprivileged process gets nothing from WMI, and asking costs about 400 ms each time.
+- On Linux the temperature is read from the CPU driver's files under `/sys/class/hwmon`, with no process started: `k10temp` or `zenpower` (AMD: Tdie, else Tctl, which on some models runs 10 to 27 °C above it) and `coretemp` (Intel: the first package). On other machines systeminformation reads it; a reading of 0 °C counts as none.
 - The pane subtitle is the CPU's model name.
 
 ## Memory

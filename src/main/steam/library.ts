@@ -92,15 +92,22 @@ function stillInstalling(state: VdfObject, flags: number): boolean {
 }
 
 /**
- * An acf's text read into a game or a reason to leave it out. `isTool` asks whether its folder
- * has a toolmanifest.vdf, `isSoundtrack` whether it is a folder under steamapps/music (both asked
- * only for a game that would be shown).
+/**
+ * What an app's install folder says about it, asked only for an app that would be shown, with a
+ * plain folder name.
  */
+export interface InstallFolders {
+  /** Whether common/<installdir> has a toolmanifest.vdf. */
+  isTool(installdir: string): Promise<boolean>
+  /** Whether the app is under music/ and not under common/: a soundtrack. */
+  isSoundtrack(installdir: string): Promise<boolean>
+}
+
+/** An acf's text read into a game or a reason to leave it out. */
 export async function readManifest(
   source: string,
   fileAppid: number,
-  isTool: (installdir: string) => Promise<boolean>,
-  isSoundtrack: (installdir: string) => Promise<boolean> = async () => false,
+  folders: InstallFolders,
 ): Promise<Manifest> {
   const state = child(parseVdf(source) ?? {}, 'AppState')
   const appid = integer(text(state, 'appid'))
@@ -117,12 +124,12 @@ export async function readManifest(
   if (
     TOOL_APPIDS.has(appid) ||
     TOOL_NAMES.some((pattern) => pattern.test(name)) ||
-    (isFolderName(installdir) && (await isTool(installdir)))
+    (isFolderName(installdir) && (await folders.isTool(installdir)))
   ) {
     return { kind: 'hidden', reason: 'tools', hasLastPlayed }
   }
   // A soundtrack is an app Steam installs under music/ rather than common/: nothing to start.
-  if (isFolderName(installdir) && (await isSoundtrack(installdir))) {
+  if (isFolderName(installdir) && (await folders.isSoundtrack(installdir))) {
     return { kind: 'hidden', reason: 'soundtracks', hasLastPlayed }
   }
   return {
@@ -272,6 +279,19 @@ export class LibraryReader {
     }
   }
 
+  #folders(steamapps: string): InstallFolders {
+    const at = (...parts: string[]) => statOrNull(this.#fs, path.join(steamapps, ...parts))
+    return {
+      isTool: async (installdir) =>
+        (await at('common', installdir, 'toolmanifest.vdf'))?.isFile === true,
+      // A game may share its folder name with its soundtrack: one with a common/ folder is shown,
+      // a stray tile being a smaller mistake than a game gone.
+      isSoundtrack: async (installdir) =>
+        (await at('music', installdir))?.isDirectory === true &&
+        (await at('common', installdir)) === null,
+    }
+  }
+
   async #manifest(
     file: string,
     appid: number,
@@ -290,20 +310,7 @@ export class LibraryReader {
     const manifest =
       read === 'too big'
         ? 'too big'
-        : await readManifest(
-            read.text,
-            appid,
-            async (installdir) =>
-              (
-                await statOrNull(
-                  this.#fs,
-                  path.join(steamapps, 'common', installdir, 'toolmanifest.vdf'),
-                )
-              )?.isFile === true,
-            async (installdir) =>
-              (await statOrNull(this.#fs, path.join(steamapps, 'music', installdir)))
-                ?.isDirectory === true,
-          )
+        : await readManifest(read.text, appid, this.#folders(steamapps))
     this.#seen.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, manifest })
     return manifest
   }

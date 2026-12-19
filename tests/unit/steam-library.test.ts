@@ -2,6 +2,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   catalogOf,
+  type InstallFolders,
   LibraryReader,
   librariesOf,
   readManifest,
@@ -96,17 +97,18 @@ describe('the libraries an install names', () => {
 })
 
 describe('readManifest', () => {
-  const noTool = async () => false
+  const no = async () => false
+  const plain: InstallFolders = { isTool: no, isSoundtrack: no }
 
   it('marks only an update as updating, not a game running, validated or missing files', async () => {
     for (const flags of [68, 131076, 36, 12]) {
-      expect(await readManifest(acf(10, 'Rust Bloom', { flags }), 10, noTool)).toMatchObject({
+      expect(await readManifest(acf(10, 'Rust Bloom', { flags }), 10, plain)).toMatchObject({
         kind: 'game',
         updating: false,
       })
     }
     for (const flags of [516, 1284, 1048580]) {
-      expect(await readManifest(acf(10, 'Rust Bloom', { flags }), 10, noTool)).toMatchObject({
+      expect(await readManifest(acf(10, 'Rust Bloom', { flags }), 10, plain)).toMatchObject({
         updating: true,
       })
     }
@@ -114,7 +116,7 @@ describe('readManifest', () => {
 
   it('shows an installed game, and one with an update waiting as updating', async () => {
     expect(
-      await readManifest(acf(10, 'Hollow Lantern', { lastPlayed: 1700000000 }), 10, noTool),
+      await readManifest(acf(10, 'Hollow Lantern', { lastPlayed: 1700000000 }), 10, plain),
     ).toMatchObject({
       kind: 'game',
       name: 'Hollow Lantern',
@@ -122,20 +124,20 @@ describe('readManifest', () => {
       lastPlayed: 1700000000,
     })
     for (const flags of [6, 1026]) {
-      expect(await readManifest(acf(10, 'Rust Bloom', { flags }), 10, noTool)).toMatchObject({
+      expect(await readManifest(acf(10, 'Rust Bloom', { flags }), 10, plain)).toMatchObject({
         kind: 'game',
         updating: true,
       })
     }
     // Installed once, its "fully installed" bit gone in an update: still shown (§5.2).
-    expect(await readManifest(acf(10, 'Rust Bloom', { flags: 2 }), 10, noTool)).toMatchObject({
+    expect(await readManifest(acf(10, 'Rust Bloom', { flags: 2 }), 10, plain)).toMatchObject({
       kind: 'game',
       updating: true,
     })
   })
 
   it('takes the language the game runs in, a plain word only, for its pictures', async () => {
-    const read = (text: string) => readManifest(text, 10, async () => false)
+    const read = (text: string) => readManifest(text, 10, plain)
     expect(await read(acf(10, 'Hollow Lantern', { language: 'japanese' }))).toMatchObject({
       language: 'japanese',
     })
@@ -147,7 +149,7 @@ describe('readManifest', () => {
 
   it('leaves out a first install still downloading: no bit 4 and no depots', async () => {
     expect(
-      await readManifest(acf(10, 'Paper Kites', { flags: 1026, depots: false }), 10, noTool),
+      await readManifest(acf(10, 'Paper Kites', { flags: 1026, depots: false }), 10, plain),
     ).toMatchObject({
       kind: 'hidden',
       reason: 'installing',
@@ -156,16 +158,19 @@ describe('readManifest', () => {
 
   it('leaves out tools: by toolmanifest.vdf, by appid, by name', async () => {
     expect(
-      await readManifest(acf(11, 'Some Tool'), 11, async (dir) => dir === 'SomeTool'),
+      await readManifest(acf(11, 'Some Tool'), 11, {
+        ...plain,
+        isTool: async (dir) => dir === 'SomeTool',
+      }),
     ).toMatchObject({ reason: 'tools' })
-    expect(await readManifest(acf(228980, 'Redistributables'), 228980, noTool)).toMatchObject({
+    expect(await readManifest(acf(228980, 'Redistributables'), 228980, plain)).toMatchObject({
       reason: 'tools',
     })
-    expect(await readManifest(acf(12, 'Proton 9.0'), 12, noTool)).toMatchObject({ reason: 'tools' })
+    expect(await readManifest(acf(12, 'Proton 9.0'), 12, plain)).toMatchObject({ reason: 'tools' })
     expect(
-      await readManifest(acf(13, 'Steam Linux Runtime 3.0 (sniper)'), 13, noTool),
+      await readManifest(acf(13, 'Steam Linux Runtime 3.0 (sniper)'), 13, plain),
     ).toMatchObject({ reason: 'tools' })
-    expect(await readManifest(acf(14, 'Protonaut'), 14, noTool)).toMatchObject({ kind: 'game' })
+    expect(await readManifest(acf(14, 'Protonaut'), 14, plain)).toMatchObject({ kind: 'game' })
   })
 
   it('asks for no toolmanifest.vdf outside common/', async () => {
@@ -174,7 +179,10 @@ describe('readManifest', () => {
       asked.push(dir)
       return false
     }
-    await readManifest(acf(15, 'Escape', { installdir: '../../x' }), 15, ask, ask)
+    await readManifest(acf(15, 'Escape', { installdir: '../../x' }), 15, {
+      isTool: ask,
+      isSoundtrack: ask,
+    })
     expect(asked).toEqual([])
   })
 
@@ -182,23 +190,28 @@ describe('readManifest', () => {
     // Found on a real Steam: two soundtracks were tiles that started nothing worth starting.
     const inMusic = async (dir: string) => dir === 'OrbitDriftSoundtrack'
     expect(
-      await readManifest(acf(16, 'Orbit Drift Soundtrack'), 16, noTool, inMusic),
+      await readManifest(acf(16, 'Orbit Drift Soundtrack'), 16, {
+        ...plain,
+        isSoundtrack: inMusic,
+      }),
     ).toMatchObject({ kind: 'hidden', reason: 'soundtracks' })
-    expect(await readManifest(acf(17, 'Orbit Drift'), 17, noTool, inMusic)).toMatchObject({
+    expect(
+      await readManifest(acf(17, 'Orbit Drift'), 17, { ...plain, isSoundtrack: inMusic }),
+    ).toMatchObject({
       kind: 'game',
     })
   })
 
   it('calls broken a manifest with no name, another appid inside, or that does not parse', async () => {
-    expect(await readManifest(acf(10, ''), 10, noTool)).toMatchObject({ reason: 'broken' })
-    expect(await readManifest(acf(11, 'Orbit Drift'), 10, noTool)).toMatchObject({
+    expect(await readManifest(acf(10, ''), 10, plain)).toMatchObject({ reason: 'broken' })
+    expect(await readManifest(acf(11, 'Orbit Drift'), 10, plain)).toMatchObject({
       reason: 'broken',
     })
-    expect(await readManifest('"AppState" { "appid" "10"', 10, noTool)).toMatchObject({
+    expect(await readManifest('"AppState" { "appid" "10"', 10, plain)).toMatchObject({
       reason: 'broken',
     })
     // appid 0 is no game: the page could never start it (an id is a positive number).
-    expect(await readManifest(acf(0, 'Nothing'), 0, noTool)).toMatchObject({ reason: 'broken' })
+    expect(await readManifest(acf(0, 'Nothing'), 0, plain)).toMatchObject({ reason: 'broken' })
   })
 })
 
@@ -267,6 +280,18 @@ describe('LibraryReader', () => {
     const catalog = catalogOf([library], (folder) => folder)
     expect([...catalog.games.values()].map((g) => g.name)).toEqual(['Glacier Line'])
     expect(catalog.hidden.soundtracks).toBe(1)
+  })
+
+  it('shows a game whose folder name is also under music/: a soundtrack has no common/ folder', async () => {
+    // A game and its soundtrack may share an installdir; hiding the game would be the worse mistake.
+    const fs = new MemoryFs()
+    steamRoot(fs, at('r'), [acf(10, 'Glacier Line', { installdir: 'Glacier' })])
+    fs.dir(at('r', 'steamapps', 'common', 'Glacier'))
+    fs.dir(at('r', 'steamapps', 'music', 'Glacier'))
+    const [install] = (await locate(platformOf([at('r')]), deps, fs)).installs
+    if (!install) throw new Error('no install')
+    const library = await new LibraryReader(fs).read(at('r'), install)
+    expect([...library.manifests.values()]).toMatchObject([{ kind: 'game', name: 'Glacier Line' }])
   })
 
   it('says a library that is not there is missing, and a refused one unreadable', async () => {
