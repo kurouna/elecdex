@@ -17,8 +17,9 @@ export function redact(text: string, { home, user, ignoreCase }: Redaction): str
   let out = text
   if (home.length > 1) {
     const trimmed = home.replace(/[\\/]+$/, '')
-    // The home only as a whole folder: /home/al is not the start of /home/alice.
-    out = out.replace(new RegExp(`${literal(trimmed)}(?=$|[\\\\/])`, flags), '~')
+    // The home only as a whole folder at the start of the path: /home/al is not the start of
+    // /home/alice, and /Volumes/Backup/Users/alice is a copy's path, not the home.
+    out = out.replace(new RegExp(`^${literal(trimmed)}(?=$|[\\\\/])`, flags), '~')
   }
   if (user.length > 0) {
     out = out.replace(new RegExp(`(^|[\\\\/])${literal(user)}(?=$|[\\\\/])`, flags), '$1<user>')

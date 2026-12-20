@@ -129,7 +129,8 @@ export function parseVdf(text: string): VdfObject | null {
 /** A key's value in a block, whatever its case (`LibraryFolders`, `libraryfolders`). */
 export function field(object: VdfObject | undefined, key: string): VdfValue | undefined {
   if (object === undefined) return undefined
-  if (key in object) return object[key]
+  // Own keys only: `in` would also answer for toString or __proto__, which no file has.
+  if (Object.hasOwn(object, key)) return object[key]
   const lower = key.toLowerCase()
   for (const [name, value] of Object.entries(object)) if (name.toLowerCase() === lower) return value
   return undefined

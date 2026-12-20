@@ -26,6 +26,15 @@ describe('parseVdf', () => {
     expect(field(vdf, 'nothing')).toBeUndefined()
   })
 
+  it('finds only the file’s own keys, never what every object inherits', () => {
+    // Found in review: `in` also answered for toString and __proto__, which no file had.
+    const vdf = parseVdf('"AppState" { "name" "x" }') ?? {}
+    expect(field(vdf, 'toString')).toBeUndefined()
+    expect(field(vdf, 'constructor')).toBeUndefined()
+    expect(child(vdf, '__proto__')).toBeUndefined()
+    expect(child(vdf, 'AppState')).toEqual({ name: 'x' })
+  })
+
   it('reads names beyond ASCII', () => {
     expect(parseVdf('"AppState" { "name" "ゲーム · Café" }')).toEqual({
       AppState: { name: 'ゲーム · Café' },

@@ -1,5 +1,5 @@
 import { defaultSettings } from '@shared/settings'
-import type { SteamArt, SteamBoard, SteamGame } from '@shared/steam/types'
+import type { SteamArt, SteamBoard, SteamDiagnostics, SteamGame } from '@shared/steam/types'
 import { render, screen } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubIntersectionObserver } from './support/dom.ts'
@@ -209,5 +209,107 @@ describe('SteamWidget launching (review findings)', () => {
     receive({ ...board('missing'), rev: 2 })
     await settle(10)
     expect(diagnostics.mock.calls.length).toBe(asked + 1)
+  })
+})
+
+/** What main says, its version telling one answer from another. */
+const diagnosticsOf = (version: string): SteamDiagnostics => ({
+  version,
+  platform: 'linux',
+  install: 'development',
+  runs: [],
+  setting: null,
+  candidates: [],
+  libraries: [],
+  watching: [],
+  vdf: { format: 'none', skipped: [], manifests: 0, withLastPlayed: 0 },
+  shown: 0,
+  hidden: { tools: 0, soundtracks: 0, installing: 0, broken: 0, tooBig: 0, duplicate: 0 },
+  art: { flat: 0, folders: 0, hashFolders: 0, found: 0, none: 0 },
+  registry: null,
+})
+
+/** A promise the test settles by hand. */
+function deferred<T>() {
+  let resolve: (value: T) => void = () => {}
+  let reject: (error: unknown) => void = () => {}
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes
+    reject = no
+  })
+  return { promise, resolve, reject }
+}
+
+const diagnosticsShown = () => screen.getByTestId('steam-diagnostics-text').textContent ?? ''
+
+describe('SteamWidget diagnostics (review findings)', () => {
+  it('shows what main says once it answers again after a failure, never the failure kept', async () => {
+    const diagnostics = steamMock().diagnostics
+    diagnostics.mockRejectedValueOnce(new Error('no answer'))
+    diagnostics.mockResolvedValue(diagnosticsOf('second-answer'))
+    render(SteamWidget, { props: paneProps({ paneId: 'p' }) })
+    await settle()
+    receive(board('missing'))
+    await settle(10)
+    expect(diagnosticsShown()).toContain('could not be made')
+    receive({ ...board('missing'), rev: 2 })
+    await settle(10)
+    expect(diagnosticsShown()).toContain('second-answer')
+    expect(diagnosticsShown()).not.toContain('could not be made')
+  })
+
+  it('keeps the latest answer when an earlier one comes later, and offers no COPY for a failure', async () => {
+    const diagnostics = steamMock().diagnostics
+    const first = deferred<SteamDiagnostics>()
+    const second = deferred<SteamDiagnostics>()
+    diagnostics.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    render(SteamWidget, { props: paneProps({ paneId: 'p' }) })
+    await settle()
+    receive(board('missing'))
+    await settle(10)
+    receive({ ...board('missing'), rev: 2 })
+    await settle(10)
+    second.resolve(diagnosticsOf('latest-answer'))
+    await settle(10)
+    first.resolve(diagnosticsOf('stale-answer'))
+    await settle(10)
+    expect(diagnosticsShown()).toContain('latest-answer')
+
+    const third = deferred<SteamDiagnostics>()
+    diagnostics.mockReturnValueOnce(third.promise)
+    receive({ ...board('missing'), rev: 3 })
+    await settle(10)
+    third.reject(new Error('no answer'))
+    await settle(10)
+    expect(diagnosticsShown()).toContain('could not be made')
+    expect((screen.getByTestId('steam-diagnostics-copy') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('closes the diagnostics when the shortcut calls the pane up, so the keyboard reaches the filter', async () => {
+    render(SteamWidget, { props: paneProps({ paneId: 'p' }) })
+    await settle()
+    receive(board('ok'))
+    await settle(10)
+    screen.getByTestId('steam-info').click()
+    await settle(10)
+    expect(screen.queryByTestId('steam-diagnostics')).not.toBeNull()
+    await summon()
+    expect(screen.queryByTestId('steam-diagnostics')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByTestId('steam-filter'))
+  })
+
+  it('does not open the diagnostics again over a Steam found after none was', async () => {
+    render(SteamWidget, { props: paneProps({ paneId: 'p' }) })
+    await settle()
+    receive(board('ok'))
+    await settle(10)
+    screen.getByTestId('steam-info').click()
+    await settle(10)
+    receive({ ...board('missing'), rev: 2 })
+    await settle(10)
+    receive({ ...board('ok'), rev: 3 })
+    await settle(10)
+    expect(screen.getByTestId('steam-info').getAttribute('aria-pressed')).toBe('false')
+    expect(screen.queryByTestId('steam-diagnostics')).toBeNull()
   })
 })

@@ -79,8 +79,7 @@ function amdTemperature(chips: readonly HwmonChip[]): CpuTemperature | null {
  */
 function intelTemperature(chips: readonly HwmonChip[]): CpuTemperature | null {
   const temps = chips.flatMap((c) => c.temps)
-  const packageId = (t: Temp) => Number(t.label.replace(/\D+/g, ''))
-  const packages = labelled(temps, PACKAGE).sort((a, b) => packageId(a) - packageId(b))
+  const packages = labelled(temps, PACKAGE).sort((a, b) => byNumber(a.label, b.label))
   const cores = labelled(temps, CORE)
   if (packages.length === 0 && cores.length === 0) return null
   const [first] = packages

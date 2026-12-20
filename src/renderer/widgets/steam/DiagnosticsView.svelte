@@ -45,14 +45,26 @@ async function make(withAll: boolean): Promise<string | null> {
   return diagnosticsText(d)
 }
 
-/** Lays out what main says now: as it opens, and again after LOOK AGAIN. */
+/**
+ * Lays out what main says now: as it opens, and again after LOOK AGAIN or a new board. Only the
+ * latest ask is shown: an earlier answer coming later is dropped, and a failure leaves no text
+ * behind to COPY.
+ */
+let asked = 0
 function refresh(): void {
+  asked += 1
+  const ask = asked
+  const latest = () => !gone && ask === asked
   make(over || full).then(
     (made) => {
-      if (!gone) text = made ?? 'shown while the pane is seen'
+      if (!latest()) return
+      text = made ?? 'shown while the pane is seen'
+      failed = false
     },
     () => {
-      if (!gone) failed = true
+      if (!latest()) return
+      text = null
+      failed = true
     },
   )
 }

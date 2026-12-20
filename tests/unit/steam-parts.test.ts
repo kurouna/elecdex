@@ -131,6 +131,17 @@ describe('redact', () => {
     expect(redact('/run/media/ADA/x', r)).toBe('/run/media/ADA/x')
   })
 
+  it('takes the home only at the start of a path, never inside another one', () => {
+    // Found in review: a backup holding a copy of the home's path became /Volumes/Backup~/Steam.
+    const r = { home: '/Users/alice', user: 'alice', ignoreCase: false }
+    expect(redact('/Volumes/Backup/Users/alice/Steam', r)).toBe(
+      '/Volumes/Backup/Users/<user>/Steam',
+    )
+    expect(redact('/Users/alice/Steam', r)).toBe('~/Steam')
+    const w = { home: 'C:\\Users\\Ada', user: 'Ada', ignoreCase: true }
+    expect(redact('E:\\Backup\\Users\\Ada\\Steam', w)).toBe('E:\\Backup\\Users\\<user>\\Steam')
+  })
+
   it('ignores case where the system does', () => {
     const r = { home: 'C:\\Users\\Ada', user: 'Ada', ignoreCase: true }
     expect(redact('c:\\users\\ada\\Steam', r)).toBe('~\\Steam')

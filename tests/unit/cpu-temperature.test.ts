@@ -385,6 +385,17 @@ describe('CpuTemperatureReader on Linux', () => {
     for (let i = 0; i < CpuTemperatureReader.GIVE_UP_AFTER + 3; i += 1) await reader.read()
     expect(asked.count).toBe(CpuTemperatureReader.GIVE_UP_AFTER + 3)
   })
+
+  it('takes an empty input for no reading, never 0 °C', async () => {
+    const { fs } = sysfs({
+      [`${h}/hwmon0/name`]: 'coretemp\n',
+      [`${h}/hwmon0/temp1_label`]: 'Package id 0\n',
+      [`${h}/hwmon0/temp1_input`]: '\n',
+      [`${h}/hwmon0/temp2_label`]: 'Core 0\n',
+      [`${h}/hwmon0/temp2_input`]: '45000\n',
+    })
+    expect(await readerOf(fs).reader.read()).toEqual({ main: null, max: null })
+  })
 })
 
 describe('CpuTemperatureReader off Linux', () => {
@@ -445,17 +456,6 @@ describe('cpuTemperatureOf', () => {
         { name: 'acpitz', temps: [{ label: 'temp1', celsius: 27.8 }] },
       ]),
     ).toEqual({ main: 47, max: 60 })
-  })
-
-  it('takes an empty input for no reading, never 0 °C', async () => {
-    const { fs } = sysfs({
-      [`${h}/hwmon0/name`]: 'coretemp\n',
-      [`${h}/hwmon0/temp1_label`]: 'Package id 0\n',
-      [`${h}/hwmon0/temp1_input`]: '\n',
-      [`${h}/hwmon0/temp2_label`]: 'Core 0\n',
-      [`${h}/hwmon0/temp2_input`]: '45000\n',
-    })
-    expect(await readerOf(fs).reader.read()).toEqual({ main: null, max: null })
   })
 
   it('shows no temperature when package 0 fails one reading, never package 1 standing in', () => {

@@ -79,6 +79,13 @@ $effect(() => {
 
 let notFound = $state<{ focus: () => void } | null>(null)
 
+let diagnosticsOpen = $state(false)
+// No Steam found shows the diagnostics as the pane: the ⓘ's are closed, not opened again over a
+// Steam found later.
+$effect(() => {
+  if (phase === 'missing') diagnosticsOpen = false
+})
+
 // The shortcut (layout/summon.ts): take focus, with the old query selected so typing replaces it.
 // With no Steam found there is no filter: LOOK AGAIN takes it, so nothing typed goes elsewhere.
 // Called up while still scanning, the filter shown then may go with the first board, so the
@@ -88,6 +95,8 @@ let summons = $state(0)
 onSummoned(
   () => paneId,
   () => {
+    // The keyboard goes to the filter: the diagnostics over it would hide what is typed.
+    diagnosticsOpen = false
     summons += 1
   },
 )
@@ -106,8 +115,6 @@ $effect(() => {
     placed = null
   }
 })
-
-let diagnosticsOpen = $state(false)
 
 /** Closed, the diagnostics hand the keyboard to the filter: what they took it from is gone with them. */
 function closeDiagnostics(): void {
