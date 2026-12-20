@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import path from 'node:path'
+import { realpathSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import electronPath from 'electron'
 import { exited, launch, MAIN, SINGLE_CLOCK, STUB_ENV } from '../support.js'
@@ -71,11 +71,13 @@ test('a start on another profile runs beside the first, each with its own files'
       await expect(second.page.getByTestId('workspace')).toHaveAttribute('data-loaded', 'true')
       expect(first.app.process().exitCode).toBeNull()
       expect(second.app.process().exitCode).toBeNull()
-      // Each app answers from its own folder, not the other's.
+      // Each app answers from its own folder, not the other's. Compared as real paths: on macOS
+      // the temporary folder's /var is a link to /private/var, which the app reports.
+      const real = (folder: string) => realpathSync.native(folder)
       const folder = (launched: typeof first) =>
         launched.app.evaluate(({ app }) => app.getPath('userData'))
-      expect(path.resolve(await folder(first))).toBe(path.resolve(first.userData))
-      expect(path.resolve(await folder(second))).toBe(path.resolve(second.userData))
+      expect(real(await folder(first))).toBe(real(first.userData))
+      expect(real(await folder(second))).toBe(real(second.userData))
     } finally {
       await second.close()
     }
