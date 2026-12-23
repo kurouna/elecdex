@@ -12,7 +12,7 @@ import {
   memLink,
   memoryFs,
 } from '../../src/services/diskmap/memory-fs'
-import { nodeScanFs } from '../../src/services/diskmap/node-fs'
+import { allocatedBlocks, nodeScanFs } from '../../src/services/diskmap/node-fs'
 import { type ScanControl, type ScanProgress, scanFolder } from '../../src/services/diskmap/scan'
 
 const MB = 1e6
@@ -257,6 +257,27 @@ describe('scanFolder', () => {
   it('marks a partial scan as counting hard links within the folder', async () => {
     const { result } = await scan(memDir({ a: memFile(1) }), { partial: true })
     expect(result.ok && result.tree.links).toBe('within')
+  })
+})
+
+describe('allocatedBlocks', () => {
+  it('drops the allocation Windows makes up for a small file', () => {
+    // As read from C:\$WINDOWS.~BT\Sources\Panther: 5.9 EB, 30 PB, and 468 GB, less than a drive.
+    expect(allocatedBlocks(206n, 11604454968571809n, 'win32')).toBe(0n)
+    expect(allocatedBlocks(64n, 30681223439843328n / 512n, 'win32')).toBe(0n)
+    expect(allocatedBlocks(152n, 468158316544n / 512n, 'win32')).toBe(0n)
+  })
+
+  it('keeps every allocation that can be true', () => {
+    expect(allocatedBlocks(206n, 0n, 'win32')).toBe(0n)
+    expect(allocatedBlocks(864n, 8n, 'win32')).toBe(8n)
+    // One 2 MB cluster, the largest there is.
+    expect(allocatedBlocks(3000n, 4096n, 'win32')).toBe(4096n)
+    // Set aside for a download not begun, and a large file.
+    expect(allocatedBlocks(0n, 2_000_000n, 'win32')).toBe(2_000_000n)
+    expect(allocatedBlocks(1_000_000_000n, 1_953_128n, 'win32')).toBe(1_953_128n)
+    expect(allocatedBlocks(206n, 2_000_000n, 'linux')).toBe(2_000_000n)
+    expect(allocatedBlocks(206n, undefined, 'win32')).toBeUndefined()
   })
 })
 
