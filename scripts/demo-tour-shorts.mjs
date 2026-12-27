@@ -25,8 +25,10 @@
  *               then paused
  *   cockpit     CLUSTER, the machine on one pane, over a shell: its CPU lane and spec line read
  *               card by card
+ *   storage     DISK MAP over STEAM: a made-up C: scanned on a press; a game of a made-up library
+ *               found by typing and started (the stand-in only notes it)
  *   council     the ELEC system pane: a motion put, three units voting (a stand-in model)
- *   themes      every built-in theme in turn (Black among them), on the shells
+ *   themes      every built-in theme in turn (Black among them), on the council's vote
  *
  * The presets are laid out for a wide screen, so these are layouts of the take's own, kept as
  * saved layouts and reached by their number keys; each keeps the strip on top in the same place.
@@ -47,6 +49,7 @@ import {
   prepareMusic,
   startCouncil,
 } from './demo-beats.mjs'
+import { dropFolder, steamLibrary } from './demo-fixtures.mjs'
 import { copyKeystream, keystreamPane, keystreamSettings } from './demo-keystream-kit.mjs'
 import { history, LOG_ID, live } from './demo-logfeed.mjs'
 import { openTake, prepareData, say, takeOptions, withDemoState } from './demo-take.mjs'
@@ -128,9 +131,10 @@ const LAYOUTS = [
   ],
   // The tenth: no key, reached through the layouts dialog.
   ['network', () => stack(pane('wifi', { window: '1m' }), pane('ethernet', { window: '1m' }), 0.5)],
-  // The eleventh and twelfth: past the number keys, reached through the palette and the layouts
-  // dialog, a row down.
+  // The eleventh to the thirteenth: past the number keys, reached through the palette and the layouts
+  // dialog, a row down each.
   ['cockpit', () => stack(pane('cluster'), pane('terminal'), 0.8)],
+  ['storage', () => stack(pane('diskmap'), pane('steam'), 0.68)],
   ['council', () => stack(pane('elec'), pane('globe'), 0.74)],
 ]
 const slot = (name) => LAYOUTS.findIndex(([n]) => n === name) + 1
@@ -141,6 +145,7 @@ const music = prepareMusic()
 history()
 live.start()
 const { standIn } = await prepareData()
+const steamRoot = steamLibrary(Math.floor(Date.now() / 1000) - 7200)
 const items = LAYOUTS.map(([name, build], i) => ({
   id: `vtour${i}${name}`,
   name,
@@ -159,7 +164,11 @@ const { app, page, wait, settled, run, caption } = await openTake({
   // What elecdex is, over the boot, as in the landscape tour (demo-beats.mjs).
   opening: OPENING,
   env: music.env,
-  settings: { ...council.settings, plugins: keystreamSettings(KEYSTREAM_VOLUME) },
+  settings: {
+    ...council.settings,
+    steam: { root: steamRoot },
+    plugins: keystreamSettings(KEYSTREAM_VOLUME),
+  },
   prepare: (profile) => {
     copyKeystream(profile)
     playUnits(profile, { third: 'ELECAIRCOMBAT' })
@@ -224,20 +233,22 @@ await run(async () => {
   await beat.aircombat(1100, { nth: 1, title: 1100, controls: 600, briefing: 600 })
   await caption(CAPTIONS.chip8)
   await beat.toTab('CHIP-8')
-  await beat.chip8(700, { mem: false })
+  await beat.chip8(700, { mem: false, library: 1000, paused: 900 })
   await caption(CAPTIONS.palette)
   await beat.palette('cockpit', { hold: 300 })
   await caption(CAPTIONS.cockpit)
   // Two cards, not three: the cut stays under its length with the beat in it.
   await beat.cluster(300, { cards: 650, which: ['cpu', 'spec'] })
+  await caption(CAPTIONS.diskmap)
+  await beat.throughTheDialog('storage')
+  await beat.diskMap(1300, { card: 0, age: 0 })
+  await caption(CAPTIONS.steam)
+  await beat.steam(1000, { card: 0 })
   await caption(CAPTIONS.council)
   await beat.throughTheDialog('council')
   await wait(600)
   await beat.councilSits(300)
-  await caption(null)
-  await beat.toLayout(slot('shell'), 'shell')
-  // The switch ended the shells: the new one is given something to show while the themes change.
-  await beat.shellTypes()
+  // On the council's layout, where the take is: going back to the shells cost six seconds.
   await caption(CAPTIONS.themes)
   await beat.themes(300)
   await caption(CAPTIONS.outro)
@@ -249,3 +260,4 @@ await run(async () => {
 // listening, and Node running with nothing to do.
 council.close()
 live.stop()
+dropFolder(steamRoot)

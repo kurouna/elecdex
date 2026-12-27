@@ -9,6 +9,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { STEAM_SHOT_GAMES } from './gen-steam-art.mjs'
 
 export const HOME = 'C:\\Users\\Public\\Documents\\elecdex-demo'
 export const PROJECT = `${HOME}\\projects\\elecdex`
@@ -555,4 +556,38 @@ export function keepOrbits(profile) {
     const used = path.join(profile, name)
     if (existsSync(used)) copyFileSync(used, path.join(ORBIT_CACHE, name))
   }
+}
+
+/**
+ * A made-up Steam for the STEAM pane's shot and the tours: the made-up games of gen-steam-art.mjs with their
+ * icons, played at made-up times, one with an update waiting, in the demo home.
+ * `played` is when the first was last played, in seconds; the rest a day apart before it.
+ */
+export function steamLibrary(played = 1_765_000_000) {
+  // Under the demo home, afresh: a tile's card names its library, and the temp folder's path
+  // would show whose machine this is.
+  const root = path.join(HOME, 'Steam')
+  rmSync(root, { recursive: true, force: true })
+  const apps = path.join(root, 'steamapps')
+  const cache = path.join(root, 'appcache', 'librarycache')
+  mkdirSync(apps, { recursive: true })
+  mkdirSync(cache, { recursive: true })
+  const escaped = root.replaceAll('\\', '\\\\')
+  writeFileSync(
+    path.join(apps, 'libraryfolders.vdf'),
+    `"libraryfolders"\n{\n\t"0"\n\t{\n\t\t"path"\t\t"${escaped}"\n\t}\n}\n`,
+  )
+  STEAM_SHOT_GAMES.forEach((game, i) => {
+    const flags = i === 3 ? 6 : 4
+    const lastPlayed = i < 7 ? played - i * 86_400 : 0
+    writeFileSync(
+      path.join(apps, `appmanifest_${game.appid}.acf`),
+      `"AppState"\n{\n\t"appid"\t\t"${game.appid}"\n\t"name"\t\t"${game.name}"\n\t"StateFlags"\t\t"${flags}"\n\t"installdir"\t\t"g${game.appid}"\n\t"LastPlayed"\t\t"${lastPlayed}"\n\t"SizeOnDisk"\t\t"${(i + 2) * 1_300_000_000}"\n\t"InstalledDepots"\n\t{\n\t\t"${game.appid + 1}"\n\t\t{\n\t\t}\n\t}\n}\n`,
+    )
+    copyFileSync(
+      path.resolve('tests/fixtures/steam', `${game.appid}_icon.png`),
+      path.join(cache, `${game.appid}_icon.jpg`),
+    )
+  })
+  return root
 }

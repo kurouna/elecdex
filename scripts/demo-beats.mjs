@@ -69,6 +69,8 @@ export const CAPTIONS = {
   qr: 'A QR code from what you type',
   keystream: 'Plugins: KEYSTREAM, a rhythm game',
   cockpit: 'cockpit — the whole machine on one pane',
+  diskmap: 'DISK MAP: what fills a drive, scanned when you ask',
+  steam: 'STEAM: your installed games, a click away',
   retro: 'retro — ELEC-16, a pocket computer of its own',
   skins: 'Thirteen skins, from brushed metal to clear glass',
   play: 'PLAY-320: the same machine as a game console',
@@ -521,13 +523,13 @@ export function beats({ app, page, wait, settled, theme, music = null }) {
   /**
    * CHIP-8: the library with its chosen program playing by itself, LOAD (the row's blink, the
    * view powering over), a moment of the program running, then paused - on MEM when the
-   * panel is there (`mem`).
+   * panel is there (`mem`). `library` and `paused` are the rests on the first and the last.
    */
-  async function chip8(hold = 2600, { mem = true } = {}) {
+  async function chip8(hold = 2600, { mem = true, library = 2200, paused = 2200 } = {}) {
     const pane = paneOf('chip8')
     say('chip8: the library')
     await pane.getByTestId('chip8-detail').waitFor({ timeout: 20_000 })
-    await wait(2200)
+    await wait(library)
     say('chip8: load')
     await press(pane.getByTestId('chip8-load'))
     await pane.getByTestId('chip8-run').waitFor()
@@ -537,7 +539,7 @@ export function beats({ app, page, wait, settled, theme, music = null }) {
     await page.keyboard.press('KeyP')
     if (mem) await press(pane.locator('[data-testid=chip8-tab][data-tab=mem]'))
     await away()
-    await wait(2200)
+    await wait(paused)
   }
 
   /**
@@ -770,6 +772,63 @@ export function beats({ app, page, wait, settled, theme, music = null }) {
     await wait(800)
   }
 
+  /**
+   * DISK MAP on the stand-in's C:, SCAN pressed and the map filled; the pointer rested on a large
+   * file for its card (`card` ms), then the map coloured by AGE (`age` ms) where the pane is
+   * wide enough for its switches. 0 leaves either out.
+   */
+  async function diskMap(hold = 1800, { card = 1800, age = 1800 } = {}) {
+    say('disk map: SCAN')
+    const pane = paneOf('diskmap')
+    await press(pane.getByTestId('diskmap-notice-button'))
+    const map = pane.locator('[data-testid=diskmap-map] canvas')
+    await map.waitFor({ timeout: 30_000 })
+    await away()
+    await wait(hold)
+    const box = await map.boundingBox()
+    if (card > 0 && box !== null) {
+      say('disk map: a file, its card')
+      await page.mouse.move(box.x + box.width * 0.47, box.y + box.height * 0.2, { steps: 12 })
+      await wait(card)
+      await away()
+    }
+    const byAge = pane.getByRole('button', { name: 'AGE', exact: true })
+    if (age === 0 || !(await byAge.isVisible())) return
+    say('disk map: by age')
+    await press(byAge)
+    await away()
+    await wait(age)
+  }
+
+  /**
+   * STEAM on the made-up library (`steamLibrary`): a tile's card read, then a game found by typing
+   * and started with Enter. The stand-in only notes the launch.
+   */
+  async function steam(hold = 1800, { card = 1800 } = {}) {
+    say('steam: the library')
+    const pane = paneOf('steam')
+    const games = pane.getByTestId('steam-game')
+    await games.first().waitFor({ timeout: 15_000 })
+    if (card > 0) {
+      // The first: its card opens left of the caption at the bottom centre, all but its corner.
+      await games.first().hover()
+      await wait(card)
+      await away()
+      await wait(300)
+    }
+    say('steam: Glacier Line')
+    await press(pane.getByTestId('steam-filter'))
+    await page.keyboard.type('glacier', { delay: 80 })
+    await wait(300)
+    await page.keyboard.press('Enter')
+    await pane
+      .getByTestId('steam-status')
+      .filter({ hasText: 'sent to Steam' })
+      .waitFor({ timeout: 5000 })
+    await away()
+    await wait(hold)
+  }
+
   /** A motion put to the council, the vote, and the resolution held on screen. */
   async function councilSits(hold = 5000) {
     say('council: a motion')
@@ -833,6 +892,8 @@ export function beats({ app, page, wait, settled, theme, music = null }) {
     sci,
     cluster,
     clusterCard,
+    diskMap,
+    steam,
     councilSits,
     themes,
   }

@@ -55,9 +55,9 @@ Electron 自身（`desktopCapturer` → `getUserMedia` → `MediaRecorder`）で
 
 | コマンド | 内容 | 大きさ・長さ |
 |---|---|---|
-| `demo:tour` | 紹介デモ（起動画面、プリセット、network の ETHERNET と LINK のカード、ORBIT、エージェント、Docker、LOG WATCH、cloud（AWS STATUS の RESOURCES と忘れていそうな行のカード、GITHUB STATUS の QUEUE）、メディア、RSS（X の裏のタブを前に出し、見出しから記事を開く）、KEYSTREAM、アクションパレットで cockpit、retro（ELEC-16 は波を描いたまま TUNE でスキンを ALLOY・GLASS・MOCHI と替える）、ELEC、テーマ） | 1600×900、起動のあと約 189 秒 |
+| `demo:tour` | 紹介デモ（起動画面、プリセット、network の ETHERNET と LINK のカード、ORBIT、エージェント、Docker、LOG WATCH、cloud（AWS STATUS の RESOURCES と忘れていそうな行のカード、GITHUB STATUS の QUEUE）、メディア、RSS（X の裏のタブを前に出し、見出しから記事を開く）、KEYSTREAM、アクションパレットで cockpit、storage（DISK MAP で代役の C: を SCAN し、ファイルのカードと AGE の色分け。その下の STEAM で架空のゲームのカードを読み、名前を打って Enter で起動。起動は代役が記録するだけ）、retro（ELEC-16 は波を描いたまま TUNE でスキンを ALLOY・GLASS・MOCHI と替える）、ELEC、テーマ） | 1600×900、起動のあと約 210 秒 |
 | `demo:tour-black` | 同じものを Black テーマで（`--theme=black`） | 同上 |
-| `demo:tour-shorts` | 紹介デモの 9:16 版（2 段のレイアウト。network は Wi-Fi の下に ETHERNET、cloud は AWS STATUS の下に GITHUB STATUS、media はテレビの裏のタブに RSS） | 540×960 を zoom 0.75（720×1280 として描く）、起動込みで 2 分以内（約 118 秒） |
+| `demo:tour-shorts` | 紹介デモの 9:16 版（2 段のレイアウト。network は Wi-Fi の下に ETHERNET、cloud は AWS STATUS の下に GITHUB STATUS、media はテレビの裏のタブに RSS、storage は DISK MAP の下に STEAM。テーマは ELEC のレイアウトのまま替える） | 540×960 を zoom 0.75（720×1280 として描く）、起動込みで 2 分以内（約 118 秒） |
 | `demo:panefx` | ペインの動きの紹介（v0.0.49 の演出を含む）。standard から dev プリセットのキーで切り替え、Ctrl+Shift+矢印でペインを渡り歩いて枠が光る、Ctrl+Tab でクリップボードのグループのタブが瞬いて点灯、コンテナの後ろのシェルを右に分割（新しいペインが点灯し、場所を譲った辺が光る）、そのシェルをタイトルでドラッグ（四隅の括弧、着地の飛行、残ったペインが広がる）、Ctrl を押したままリポジトリのグループにタブとして落とす、前面に出して戻す、エージェントのペインを閉じて通知の undo で戻す。英語の字幕付き | 1600×900、約 52 秒 |
 | `demo:cockpit` | cockpit プリセット単独（カード、全コアの負荷、前に出す、境目のドラッグ、テーマ） | 1600×900、Black、約 61 秒 |
 | `demo:devflow` | dev プリセットの紹介と使い方（standard から Ctrl+Shift+G のダイアログでプリセットの dev を選ぶ、エージェント、Git の差分とコミット、テストの負荷、Docker の再起動、クリップボード、AI チャット、シェル）。英語の字幕付き。`demo:devflow-ja`（`--ja`）は字幕だけ日本語 | 1600×900、約 62 秒 |
@@ -117,6 +117,7 @@ Electron 自身（`desktopCapturer` → `getUserMedia` → `MediaRecorder`）で
 
 - **代役**: ホームフォルダー（`C:\Users\Public\Documents\elecdex-demo`）、Git リポジトリと作者、
   Claude Code のフォルダー、通信先、Wi-Fi、クリップボード、再生中の曲とジャケット、Docker、
+  DISK MAP のドライブ（`ELECDEX_DISKMAP_STUB=demo`）、STEAM のライブラリ（架空のゲーム。demo-fixtures.mjs の `steamLibrary` がデモ用ホームの下に作り、最後に消す。カードがライブラリのパスを出すので、ユーザー名の入る一時フォルダーには置かない）、
   Web ページ（YouTube と X の代わりのページ）、RSS、メモとタスク、ELEC の答え（モデルもキーも使わない）、
   ユーザー名（taro）とホスト名（ELECDEX-DEMO）。中身は demo-fixtures.mjs と preset-shots.mjs。
 - **音楽**: KEYSTREAM の自作曲を WAV に書き出し（keystream-wav.mjs、一時フォルダーにキャッシュ）、

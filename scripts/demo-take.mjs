@@ -241,6 +241,10 @@ export async function openTake({
       // A made-up GPU: never this machine's adapter or its load.
       ELECDEX_GPU_STUB: 'demo',
       ELECDEX_BATTERY_STUB: 'demo',
+      // Made-up drives (DISK MAP) and Steam looked for only in a folder a take names: never this
+      // machine's disks or games.
+      ELECDEX_DISKMAP_STUB: 'demo',
+      ELECDEX_STEAM_STUB: '1',
       ELECDEX_AUDIO_STUB: 'demo',
       // A made-up AWS account and gh (the cloud preset): never this machine's CLIs or accounts,
       // and the public status at a closed port.

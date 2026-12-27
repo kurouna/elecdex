@@ -20,6 +20,9 @@
  *   cockpit     the cockpit preset found in the action palette (Ctrl+Shift+P), typed: CLUSTER,
  *               the machine on one pane, its CPU lane,
  *               cores and spec line read card by card
+ *   storage     DISK MAP over STEAM: a made-up C: scanned on a press, a file's card read,
+ *               the map coloured by age; a made-up library, a tile's card, a game found by
+ *               typing and started (the stand-in only notes it)
  *   retro       the retro preset: the ELEC-16 pocket computer, SINEWAVE loaded from its SOFT
  *               CARD and run, its skin changed in TUNE while the waves run (ALLOY, GLASS, MOCHI,
  *               back to CLASSIC); a PLAY-320 behind the next tab playing ELECLANCE, another
@@ -32,7 +35,7 @@
  *               `npm run demo:tour-black` takes the whole tour in Black)
  *
  * Everything shown is made up or a stand-in (demo-take.mjs): the home, the repository, the Claude
- * Code folder, the AWS account and GitHub (main's stand-in CLIs), the sockets, the Wi-Fi link,
+ * Code folder, the AWS account and GitHub (main's stand-in CLIs), the drives and the Steam library, the sockets, the Wi-Fi link,
  * the clipboard, the media session and its covers, the music (KEYSTREAM's own tracks, rendered
  * here and played by the spectrum's stand-in), the Docker engine, the web pages, and the council's answers, served from here with no model and no key;
  * KEYSTREAM is copied into the profile from examples/ and typed by the take. Only the orbital
@@ -57,6 +60,7 @@ import {
   SCI_PANE,
   startCouncil,
 } from './demo-beats.mjs'
+import { dropFolder, steamLibrary } from './demo-fixtures.mjs'
 import { copyKeystream, keystreamPane, keystreamSettings } from './demo-keystream-kit.mjs'
 import { history, live } from './demo-logfeed.mjs'
 import { MAIN, openTake, prepareData, say, takeOptions, withDemoState } from './demo-take.mjs'
@@ -88,7 +92,7 @@ const music = prepareMusic()
 history()
 live.start()
 
-/* ---- The saved layouts: the six presets, the council, KEYSTREAM, then retro ---- */
+/* ---- The saved layouts: the six presets, storage, KEYSTREAM, retro, then the council ---- */
 
 let nextId = 0
 const pane = (widget) => ({ kind: 'pane', id: `t${nextId++}`, widget })
@@ -127,7 +131,18 @@ const keystreamTree = {
   root: split('row', [councilTree.root.children[0], keystreamPane('tkeystream')], [0.18, 0.82]),
 }
 
+/** The system column again, DISK MAP over STEAM beside it. */
+const storageTree = {
+  version: 1,
+  root: split(
+    'row',
+    [councilTree.root.children[0], split('column', [pane('diskmap'), pane('steam')], [0.68, 0.32])],
+    [0.18, 0.82],
+  ),
+}
+
 const { standIn } = await prepareData()
+const steamRoot = steamLibrary(Math.floor(Date.now() / 1000) - 7200)
 const trees = await presetTrees(MAIN)
 const items = ORDER.map((id, i) => {
   const tree = trees.get(id)
@@ -147,7 +162,7 @@ const items = ORDER.map((id, i) => {
           : shown,
   }
 })
-items.push({ id: 'tourcouncil', name: 'council', tree: councilTree })
+items.push({ id: 'tourstorage', name: 'storage', tree: storageTree })
 items.push({ id: 'tourkeystream', name: 'keystream', tree: keystreamTree })
 // The retro preset as it ships: the ELEC-16 in front in the CLASSIC skin, its panel folded, its
 // calculator and the CHIP-8 behind their tabs, the CHIP-8 open on T8NKS (chip8Archive, CC0), the
@@ -164,6 +179,8 @@ items.push({
   }),
 })
 withPlay(items.at(-1).tree.root)
+// The tenth: no key, a row under retro in the layouts dialog.
+items.push({ id: 'tourcouncil', name: 'council', tree: councilTree })
 
 /**
  * The PLAY-320s' panes put after the pocket computer in the retro layout's tab strip, before the
@@ -197,7 +214,11 @@ const { app, page, wait, settled, run, caption } = await openTake({
   // What elecdex is, over the boot; the take's own captions go on from the presets.
   opening: OPENING,
   env: music.env,
-  settings: { ...council.settings, plugins: keystreamSettings(KEYSTREAM_VOLUME) },
+  settings: {
+    ...council.settings,
+    steam: { root: steamRoot },
+    plugins: keystreamSettings(KEYSTREAM_VOLUME),
+  },
   prepare: (profile) => {
     copyKeystream(profile)
     playUnits(profile, { third: 'ELECAIRCOMBAT' })
@@ -288,6 +309,12 @@ await run(async () => {
   await beat.palette('cockpit')
   await caption(CAPTIONS.cockpit)
   await beat.cluster(2000)
+  await caption(CAPTIONS.diskmap)
+  await beat.toLayout(7, 'storage')
+  await wait(600)
+  await beat.diskMap()
+  await caption(CAPTIONS.steam)
+  await beat.steam()
   await caption(CAPTIONS.retro)
   await beat.toLayout(9, 'retro')
   // While the waves run, the skins change: brushed metal, clear glass, the cute one, and back.
@@ -306,7 +333,7 @@ await run(async () => {
   await beat.toTab('CHIP-8')
   await beat.chip8(1800)
   await caption(CAPTIONS.council)
-  await beat.toLayout(7, 'council')
+  await beat.throughTheDialog('council')
   await wait(800)
   await beat.councilSits(3000)
   await caption(null)
@@ -324,3 +351,4 @@ await run(async () => {
 // listening, and Node running with nothing to do.
 council.close()
 live.stop()
+dropFolder(steamRoot)
