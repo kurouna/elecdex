@@ -18,7 +18,7 @@
  * Shots for posting (`social-elec-sitting`, `social-elec-approved`, `social-ethernet-popup`,
  * `social-paper-cockpit`, `social-paper-earth`, `social-black-translate`, `social-aws-forward`,
  * `social-github-forward`, `social-markets-forward` and `social-black-battery`, the last four each with an `-alone`,
- * and `social-light-steam` with an `-alone`) are taken only when named,
+ * and `social-light-steam` and `social-light-diskmap` with an `-alone`) are taken only when named,
  * as PNG into release/social, which is not committed: the ELEC system pane alone,
  * so nothing of the machine is in them.
  */
@@ -1798,39 +1798,62 @@ if (only.includes('social-black-translate')) {
     },
   })
 }
+/** The standard layout with one more tab beside its shells, brought forward. */
+function besideShells(widget) {
+  const standard = preset('standard')
+  const pane = { kind: 'pane', id: `social-${widget}`, widget }
+  const add = (node) => {
+    if (node.kind === 'split') return { ...node, children: node.children.map(add) }
+    if (node.kind === 'tabs' && node.children.some((c) => c.widget === 'terminal'))
+      return { ...node, children: [...node.children, pane], activeIndex: node.children.length }
+    return node
+  }
+  return { ...standard, root: add(standard.root) }
+}
+
+/**
+ * The pane's own box at `zoom`, for a phone: the page drawn larger, as a high-density screen
+ * would, so the text is legible. Put back after, for the whole-window shot.
+ */
+async function shootAlone(page, widget, name, zoom) {
+  const pane = page.locator(`[data-testid=pane][data-widget=${widget}]`).first()
+  await page.evaluate((z) => {
+    document.documentElement.style.zoom = z
+  }, String(zoom))
+  await page.waitForTimeout(1500)
+  await page.mouse.move(W / 2, 5)
+  mkdirSync(SOCIAL, { recursive: true })
+  await pane.screenshot({ path: path.join(SOCIAL, `${name}-alone.png`) })
+  await page.evaluate(() => {
+    document.documentElement.style.zoom = ''
+  })
+  await page.waitForTimeout(1500)
+}
+
 // For posting: the STEAM pane as a tab of the standard layout's shells, brought forward, on the
 // made-up Steam of the pane's own shot, in Business Light. Only when named.
 if (only.includes('social-light-steam')) {
-  const steam = { kind: 'pane', id: 'social-steam', widget: 'steam' }
-  const standard = preset('standard')
-  const addSteam = (node) => {
-    if (node.kind === 'split') return { ...node, children: node.children.map(addSteam) }
-    if (node.kind === 'tabs' && node.children.some((c) => c.widget === 'terminal'))
-      return { ...node, children: [...node.children, steam], activeIndex: node.children.length }
-    return node
-  }
   await shoot('business-light', 'social-light-steam', {
-    layout: { ...standard, root: addSteam(standard.root) },
+    layout: besideShells('steam'),
     settings: { steam: { root: steamLibrary() } },
     social: true,
-    // `-alone` is the pane's own box at 2x, for a phone: the page drawn at twice its size, as a
-    // high-density screen would, so the tiles are legible and wrap into rows. Set after the
-    // whole-window shot is planned, and only for this crop.
     extra: async (page) => {
       await offCards(page)
-      const pane = page.locator('[data-testid=pane][data-widget=steam]').first()
-      await pane.locator('[data-testid=steam-game] img').first().waitFor()
-      await page.evaluate(() => {
-        document.documentElement.style.zoom = '2'
-      })
-      await page.waitForTimeout(1500)
-      await page.mouse.move(W / 2, 5)
-      mkdirSync(SOCIAL, { recursive: true })
-      await pane.screenshot({ path: path.join(SOCIAL, 'social-light-steam-alone.png') })
-      await page.evaluate(() => {
-        document.documentElement.style.zoom = ''
-      })
-      await page.waitForTimeout(1500)
+      await page.locator('[data-testid=steam-game] img').first().waitFor()
+      await shootAlone(page, 'steam', 'social-light-steam', 2)
+    },
+  })
+}
+
+// For posting: DISK MAP the same way, the stand-in's C: scanned. Only when named.
+if (only.includes('social-light-diskmap')) {
+  await shoot('business-light', 'social-light-diskmap', {
+    layout: besideShells('diskmap'),
+    social: true,
+    extra: async (page) => {
+      await page.getByTestId('diskmap-notice-button').click()
+      await page.getByTestId('diskmap-largest').waitFor({ timeout: 30_000 })
+      await shootAlone(page, 'diskmap', 'social-light-diskmap', 1.5)
     },
   })
 }
