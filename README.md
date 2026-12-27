@@ -25,7 +25,7 @@ current, secure stack.
   ▶ <a href="https://youtu.be/JlCZzLhp_PM">Watch the 3-minute tour</a> · <a href="https://youtube.com/shorts/K-Is8LihR1w">Shorts (vertical)</a>
 </p>
 
-> **v0.1.13 — pre-release.** Everything below works today; builds are unsigned. What is marked
+> **v0.1.14 — pre-release.** Everything below works today; builds are unsigned. What is marked
 > *unreleased* is on `main` and arrives with the next release.
 >
 > **Developed and used on Windows.** macOS and Linux are built for every release, but they have
@@ -103,7 +103,7 @@ details are in [Layout presets](docs/guide/presets.md).
 
 | Group | Panes | Guide |
 | --- | --- | --- |
-| System | Terminal, Clock, System, CPU, Memory, GPU, Battery, Disk, Disk map (*unreleased*), Top processes, Cluster, Launcher, Filesystem | [System panes](docs/guide/panes-system.md) |
+| System | Terminal, Clock, System, CPU, Memory, GPU, Battery, Disk, Disk map, Top processes, Cluster, Launcher, Filesystem | [System panes](docs/guide/panes-system.md) |
 | Network | Network status, Network traffic, World view, Connections, Wi-Fi, Ethernet | [Network panes](docs/guide/panes-network.md) |
 | Development | AI Agent, Git, Docker, Log Watch | [Development panes](docs/guide/panes-dev.md) |
 | Cloud | AWS STATUS, GITHUB STATUS | [Cloud panes](docs/guide/panes-cloud.md) |
@@ -111,7 +111,7 @@ details are in [Layout presets](docs/guide/presets.md).
 | AI | AI chat, ELEC system, TRANSLATE | [AI panes](docs/guide/panes-ai.md) |
 | Desk | Calculator, Notes, Tasks, Timer, Clipboard, Calendar, Utility | [Desk panes](docs/guide/panes-desk.md) |
 | Media | Spectrum, Browser, YouTube, X, Mixer, Now playing | [Media panes](docs/guide/panes-media.md) |
-| Games | STEAM (*unreleased*) | [Games panes](docs/guide/panes-games.md) |
+| Games | STEAM | [Games panes](docs/guide/panes-games.md) |
 | Retro | CHIP-8, ELEC-16 (POCKET, HANDHELD, PLAY-320, SCI-128) | [Retro panes](docs/guide/panes-retro.md) |
 
 <p align="center">

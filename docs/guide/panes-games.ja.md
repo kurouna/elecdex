@@ -2,7 +2,7 @@
 
 # ゲームのペイン: STEAM — elecdex
 
-elecdex は SF 映画風のターミナルエミュレーター兼システムモニターで、eDEX-UI を Electron・Svelte・TypeScript で書き直したものです。このページはゲームのためのペイン **STEAM**（*unreleased*）を説明します。このコンピューターに入っている Steam のゲームをタイルで並べ、クリックで起動します。読むのはこのコンピューター上の Steam 自身のファイルだけで、そこへは何も書き込まず、ネットワークにも一切接続しません。ペインが何を、いつ読み、何を表示し、ゲームをどう起動するか、その設定を記します。elecdex は Windows・macOS・Linux で動きます。開発と日常の使用は Windows で、macOS と Linux は自動テストでのビルドと実行しかしておらず、十分に検証されていません。STEAM ペインの Linux の経路（Flatpak・snap・Debian の `steam`）は本物の Steam では試していません。
+elecdex は SF 映画風のターミナルエミュレーター兼システムモニターで、eDEX-UI を Electron・Svelte・TypeScript で書き直したものです。このページはゲームのためのペイン **STEAM**を説明します。このコンピューターに入っている Steam のゲームをタイルで並べ、クリックで起動します。読むのはこのコンピューター上の Steam 自身のファイルだけで、そこへは何も書き込まず、ネットワークにも一切接続しません。ペインが何を、いつ読み、何を表示し、ゲームをどう起動するか、その設定を記します。elecdex は Windows・macOS・Linux で動きます。開発と日常の使用は Windows で、macOS と Linux は自動テストでのビルドと実行しかしておらず、十分に検証されていません。STEAM ペインの Linux の経路（Flatpak・snap・Debian の `steam`）は本物の Steam では試していません。
 
 このページの内容:
 

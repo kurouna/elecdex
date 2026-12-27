@@ -2,7 +2,7 @@ English | [日本語](panes-games.ja.md) | [简体中文](panes-games.zh-CN.md)
 
 # Games panes: STEAM — elecdex
 
-elecdex is a science-fiction terminal emulator and system monitor, a rewrite of eDEX-UI on Electron, Svelte and TypeScript. This page covers its pane for games: **STEAM** (*unreleased*), the Steam games installed on this computer as tiles, started with a click. It reads Steam's own files on this computer, writes nothing to them and makes no request to any network. It states what the pane reads, when, what it shows, how a game is started, and its settings. elecdex runs on Windows, macOS and Linux; it is developed and used on Windows, and macOS and Linux have only been built and run by the automated tests, so they are not sufficiently verified - the STEAM pane's Linux paths (Flatpak, snap, Debian's `steam`) have not been tried with a real Steam.
+elecdex is a science-fiction terminal emulator and system monitor, a rewrite of eDEX-UI on Electron, Svelte and TypeScript. This page covers its pane for games: **STEAM**, the Steam games installed on this computer as tiles, started with a click. It reads Steam's own files on this computer, writes nothing to them and makes no request to any network. It states what the pane reads, when, what it shows, how a game is started, and its settings. elecdex runs on Windows, macOS and Linux; it is developed and used on Windows, and macOS and Linux have only been built and run by the automated tests, so they are not sufficiently verified - the STEAM pane's Linux paths (Flatpak, snap, Debian's `steam`) have not been tried with a real Steam.
 
 On this page:
 

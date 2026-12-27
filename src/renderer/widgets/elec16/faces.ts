@@ -19,11 +19,12 @@ import '@fontsource/m-plus-rounded-1c/latin-700.css'
 import '@fontsource/m-plus-rounded-1c/latin-800.css'
 import '@fontsource/albert-sans/latin-500.css'
 import '@fontsource/albert-sans/latin-600.css'
-// Subset 119 holds the kana: カ (U+30AB) and ナ (U+30CA) are all that is taken from it.
-import bizKana from '@fontsource/biz-udpgothic/files/biz-udpgothic-119-700-normal.woff2?url'
-import plexKana from '@fontsource/ibm-plex-sans-jp/files/ibm-plex-sans-jp-119-500-normal.woff2?url'
-import mplusKana from '@fontsource/m-plus-rounded-1c/files/m-plus-rounded-1c-119-700-normal.woff2?url'
-import notoKana from '@fontsource/noto-sans-jp/files/noto-sans-jp-119-500-normal.woff2?url'
+// Fontsource 6 cuts the Japanese faces into numbered pieces, and piece 1 holds the kana:
+// カ (U+30AB) and ナ (U+30CA) are all that is taken from it.
+import bizKana from '@fontsource/biz-udpgothic/files/biz-udpgothic-japanese-700-normal-1.woff2?url'
+import plexKana from '@fontsource/ibm-plex-sans-jp/files/ibm-plex-sans-jp-japanese-500-normal-1.woff2?url'
+import mplusKana from '@fontsource/m-plus-rounded-1c/files/m-plus-rounded-1c-japanese-700-normal-1.woff2?url'
+import notoKana from '@fontsource/noto-sans-jp/files/noto-sans-jp-japanese-500-normal-1.woff2?url'
 
 export type Face = 'ui' | 'display' | 'mono' | 'barlow' | 'plex' | 'interTight' | 'mplus' | 'albert'
 

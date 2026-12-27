@@ -2,7 +2,7 @@
 
 # 游戏窗格：STEAM — elecdex
 
-elecdex 是一款科幻风格的终端模拟器兼系统监视器，用 Electron、Svelte 和 TypeScript 重写了 eDEX-UI。本页介绍它面向游戏的窗格 **STEAM**（*unreleased*）：以磁贴列出这台计算机上已安装的 Steam 游戏，单击即可启动。它只读取这台计算机上 Steam 自己的文件，不向其中写入任何内容，也不发出任何网络请求。本页说明窗格读取什么、何时读取、显示什么、如何启动游戏以及它的设置。elecdex 可在 Windows、macOS 和 Linux 上运行；它在 Windows 上开发和使用，macOS 和 Linux 只经过自动测试的构建和运行，尚未充分验证——STEAM 窗格在 Linux 上的路径（Flatpak、snap、Debian 的 `steam`）尚未在真实的 Steam 上试过。
+elecdex 是一款科幻风格的终端模拟器兼系统监视器，用 Electron、Svelte 和 TypeScript 重写了 eDEX-UI。本页介绍它面向游戏的窗格 **STEAM**：以磁贴列出这台计算机上已安装的 Steam 游戏，单击即可启动。它只读取这台计算机上 Steam 自己的文件，不向其中写入任何内容，也不发出任何网络请求。本页说明窗格读取什么、何时读取、显示什么、如何启动游戏以及它的设置。elecdex 可在 Windows、macOS 和 Linux 上运行；它在 Windows 上开发和使用，macOS 和 Linux 只经过自动测试的构建和运行，尚未充分验证——STEAM 窗格在 Linux 上的路径（Flatpak、snap、Debian 的 `steam`）尚未在真实的 Steam 上试过。
 
 本页内容：
 

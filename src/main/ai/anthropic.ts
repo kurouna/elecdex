@@ -215,7 +215,9 @@ function resultOf(
   }
   if (message.stop_reason === 'refusal') {
     result.stop = 'refusal'
-    const why = message.stop_details?.explanation
+    // Only a refusal's details carry an explanation: a compaction's (SDK 1.25) has none.
+    const details = message.stop_details
+    const why = details && 'explanation' in details ? details.explanation : null
     if (typeof why === 'string' && why !== '') result.note = why.slice(0, 300)
   }
   return result

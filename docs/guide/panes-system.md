@@ -320,8 +320,6 @@ The clock has **faces**: one look for every clock pane, chosen in the settings d
 
 ## Disk map
 
-*unreleased*
-
 | | |
 | --- | --- |
 | Where | Not in any preset; picker: *disk map*. Any number can be open, each on its own drive or folder |

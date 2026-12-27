@@ -22,7 +22,7 @@ SF 風のターミナルエミュレーター兼システムモニターです�
   ▶ <a href="https://youtu.be/JlCZzLhp_PM">3 分の紹介動画</a> · <a href="https://youtube.com/shorts/K-Is8LihR1w">ショート（縦型）</a>
 </p>
 
-> **v0.1.13 — プレリリース。** 以下に書いた機能はすべて現時点で動作します。ビルドには署名がありません。
+> **v0.1.14 — プレリリース。** 以下に書いた機能はすべて現時点で動作します。ビルドには署名がありません。
 > *unreleased* と記したものは `main` にあり、次のリリースで入ります。
 >
 > **Windows で開発し、使っています。** macOS と Linux もリリースごとにビルドしていますが、
@@ -81,7 +81,7 @@ elecdex は、組み込みの 45 種のペインを分割とタブで 1 つの�
 
 | 分類 | ペイン | ガイド |
 | --- | --- | --- |
-| システム | Terminal、Clock、System、CPU、Memory、GPU、Battery、Disk、Disk map（*unreleased*）、Top processes、Cluster、Launcher、Filesystem | [システムのペイン](docs/guide/panes-system.ja.md) |
+| システム | Terminal、Clock、System、CPU、Memory、GPU、Battery、Disk、Disk map、Top processes、Cluster、Launcher、Filesystem | [システムのペイン](docs/guide/panes-system.ja.md) |
 | ネットワーク | Network status、Network traffic、World view、Connections、Wi-Fi、Ethernet | [ネットワークのペイン](docs/guide/panes-network.ja.md) |
 | 開発 | AI Agent、Git、Docker、Log Watch | [開発のペイン](docs/guide/panes-dev.ja.md) |
 | クラウド | AWS STATUS、GITHUB STATUS | [クラウドのペイン](docs/guide/panes-cloud.ja.md) |
@@ -89,7 +89,7 @@ elecdex は、組み込みの 45 種のペインを分割とタブで 1 つの�
 | AI | AI chat、ELEC system、TRANSLATE | [AI のペイン](docs/guide/panes-ai.ja.md) |
 | デスク | Calculator、Notes、Tasks、Timer、Clipboard、Calendar、Utility | [デスクのペイン](docs/guide/panes-desk.ja.md) |
 | メディア | Spectrum、Browser、YouTube、X、Mixer、Now playing | [メディアのペイン](docs/guide/panes-media.ja.md) |
-| ゲーム | STEAM（*unreleased*） | [ゲームのペイン](docs/guide/panes-games.ja.md) |
+| ゲーム | STEAM | [ゲームのペイン](docs/guide/panes-games.ja.md) |
 | レトロ | CHIP-8、ELEC-16（POCKET、HANDHELD、PLAY-320、SCI-128） | [レトロのペイン](docs/guide/panes-retro.ja.md) |
 
 <p align="center">

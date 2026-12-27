@@ -320,8 +320,6 @@ elecdex 从不提升权限，也没有管理员 shell 窗格：Windows 无法在
 
 ## Disk map
 
-*unreleased*
-
 | | |
 | --- | --- |
 | 位置 | 不在任何预设中；选择器名称 *disk map*。可以打开任意多个，各自查看不同的驱动器或文件夹 |
