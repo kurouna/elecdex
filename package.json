@@ -98,7 +98,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
-    "@fontsource-variable/jetbrains-mono": "6.0.0",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@fontsource/albert-sans": "6.0.0",
     "@fontsource/barlow-condensed": "6.0.0",
     "@fontsource/biz-udpgothic": "6.0.0",
